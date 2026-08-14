@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "framework": null,
+  "buildCommand": "npm run build -w @bataillotom/engine && VITE_SOCKET_PATH=/api/socket npm run build -w @bataillotom/client",
+  "outputDirectory": "packages/client/dist",
+  "functions": {
+    "packages/server/api/socket.ts": {
+      "maxDuration": 300
+    }
+  },
+  "rewrites": [
+    { "source": "/api/socket/(.*)", "destination": "/api/socket" }
+  ]
+}
