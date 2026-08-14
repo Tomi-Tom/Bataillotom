@@ -1,0 +1,28 @@
+{
+  "name": "bataillotom",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Bataillotom — la bataille corse en ligne, 2 à 8 joueurs",
+  "type": "module",
+  "workspaces": [
+    "packages/engine",
+    "packages/server",
+    "packages/client"
+  ],
+  "scripts": {
+    "dev": "npm run build -w @bataillotom/engine && npm-run-all --parallel dev:server dev:client",
+    "dev:server": "npm run dev -w @bataillotom/server",
+    "dev:client": "npm run dev -w @bataillotom/client",
+    "build": "npm run build -w @bataillotom/engine && npm run build -w @bataillotom/client",
+    "start": "npm run start -w @bataillotom/server",
+    "test": "npm run test -w @bataillotom/engine",
+    "typecheck": "npm run build -w @bataillotom/engine && npm run typecheck -w @bataillotom/engine && npm run typecheck -w @bataillotom/server && npm run typecheck -w @bataillotom/client"
+  },
+  "devDependencies": {
+    "npm-run-all": "^4.1.5",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
