@@ -18,15 +18,24 @@ import { attachGame } from './app.js';
  * - Branche `attachGame` (RoomManager + diffusion).
  *
  * Le serveur retourné n'écoute pas : c'est `index.ts` qui appelle `.listen()`.
+ * Sur Vercel, ce même serveur est exporté par `api/socket.ts` et la plateforme
+ * gère l'écoute — d'où la déduction du path selon l'environnement.
  */
 export function createBataillotomServer(): HttpServer {
   const app = express();
   const httpServer = createServer(app);
+  // Sur Vercel, la fonction vit à /api/socket et le client vise ce préfixe ;
+  // en standalone, le canal par défaut est /socket.io. SOCKET_PATH reste un
+  // échappatoire explicite pour forcer l'un ou l'autre.
+  const socketPath = process.env.SOCKET_PATH ?? (process.env.VERCEL ? '/api/socket' : '/socket.io');
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     cors: { origin: process.env.CLIENT_ORIGIN ?? '*', methods: ['GET', 'POST'] },
     // Garde spec 5.1 : limite la taille des messages Socket.IO à 16 Ko.
     maxHttpBufferSize: 16 * 1024,
-    path: process.env.SOCKET_PATH ?? '/socket.io',
+    path: socketPath,
+    // Vercel arrive en trailing slash par défaut ; on l'ôte pour coller au
+    // path exact et éviter un 404 sur le handshake polling.
+    addTrailingSlash: false,
   });
   attachGame(io);
 

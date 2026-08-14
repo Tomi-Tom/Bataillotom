@@ -26,11 +26,11 @@ l'horloge : tout le timing est de la responsabilité du serveur.
 ## Organisation
 
 ```
+api/socket.ts                point d'entrée temps réel pour Vercel Serverless
 packages/
   engine/   moteur de bataille corse (paquet, déclencheurs, défi, machine à états)
-  server/   rooms, protocole Socket.IO, arbitrage du tap, timers
+  server/   rooms, protocole Socket.IO, arbitrage du tap, timers, factory serveur
   client/   interface de jeu React (Pile, Main, Tap, RetardBadge, Défi)
-packages/server/api/socket.ts   point d'entrée temps réel pour Vercel Serverless
 docs/
   RULES.md      les règles numérotées R1 à R32. Les tests les citent.
   DECISIONS.md  les arbitrages (D1..D21, H1..H6) et ce qui est hors périmètre.

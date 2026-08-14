@@ -289,15 +289,21 @@ Belotom, Yamstom). Le nom `Bataillotom` suit la convention `<jeu>tom`.
 ### H4 — Déploiement Vercel, framework null, fonction serverless `/api/socket`
 
 Déploiement sur Vercel (team `team_cKDpHic8zI4AFWmklOqnysdp`). `vercel.json`
-déclare `framework: null`, une fonction serverless
-`packages/server/api/socket.ts` (`maxDuration: 300`), un rewrite
-`/api/socket/(.*) → /api/socket`, et sert `packages/client/dist` en statique.
+déclare `framework: null`, une fonction serverless `api/socket.ts` à la racine
+(`maxDuration: 300`), et sert `packages/client/dist` en statique. Le fichier
+`api/socket.ts` se contente d'exporter le serveur HTTP fabriqué par
+`createBataillotomServer()` (`packages/server/src/server.ts`) — la plateforme
+gère l'écoute. Le path Socket.IO est déduit de l'environnement : `/api/socket`
+sur Vercel (`process.env.VERCEL`), `/socket.io` en standalone.
 
 **Pourquoi.** Vercel ne reconnaît pas un framework monorepo custom : `framework:
-null` lui dit de ne pas présumer. La fonction serverless porte Socket.IO (le
-pattern standard cache l'instance sur `res.socket.server.io` entre les
-invocations). Le rewrite route le trafic temps réel vers la fonction. Le client
-buildé est servi en statique depuis l'output Vite.
+null` lui dit de ne pas présumer. La fonction serverless porte Socket.IO ; on
+exporte le même serveur qu'en standalone plutôt que de bricoler un handler
+`res.socket.server.io` — le montage est identique des deux côtés, donc testé
+partout. La convention `api/socket.ts` à la racine est partagée par tout le rack
+(Lutom, Belotom, MastomMind) : Vercel cherche les fonctions dans `api/` à la
+racine, pas dans `packages/server/`. Le client buildé est servi en statique
+depuis l'output Vite.
 
 ### H5 — Sous-domaine `bataillotom.tombp.fr`
 
