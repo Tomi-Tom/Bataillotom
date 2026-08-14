@@ -218,12 +218,17 @@ function doPose(
   }
 
   // Pas de déclencheur : avancer le tour + éliminations éventuelles.
-  const nextTurn = nextActiveSeat(state, actor);
-  const nextState = { ...state, hands: newHands, pile: newPile, turn: nextTurn, actionCount: state.actionCount + 1 };
-  const { eliminated, events: elimEvents } = checkEliminations(state, nextState);
-  const overCheck = checkGameOver({ ...nextState, eliminated });
+  // Correction [1] : on calcule les éliminations AVANT nextActiveSeat, sinon
+  // un siège à main vide (non encore marqué, e.g. ancien defiSeat vidé en défi)
+  // peut être choisi comme prochain turn puis marqué éliminé → turn sur éliminé.
+  const intermediateState = { ...state, hands: newHands, pile: newPile, actionCount: state.actionCount + 1 };
+  const { eliminated, events: elimEvents } = checkEliminations(state, intermediateState);
+  const withElim = { ...intermediateState, eliminated };
+  const nextTurn = nextActiveSeat(withElim, actor);
+  const nextState = { ...withElim, turn: nextTurn };
+  const overCheck = checkGameOver(nextState);
   return {
-    state: { ...nextState, eliminated, phase: overCheck.phase, winner: overCheck.winner },
+    state: { ...nextState, phase: overCheck.phase, winner: overCheck.winner },
     events: [...events, { type: 'turn-passed', seat: nextTurn }, ...elimEvents, ...overCheck.events],
   };
 }
@@ -334,9 +339,15 @@ function applySlap(
       throw new IllegalActionError('Un éliminé ne peut pas taper hors déclencheur');
     }
     const newEliminated = state.eliminated.map((e, i) => (i === actor ? true : e));
+    // Correction [1] : si le fautif était le turn, avancer au prochain actif
+    // (sinon l'invariant « turn sur siège actif » est violé).
+    const needNewTurn = actor === state.turn;
+    const forState = { ...state, eliminated: newEliminated };
+    const newTurn = needNewTurn ? nextActiveSeat(forState, actor) : state.turn;
+    const overCheck = checkGameOver({ ...forState, turn: newTurn });
     return {
-      state: { ...state, eliminated: newEliminated, retard: retardNow, actionCount: state.actionCount + 1 },
-      events: [{ type: 'false-slap', seat: actor }, { type: 'player-eliminated', seat: actor }],
+      state: { ...forState, turn: newTurn, phase: overCheck.phase, winner: overCheck.winner, retard: retardNow, actionCount: state.actionCount + 1 },
+      events: [{ type: 'false-slap', seat: actor }, { type: 'player-eliminated', seat: actor }, ...overCheck.events],
     };
   }
   const burnedCard = fautifHand[fautifHand.length - 1]!;
@@ -346,9 +357,14 @@ function applySlap(
 
   const nextState = { ...state, hands: newHands, burned: newBurned, retard: retardNow };
   const { eliminated, events: elimEvents } = checkEliminations(state, nextState);
-  const overCheck = checkGameOver({ ...nextState, eliminated });
+  // Correction [1] : si le fautif (maintenant éliminé) était le turn, avancer.
+  const fautifNowEliminated = eliminated[actor] ?? false;
+  const needNewTurn = fautifNowEliminated && actor === state.turn;
+  const forState = { ...nextState, eliminated };
+  const newTurn = needNewTurn ? nextActiveSeat(forState, actor) : state.turn;
+  const overCheck = checkGameOver({ ...forState, turn: newTurn });
   return {
-    state: { ...nextState, eliminated, phase: overCheck.phase, winner: overCheck.winner, actionCount: state.actionCount + 1 },
+    state: { ...forState, turn: newTurn, phase: overCheck.phase, winner: overCheck.winner, actionCount: state.actionCount + 1 },
     events: [{ type: 'false-slap', seat: actor }, ...elimEvents, ...overCheck.events],
   };
 }
