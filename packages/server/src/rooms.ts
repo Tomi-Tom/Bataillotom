@@ -98,6 +98,14 @@ export class RoomManager {
   private counter = 0;
   private lastEvents = new WeakMap<Room, GameStep['events']>();
 
+  /**
+   * Hook de diffusion : appelé après chaque mutation d'état (action joueur OU
+   * timeout). `app.ts` le branche pour émettre les events + vues aux sockets.
+   * Permet aux timeouts (qui ne passent pas par un handler public) d'être
+   * diffusés aussi. Optionnel : sans hook, le manager mute juste l'état.
+   */
+  onStep: ((room: Room, step: GameStep) => void) | null = null;
+
   /** Génère un code court déterministe (pas de Math.random). */
   private newCode(): string {
     this.counter++;
@@ -325,6 +333,7 @@ export class RoomManager {
       room.state = step.state;
       this.lastEvents.set(room, step.events);
       this.handlePhaseTransition(room);
+      this.onStep?.(room, step);
       return step;
     } catch (e) {
       if (e instanceof IllegalActionError) {
