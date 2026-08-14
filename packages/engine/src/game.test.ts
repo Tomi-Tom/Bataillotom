@@ -101,3 +101,78 @@ describe('applyAction pose (simple)', () => {
     expect(step.events.some((e) => e.type === 'trigger-revealed')).toBe(true);
   });
 });
+
+describe('applyAction slap — tap gagnant', () => {
+  it('transfère le tas au gagnant', () => {
+    const s: GameState = { ...twoPlayer(), pile: ['7H', '7S'], phase: 'tap-window' as const };
+    const retard = [12, 0]; // seat 1 a gagné (0 ms), seat 0 a 12 ms de retard
+    const step = applyAction(s, { type: 'slap', retard }, createSeededRng(1), 1);
+    expect(step.state.hands[1]).toEqual(expect.arrayContaining(['9D', 'KS', '7H', '7S']));
+    expect(step.state.pile).toEqual([]);
+    expect(step.state.phase).toBe('pose');
+    expect(step.state.turn).toBe(1); // le gagnant entame
+    expect(step.state.retard).toEqual([12, 0]); // retard écrit (B2)
+    expect(step.events.some((e) => e.type === 'slap-resolved')).toBe(true);
+    expect(step.events.find((e) => e.type === 'slap-resolved')).toMatchObject({ winner: 1, retard: [12, 0] });
+    expect(step.events.some((e) => e.type === 'pile-won')).toBe(true);
+  });
+  it('refuse slap sans déclencheur actif (→ burn, pas erreur)', () => {
+    const s: GameState = { ...twoPlayer(), pile: ['7S', '8H'], phase: 'tap-window' as const };
+    const step = applyAction(s, { type: 'slap' }, createSeededRng(1), 0);
+    expect(step.events.some((e) => e.type === 'false-slap')).toBe(true);
+    expect(step.state.burned.length).toBe(1); // la carte du dessus de seat 0 est brûlée
+  });
+  it('refuse slap hors fenêtre quand pas de résolution en cours (→ burn)', () => {
+    const s: GameState = { ...twoPlayer(), pile: ['7S', '8H'], phase: 'pose' as const };
+    const step = applyAction(s, { type: 'slap' }, createSeededRng(1), 0);
+    expect(step.events.some((e) => e.type === 'false-slap')).toBe(true);
+  });
+  it('réintègre un éliminé si slapIn (stand-in)', () => {
+    // 3 joueurs, seat 0 éliminé, seats 1 et 2 actifs (activeCount=2, exigé par legalMoves/applySlap).
+    const s: GameState = {
+      ...twoPlayer(), playerCount: 3, pile: ['7H', '7S'], phase: 'tap-window' as const,
+      hands: [[], ['9D'], ['8C']], eliminated: [true, false, false], retard: [0, 0, 0],
+    };
+    const step = applyAction(s, { type: 'slap' }, createSeededRng(1), 0);
+    expect(step.state.eliminated[0]).toBe(false);
+    expect(step.state.hands[0]!.length).toBeGreaterThan(0);
+    expect(step.events.some((e) => e.type === 'slap-in')).toBe(true);
+  });
+});
+
+describe('applyAction slap — trop tard sur vrai déclencheur (pas de burn)', () => {
+  it('phase resolved : enregistre le retard, ne brûle pas', () => {
+    // Le tas a déjà été gagné par seat 1 (slapWinner=1), seat 0 tape trop tard.
+    const s: GameState = {
+      ...twoPlayer(),
+      pile: [], burned: [], phase: 'resolved' as const, slapWinner: 1,
+      hands: [['7S', '8H'], ['9D', 'KS']], // seat 0 a encore ses cartes (pas brûlées)
+    };
+    const retard = [45, 0];
+    const step = applyAction(s, { type: 'slap', retard }, createSeededRng(1), 0);
+    expect(step.state.burned).toEqual([]); // pas de burn
+    expect(step.state.hands[0]).toEqual(['7S', '8H']); // main intacte
+    expect(step.state.retard).toEqual([45, 0]); // retard enregistré (B2)
+    expect(step.events.some((e) => e.type === 'slap-resolved')).toBe(true);
+    expect(step.events.some((e) => e.type === 'false-slap')).toBe(false);
+  });
+  it('phase pose après résolution (tas vide + slapWinner) : idem, pas de burn', () => {
+    const s: GameState = {
+      ...twoPlayer(),
+      pile: [], burned: [], phase: 'pose' as const, slapWinner: 1,
+      hands: [['7S', '8H'], ['9D', 'KS']], turn: 1,
+    };
+    const step = applyAction(s, { type: 'slap' }, createSeededRng(1), 0);
+    expect(step.state.burned).toEqual([]); // pas de burn : slapWinner posé + tas vide → trop tard, pas faux tap
+  });
+  it('phase pose SANS slapWinner et SANS déclencheur : faux tap → burn', () => {
+    const s: GameState = {
+      ...twoPlayer(),
+      pile: ['7S', '8H'], burned: [], phase: 'pose' as const, slapWinner: null,
+      hands: [['7S', '8H'], ['9D', 'KS']],
+    };
+    const step = applyAction(s, { type: 'slap' }, createSeededRng(1), 0);
+    expect(step.events.some((e) => e.type === 'false-slap')).toBe(true);
+    expect(step.state.burned.length).toBe(1);
+  });
+});

@@ -272,8 +272,82 @@ function checkGameOver(state: GameState): { phase: GameState['phase']; winner: n
   return { phase: state.phase, winner: null, events: [] };
 }
 
-function applySlap(state: GameState, _rng: Rng, actor: number | undefined, _retard?: readonly number[]): GameStep {
-  throw new IllegalActionError('à implémenter (Task 3.4)');
+function applySlap(
+  state: GameState,
+  _rng: Rng,
+  actor: number | undefined,
+  retard?: readonly number[],
+): GameStep {
+  if (actor === undefined) throw new IllegalActionError('Acteur manquant');
+
+  const triggers = detectTriggers(state.pile, state.burned, state.options);
+  const retardNow = retard ?? state.retard;
+
+  // --- Cas 1 : tap gagnant (fenêtre ouverte + déclencheur actif) ---
+  if (state.phase === 'tap-window' && triggers.length > 0) {
+    const eliminated = state.eliminated[actor] ?? false;
+    const activeCount = state.eliminated.filter((e) => !e).length;
+    // Cohérent avec legalMoves : un éliminé ne peut réintégrer que si slapIn ET ≥2 actifs.
+    if (eliminated && (!state.options.slapIn || activeCount < 2)) {
+      throw new IllegalActionError('slap-in indisponible');
+    }
+    const won = [...state.pile, ...state.burned];
+    const newHands = state.hands.map((h, i) => (i === actor ? [...h, ...won] : h));
+    const newEliminated = state.eliminated.map((e, i) => (i === actor ? false : e));
+
+    const events: GameEvent[] = [
+      { type: 'slap-resolved', winner: actor, retard: retardNow },
+      { type: 'pile-won', winner: actor, count: won.length },
+    ];
+    if (eliminated) events.push({ type: 'slap-in', seat: actor });
+
+    // Bascule par 'resolved' puis 'pose' : on passe par resolved un instant.
+    // Les taps suivants arrivent en cas 2 (trop tard) — le moteur les traite
+    // sans lever d'erreur (D14), écrit juste le retard + émet slap-resolved.
+    const nextState = { ...state, hands: newHands, pile: [], burned: [],
+      eliminated: newEliminated, turn: actor, slapWinner: actor, retard: retardNow };
+    const overCheck = checkGameOver(nextState);
+    if (overCheck.winner !== null) {
+      events.push(...overCheck.events);
+      return { state: { ...nextState, phase: 'over', winner: overCheck.winner, actionCount: state.actionCount + 1 }, events };
+    }
+    return { state: { ...nextState, phase: 'pose', actionCount: state.actionCount + 1 }, events };
+  }
+
+  // --- Cas 2 : trop tard sur vrai déclencheur (déjà résolu) ---
+  const alreadyResolved = state.phase === 'resolved' ||
+    (state.phase === 'pose' && state.slapWinner !== null && state.pile.length === 0 && state.burned.length === 0 && triggers.length === 0);
+  if (alreadyResolved) {
+    return {
+      state: { ...state, retard: retardNow, actionCount: state.actionCount + 1 },
+      events: [{ type: 'slap-resolved', winner: state.slapWinner ?? actor, retard: retardNow }],
+    };
+  }
+
+  // --- Cas 3 : faux tap (burn) ---
+  const fautifHand = state.hands[actor]!;
+  if (fautifHand.length === 0) {
+    if (state.eliminated[actor]) {
+      throw new IllegalActionError('Un éliminé ne peut pas taper hors déclencheur');
+    }
+    const newEliminated = state.eliminated.map((e, i) => (i === actor ? true : e));
+    return {
+      state: { ...state, eliminated: newEliminated, retard: retardNow, actionCount: state.actionCount + 1 },
+      events: [{ type: 'false-slap', seat: actor }, { type: 'player-eliminated', seat: actor }],
+    };
+  }
+  const burnedCard = fautifHand[fautifHand.length - 1]!;
+  const newFautifHand = fautifHand.slice(0, -1);
+  const newHands = state.hands.map((h, i) => (i === actor ? newFautifHand : h));
+  const newBurned = [...state.burned, burnedCard];
+
+  const nextState = { ...state, hands: newHands, burned: newBurned, retard: retardNow };
+  const { eliminated, events: elimEvents } = checkEliminations(state, nextState);
+  const overCheck = checkGameOver({ ...nextState, eliminated });
+  return {
+    state: { ...nextState, eliminated, phase: overCheck.phase, winner: overCheck.winner, actionCount: state.actionCount + 1 },
+    events: [{ type: 'false-slap', seat: actor }, ...elimEvents, ...overCheck.events],
+  };
 }
 function applyTimeoutPose(state: GameState, rng: Rng): GameStep {
   throw new IllegalActionError('à implémenter (Task 3.5)');
