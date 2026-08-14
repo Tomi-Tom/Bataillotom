@@ -31,6 +31,9 @@ const ioHandler = async (_req: VercelRequest, res: VercelResponse): Promise<void
       // Path cohérent avec le rewrite Vercel (/api/socket → cette fonction).
       path: '/api/socket',
       addTrailingSlash: false,
+      // Garde spec 5.1 : limite la taille des messages Socket.IO à 16 Ko,
+      // appliquée aussi en serverless.
+      maxHttpBufferSize: 16 * 1024,
       cors: {
         origin: process.env.CLIENT_ORIGIN ?? '*',
         methods: ['GET', 'POST'],

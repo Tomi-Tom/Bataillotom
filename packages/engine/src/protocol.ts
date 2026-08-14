@@ -35,10 +35,21 @@ export type ClientToServerEvents = {
   'room:ready': (payload: { ready: boolean }) => void;
   /** Pose la carte du dessus (action du turn). Pas d'ack : le résultat arrive via game:event. */
   'game:pose': () => void;
-  /** Tape sur le tas. `retard` est optionnel (le serveur le mesure sinon). ack confirme la prise en compte. */
+  /**
+   * Tape sur le tas. `retard` est optionnel (le serveur le mesure sinon).
+   * ack renvoie immédiatement `won` (si le tappeur a gagné) et `retard` (son
+   * retard en ms) pour le ressenti instantané (RetardBadge) avant le
+   * `game:event` suivant. Si rien n'a été appliqué (fenêtre pas ouverte, déjà
+   * résolu…), le ack reste `ok: true` sans info.
+   */
   'game:slap': (
     payload: { retard?: readonly number[] },
-    ack: (res: { ok: true } | { ok: false; error: string }) => void,
+    ack: (
+      res:
+        | { ok: true; won: boolean; retard: number }
+        | { ok: true }
+        | { ok: false; error: string },
+    ) => void,
   ) => void;
   /** Quitte la room volontairement. */
   'room:leave': () => void;
@@ -64,11 +75,11 @@ export type ServerToClientEvents = {
 };
 
 /**
- * Résultat détaillé d'un tap, renvoyé au client pour afficher le retard.
- * `won` sont les cartes gagnées (tas + burned), dans l'ordre [dessous → dessus].
+ * Résultat d'un tap, renvoyé au client pour afficher le retard instantanément.
+ * Aligné sur spec 5.4 : `won` indique si le tappeur a gagné le tas, `retard`
+ * est son retard en ms (0 pour le gagnant, >0 pour les retardataires).
  */
 export interface SlapResult {
-  readonly winner: number;
-  readonly retard: readonly number[];
-  readonly won: readonly string[];
+  readonly won: boolean;
+  readonly retard: number;
 }

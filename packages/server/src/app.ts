@@ -76,8 +76,19 @@ export function attachGame(
     });
 
     socket.on('game:slap', (payload, ack) => {
-      mgr.handleSlap(socket, payload?.retard);
-      ack({ ok: true });
+      const seat: number | undefined = socket.data?.seat;
+      const step = mgr.handleSlap(socket, payload?.retard);
+      // Si rien n'a été appliqué (fenêtre pas ouverte, déjà résolu…), on ack
+      // sans info — le client attendra le game:event suivant.
+      if (!step || seat === undefined) {
+        ack({ ok: true });
+        return;
+      }
+      // Ressenti instantané : le client sait immédiatement s'il a gagné et son
+      // retard, avant le game:event (feature signature : « +127 ms » au tap).
+      const won = step.state.slapWinner === seat;
+      const retard = step.state.retard[seat] ?? 0;
+      ack({ ok: true, won, retard });
     });
 
     socket.on('room:leave', () => {
