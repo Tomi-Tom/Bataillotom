@@ -358,5 +358,29 @@ function applyTimeoutDefi(state: GameState, rng: Rng): GameStep {
   return resolveDefiFailed(state, state.hands, state.pile, []);
 }
 function applyForfait(state: GameState, seat: number): GameStep {
-  throw new IllegalActionError('à implémenter (Task 3.6)');
+  if (seat < 0 || seat >= state.playerCount) throw new IllegalActionError('Siège invalide');
+  const newEliminated = state.eliminated.map((e, i) => (i === seat ? true : e));
+  // Les cartes du forfait vont dans burned (conservation, opaque — ne déclenche rien).
+  const forfeitCards = state.hands[seat]!;
+  const newHands = state.hands.map((h, i) => (i === seat ? [] : h));
+  const newBurned = [...state.burned, ...forfeitCards];
+  // Si le forfait était le turn, avancer au prochain siège actif.
+  const needNewTurn = seat === state.turn;
+  const nextTurn = needNewTurn
+    ? newEliminated.findIndex((e, i) => i > seat && !e) !== -1
+      ? newEliminated.findIndex((e, i) => i > seat && !e)
+      : newEliminated.findIndex((e) => !e)
+    : state.turn;
+  const nextState = {
+    ...state, hands: newHands, burned: newBurned, eliminated: newEliminated,
+    turn: nextTurn,
+  };
+  const overCheck = checkGameOver(nextState);
+  return {
+    state: {
+      ...nextState, phase: overCheck.phase, winner: overCheck.winner,
+      actionCount: state.actionCount + 1,
+    },
+    events: [{ type: 'player-eliminated', seat }, ...overCheck.events],
+  };
 }

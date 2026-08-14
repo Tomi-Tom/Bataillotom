@@ -195,3 +195,11 @@ describe('applyAction timeout-defi', () => {
     expect(step.events.some((e) => e.type === 'defi-failed')).toBe(true);
   });
 });
+
+describe('applyAction forfait', () => {
+  it('termine la partie, le présent gagne', () => {
+    const step = applyAction(twoPlayer(), { type: 'forfait', seat: 0 }, createSeededRng(1));
+    expect(step.state.phase).toBe('over');
+    expect(step.state.winner).toBe(1);
+  });
+});
