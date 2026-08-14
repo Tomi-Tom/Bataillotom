@@ -1,7 +1,18 @@
 import { describe, it, expect } from 'vitest';
-import { sanitizeOptions, DEFAULT_OPTIONS, OPTION_IDS, createGame } from './game.js';
+import { sanitizeOptions, DEFAULT_OPTIONS, OPTION_IDS, createGame, applyAction } from './game.js';
 import { createSeededRng } from './rng.js';
 import { IllegalActionError } from './types.js';
+import type { GameState } from './types.js';
+
+function twoPlayer(): GameState {
+  // 2 joueurs, mains contrôlées : seat 0 = ['7S','8H'], seat 1 = ['9D','KS']
+  return {
+    options: DEFAULT_OPTIONS, playerCount: 2, turn: 0, direction: 1,
+    hands: [['7S', '8H'], ['9D', 'KS']], pile: [], burned: [],
+    phase: 'pose', challenger: null, defiSeat: null, defiTriesLeft: 0, defiRank: null,
+    slapWinner: null, retard: [0, 0], eliminated: [false, false], winner: null, seed: '', actionCount: 0,
+  };
+}
 
 describe('sanitizeOptions', () => {
   it('applique les défauts sur objet vide', () => {
@@ -60,5 +71,33 @@ describe('createGame', () => {
     const s = createGame({ playerCount: 3 }, createSeededRng(1));
     expect(s.turn).toBeGreaterThanOrEqual(0);
     expect(s.turn).toBeLessThan(3);
+  });
+});
+
+describe('applyAction pose (simple)', () => {
+  it('pose la carte du dessus de la main du turn', () => {
+    const step = applyAction(twoPlayer(), { type: 'pose' }, createSeededRng(1), 0);
+    expect(step.state.pile).toEqual(['8H']); // dessus de ['7S','8H']
+    expect(step.state.hands[0]).toEqual(['7S']);
+    expect(step.events.some((e) => e.type === 'card-placed')).toBe(true);
+  });
+  it('avance le tour si pas de déclencheur ni figure', () => {
+    const step = applyAction(twoPlayer(), { type: 'pose' }, createSeededRng(1), 0);
+    expect(step.state.turn).toBe(1);
+    expect(step.state.phase).toBe('pose');
+  });
+  it('refuse pose si pas le tour', () => {
+    expect(() => applyAction(twoPlayer(), { type: 'pose' }, createSeededRng(1), 1)).toThrow(IllegalActionError);
+  });
+  it('refuse pose hors phase pose', () => {
+    const s = { ...twoPlayer(), phase: 'tap-window' as const };
+    expect(() => applyAction(s, { type: 'pose' }, createSeededRng(1), 0)).toThrow(IllegalActionError);
+  });
+  it('ouvre tap-window si déclencheur (paire)', () => {
+    // tas a déjà '7S', seat 0 pose '7H' → paire
+    const s: GameState = { ...twoPlayer(), pile: ['7S'], hands: [['7H'], ['9D', 'KS']] };
+    const step = applyAction(s, { type: 'pose' }, createSeededRng(1), 0);
+    expect(step.state.phase).toBe('tap-window');
+    expect(step.events.some((e) => e.type === 'trigger-revealed')).toBe(true);
   });
 });

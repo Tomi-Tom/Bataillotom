@@ -2,7 +2,7 @@ import type { RoomOptions, GameState, Action, GameStep, GameEvent, Rng } from '.
 import { IllegalActionError } from './types.js';
 import { createDeck, shuffleDeck, type Card, type Rank } from './deck.js';
 import { detectTriggers } from './triggers.js';
-import { isFigure, triesFor } from './deck.js';
+import { isFigure, triesFor, rankOf } from './deck.js';
 
 export const DEFAULT_OPTIONS: RoomOptions = {
   figuresPaient: true,
@@ -93,4 +93,194 @@ export function createGame(setup: GameSetup, rng: Rng): GameState {
     seed: setup.seed ?? '',
     actionCount: 0,
   };
+}
+
+export function applyAction(
+  state: GameState,
+  action: Action,
+  rng: Rng,
+  actor?: number,
+): GameStep {
+  switch (action.type) {
+    case 'pose': return applyPose(state, rng, actor);
+    case 'slap': return applySlap(state, rng, actor, action.retard);
+    case 'timeout-pose': return applyTimeoutPose(state, rng);
+    case 'timeout-defi': return applyTimeoutDefi(state, rng);
+    case 'forfait': return applyForfait(state, action.seat);
+  }
+}
+
+function nextActiveSeat(state: GameState, from: number): number {
+  for (let i = 1; i <= state.playerCount; i++) {
+    const seat = (from + i * state.direction) % state.playerCount;
+    const adj = seat < 0 ? seat + state.playerCount : seat;
+    if (!(state.eliminated[adj] ?? false)) return adj;
+  }
+  return from;
+}
+
+function applyPose(state: GameState, rng: Rng, actor: number | undefined): GameStep {
+  if (actor === undefined) throw new IllegalActionError('Acteur manquant');
+  if (actor !== state.turn) throw new IllegalActionError('Ce n\'est pas votre tour de poser');
+  if (state.phase !== 'pose' && state.phase !== 'defi') {
+    throw new IllegalActionError('Pose impossible dans cette phase');
+  }
+  if (state.hands[actor]!.length === 0) throw new IllegalActionError('Main vide');
+  return doPose(state, actor, rng, false);
+}
+
+function doPose(
+  state: GameState,
+  actor: number,
+  _rng: Rng,
+  _forced: boolean,
+): GameStep {
+  const hand = state.hands[actor]!;
+  if (hand.length === 0) throw new IllegalActionError('Main vide');
+
+  // Prendre la carte du dessus (dernier élément).
+  const card = hand[hand.length - 1]!;
+  const newHand = hand.slice(0, -1);
+  const newHands = state.hands.map((h, i) => (i === actor ? newHand : h));
+  const newPile = [...state.pile, card];
+  const events: GameEvent[] = [{ type: 'card-placed', seat: actor, card }];
+
+  // Détection figure → défi (si figuresPaient et pas déjà en défi).
+  const rank = rankOf(card);
+  if (state.options.figuresPaient && state.phase !== 'defi' && isFigure(rank)) {
+    const defiSeat = nextActiveSeat(state, actor);
+    const tries = triesFor(rank);
+    return {
+      state: {
+        ...state,
+        hands: newHands,
+        pile: newPile,
+        phase: 'defi',
+        turn: defiSeat,            // B4 : c'est au defiSeat de poser, pas au challenger
+        challenger: actor,
+        defiSeat,
+        defiTriesLeft: tries,
+        defiRank: rank,
+        actionCount: state.actionCount + 1,
+      },
+      events: [...events, { type: 'defi-started', challenger: actor, defiSeat, rank, tries }],
+    };
+  }
+
+  // Pendant un défi : la carte est-elle une figure qui relance ?
+  if (state.phase === 'defi' && state.options.figuresPaient) {
+    if (isFigure(rank)) {
+      // Relay : le poseur devient nouveau challenger, le suivant doit répondre.
+      const newChallenger = actor;
+      const newDefiSeat = nextActiveSeat(state, actor);
+      const tries = triesFor(rank);
+      return {
+        state: {
+          ...state,
+          hands: newHands,
+          pile: newPile,
+          turn: newDefiSeat,        // B4 : c'est au nouveau defiSeat de répondre
+          challenger: newChallenger,
+          defiSeat: newDefiSeat,
+          defiTriesLeft: tries,
+          defiRank: rank,
+          actionCount: state.actionCount + 1,
+        },
+        events: [...events, { type: 'defi-relayed', newChallenger, rank, tries }],
+      };
+    }
+    // Carte non-figure : décrémente les essais.
+    const triesLeft = state.defiTriesLeft - 1;
+    if (triesLeft <= 0) {
+      // Défi échoué : le challenger ramasse le tas.
+      return resolveDefiFailed(state, newHands, newPile, events);
+    }
+    // Le défi continue, c'est au même defiSeat de poser encore.
+    return {
+      state: {
+        ...state, hands: newHands, pile: newPile, defiTriesLeft: triesLeft,
+        actionCount: state.actionCount + 1,
+      },
+      events,
+    };
+  }
+
+  // Phase pose normale : détecter les déclencheurs.
+  const triggers = detectTriggers(newPile, state.burned, state.options);
+  if (triggers.length > 0) {
+    return {
+      state: {
+        ...state, hands: newHands, pile: newPile, phase: 'tap-window',
+        actionCount: state.actionCount + 1,
+      },
+      events: [...events, { type: 'trigger-revealed', trigger: triggers[0]!, cards: newPile.slice(-4) }],
+    };
+  }
+
+  // Pas de déclencheur : avancer le tour + éliminations éventuelles.
+  const nextTurn = nextActiveSeat(state, actor);
+  const nextState = { ...state, hands: newHands, pile: newPile, turn: nextTurn, actionCount: state.actionCount + 1 };
+  const { eliminated, events: elimEvents } = checkEliminations(state, nextState);
+  const overCheck = checkGameOver({ ...nextState, eliminated });
+  return {
+    state: { ...nextState, eliminated, phase: overCheck.phase, winner: overCheck.winner },
+    events: [...events, { type: 'turn-passed', seat: nextTurn }, ...elimEvents, ...overCheck.events],
+  };
+}
+
+function resolveDefiFailed(state: GameState, newHands: readonly (readonly Card[])[], newPile: readonly Card[], events: GameEvent[]): GameStep {
+  const challenger = state.challenger!;
+  const won = [...newPile, ...state.burned];
+  const handsAfter = newHands.map((h, i) => (i === challenger ? [...h, ...won] : h));
+  const nextState = { ...state, hands: handsAfter, pile: [], burned: [], turn: challenger };
+  const { eliminated, events: elimEvents } = checkEliminations(state, nextState);
+  const overCheck = checkGameOver({ ...nextState, eliminated });
+  return {
+    state: {
+      ...nextState,
+      eliminated,
+      phase: overCheck.phase,
+      challenger: null, defiSeat: null, defiTriesLeft: 0, defiRank: null,
+      slapWinner: challenger, winner: overCheck.winner, actionCount: state.actionCount + 1,
+    },
+    events: [...events, { type: 'defi-failed', winner: challenger }, { type: 'pile-won', winner: challenger, count: won.length }, ...elimEvents, ...overCheck.events],
+  };
+}
+
+function checkEliminations(prev: GameState, next: GameState): { eliminated: boolean[]; events: GameEvent[] } {
+  const events: GameEvent[] = [];
+  const eliminated = [...next.eliminated];
+  for (let i = 0; i < next.playerCount; i++) {
+    const wasEmpty = prev.eliminated[i] ?? false;
+    const isEmpty = next.hands[i]!.length === 0;
+    if (!wasEmpty && isEmpty) {
+      eliminated[i] = true;
+      events.push({ type: 'player-eliminated', seat: i });
+    }
+  }
+  return { eliminated, events };
+}
+
+function checkGameOver(state: GameState): { phase: GameState['phase']; winner: number | null; events: GameEvent[] } {
+  const activeSeats: number[] = [];
+  for (let i = 0; i < state.playerCount; i++) {
+    if (state.hands[i]!.length > 0) activeSeats.push(i);
+  }
+  if (activeSeats.length === 1) {
+    return { phase: 'over', winner: activeSeats[0]!, events: [{ type: 'game-over', winner: activeSeats[0]! }] };
+  }
+  return { phase: state.phase, winner: null, events: [] };
+}
+
+function applySlap(state: GameState, _rng: Rng, actor: number | undefined, _retard?: readonly number[]): GameStep {
+  throw new IllegalActionError('à implémenter (Task 3.4)');
+}
+function applyTimeoutPose(state: GameState, rng: Rng): GameStep {
+  throw new IllegalActionError('à implémenter (Task 3.5)');
+}
+function applyTimeoutDefi(state: GameState, rng: Rng): GameStep {
+  throw new IllegalActionError('à implémenter (Task 3.5)');
+}
+function applyForfait(state: GameState, seat: number): GameStep {
+  throw new IllegalActionError('à implémenter (Task 3.6)');
 }
