@@ -47,3 +47,50 @@ export function sanitizeOptions(raw: unknown): RoomOptions {
   }
   return options;
 }
+
+export interface GameSetup {
+  playerCount: number;
+  options?: unknown;
+  /** Graine optionnelle stockée pour traçabilité/rejouabilité. Le rng injecté reste la source d'aléa. */
+  seed?: string;
+}
+
+/** Crée une partie. Le premier joueur est tiré au sort via le rng injecté (déterministe). */
+export function createGame(setup: GameSetup, rng: Rng): GameState {
+  const { playerCount } = setup;
+  if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > 8) {
+    throw new IllegalActionError(`Nombre de joueurs invalide : ${String(playerCount)}`);
+  }
+  const options = sanitizeOptions(setup.options);
+  const decks = options.deuxJeux ? 2 : 1;
+  const deck = shuffleDeck(createDeck(decks), rng);
+
+  // Distribution équitable : round-robin depuis le premier joueur.
+  const hands: Card[][] = Array.from({ length: playerCount }, () => []);
+  const first = rng.nextInt(playerCount);
+  for (let i = 0; i < deck.length; i++) {
+    const seat = (first + i) % playerCount;
+    hands[seat]!.push(deck[i]!);
+  }
+
+  return {
+    options,
+    playerCount,
+    turn: first,
+    direction: 1,
+    hands,
+    pile: [],
+    burned: [],
+    phase: 'pose',
+    challenger: null,
+    defiSeat: null,
+    defiTriesLeft: 0,
+    defiRank: null,
+    slapWinner: null,
+    retard: new Array(playerCount).fill(0),
+    eliminated: new Array(playerCount).fill(false),
+    winner: null,
+    seed: setup.seed ?? '',
+    actionCount: 0,
+  };
+}
