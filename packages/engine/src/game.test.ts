@@ -176,3 +176,22 @@ describe('applyAction slap — trop tard sur vrai déclencheur (pas de burn)', (
     expect(step.state.burned.length).toBe(1);
   });
 });
+
+describe('applyAction timeout-pose', () => {
+  it('pose automatiquement pour le joueur courant', () => {
+    const step = applyAction(twoPlayer(), { type: 'timeout-pose' }, createSeededRng(1));
+    expect(step.state.pile.length).toBe(1);
+  });
+});
+
+describe('applyAction timeout-defi', () => {
+  it('le challenger ramasse le tas', () => {
+    const s: GameState = { ...twoPlayer(), pile: ['AS'], phase: 'defi' as const,
+      challenger: 0, defiSeat: 1, defiTriesLeft: 4, defiRank: 'A',
+      hands: [['7S', '8H'], ['9D', 'KS']] };
+    const step = applyAction(s, { type: 'timeout-defi' }, createSeededRng(1));
+    expect(step.state.hands[0]).toEqual(expect.arrayContaining(['7S', '8H', 'AS']));
+    expect(step.state.pile).toEqual([]);
+    expect(step.events.some((e) => e.type === 'defi-failed')).toBe(true);
+  });
+});

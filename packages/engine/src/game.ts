@@ -350,10 +350,12 @@ function applySlap(
   };
 }
 function applyTimeoutPose(state: GameState, rng: Rng): GameStep {
-  throw new IllegalActionError('à implémenter (Task 3.5)');
+  return doPose(state, state.turn, rng, true);
 }
+
 function applyTimeoutDefi(state: GameState, rng: Rng): GameStep {
-  throw new IllegalActionError('à implémenter (Task 3.5)');
+  if (state.phase !== 'defi') throw new IllegalActionError('Pas de défi en cours');
+  return resolveDefiFailed(state, state.hands, state.pile, []);
 }
 function applyForfait(state: GameState, seat: number): GameStep {
   throw new IllegalActionError('à implémenter (Task 3.6)');
