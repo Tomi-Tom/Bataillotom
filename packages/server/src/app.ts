@@ -39,7 +39,9 @@ export function attachGame(
         const code = mgr.createRoom(socket, payload.options);
         const room = mgr.getRoom(code)!;
         const view = viewFor(room.state ?? emptyState(room), socket.data.seat);
-        ack({ ok: true, seat: 0, view });
+        // Le créateur (seat 0) n'a pas saisi de code : on le renvoie dans le
+        // ack pour qu'il puisse l'afficher et le partager aux autres joueurs.
+        ack({ ok: true, code, seat: 0, view });
         broadcastRoomState(code);
         return;
       }
@@ -48,7 +50,9 @@ export function attachGame(
         ack({ ok: false, error: res.error });
         return;
       }
-      ack({ ok: true, seat: res.seat, view: res.view });
+      // Le joiner a saisi le code, mais on le renvoie quand même pour uniformité
+      // (le store mémorise le code depuis le ack, source unique de vérité).
+      ack({ ok: true, code: payload.roomCode, seat: res.seat, view: res.view });
       broadcastRoomState(payload.roomCode);
     });
 
@@ -130,7 +134,7 @@ export function attachGame(
 
   // --- Diffusion (closures capturant io + mgr) ---
 
-  /** Émet room:state à chaque siège occupé (vue par siège + ready). */
+  /** Émet room:state à chaque siège occupé (vue par siège + ready + code). */
   function broadcastRoomState(code: string): void {
     const room = mgr.getRoom(code);
     if (!room) return;
@@ -139,7 +143,9 @@ export function attachGame(
       const s = room.seats[seat];
       if (!s) continue;
       const view = room.state ? viewFor(room.state, seat) : viewFor(emptyState(room), seat);
-      io.to(s.socketId).emit('room:state', { view, ready });
+      // `code` dans le payload pour que le créateur (seat 0) le reçoive même
+      // sans l'avoir saisi (source unique côté client = le serveur).
+      io.to(s.socketId).emit('room:state', { code, view, ready });
     }
   }
 

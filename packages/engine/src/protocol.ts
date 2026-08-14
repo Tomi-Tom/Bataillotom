@@ -24,11 +24,15 @@ import type { GameView } from './views.js';
 
 /** Events client → serveur (actions du joueur et cycle de vie room). */
 export type ClientToServerEvents = {
-  /** Rejoint une room par code. Le serveur sanitize les options. ack renvoie le siège attribué + la vue initiale. */
+  /**
+   * Rejoint une room par code. Le serveur sanitize les options. ack renvoie le
+   * code de la room (pour que le créateur seat 0 puisse le partager), le siège
+   * attribué + la vue initiale. `roomCode` vide → création (seat 0).
+   */
   'room:join': (
     payload: { roomCode: string; options?: unknown },
     ack: (
-      res: { ok: true; seat: number; view: GameView } | { ok: false; error: string },
+      res: { ok: true; code: string; seat: number; view: GameView } | { ok: false; error: string },
     ) => void,
   ) => void;
   /** Signale prêt / pas prêt. Démarre la partie quand tous sont prêts. */
@@ -62,8 +66,12 @@ export type ClientToServerEvents = {
 
 /** Events serveur → client (diffusion d'état et notifications). */
 export type ServerToClientEvents = {
-  /** État complet de la room (vue par siège + états prêts). Émis à chaque changement de phase ou de ready. */
-  'room:state': (payload: { view: GameView; ready: boolean[] }) => void;
+  /**
+   * État complet de la room (vue par siège + états prêts). Émis à chaque
+   * changement de phase ou de ready. Porte le `code` pour que le créateur
+   * (seat 0), qui n'a pas saisi de code, puisse l'afficher et le partager.
+   */
+  'room:state': (payload: { code: string; view: GameView; ready: boolean[] }) => void;
   /** Événement de jeu + vue à jour (carte posée, tap résolu, défi, etc.). */
   'game:event': (payload: { event: GameEvent; view: GameView }) => void;
   /** Un siège a quitté la room. */

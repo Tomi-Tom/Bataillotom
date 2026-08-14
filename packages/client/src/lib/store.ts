@@ -140,14 +140,16 @@ export const useStore = create<StoreState>((set, get) => ({
   // --- Actions ---
 
   createRoom: async (options) => {
-    // roomCode vide → le serveur crée une room (seat 0).
+    // roomCode vide → le serveur crée une room (seat 0). Le ack porte le code
+    // généré par le serveur : c'est la seule source de vérité pour le créateur
+    // (qui n'a pas saisi de code). On ne mémorise plus null.
     try {
       socket.emit('room:join', { roomCode: '', options }, (res) => {
         if (!res.ok) {
           notify(res.error);
           return;
         }
-        set({ seat: res.seat, roomCode: null, view: res.view });
+        set({ seat: res.seat, roomCode: res.code, view: res.view });
       });
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Création impossible');
@@ -166,7 +168,10 @@ export const useStore = create<StoreState>((set, get) => ({
           notify(res.error);
           return;
         }
-        set({ seat: res.seat, roomCode: normalized, view: res.view });
+        // Source unique : le ack serveur. Le joiner avait saisi `normalized`,
+        // mais on prend `res.code` pour uniformité (et tolérer un éventuel
+        // normalisation côté serveur à l'avenir).
+        set({ seat: res.seat, roomCode: res.code, view: res.view });
       });
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Rejoin impossible');
@@ -224,7 +229,7 @@ export const useStore = create<StoreState>((set, get) => ({
  * Branche les listeners du socket sur le store. À appeler une fois au montage
  * de l'app (dans App.tsx via useEffect).
  *
- - room:state → met à jour view + ready.
+ - room:state → met à jour roomCode + view + ready.
  - game:event → met à jour view (vue déjà projetée par siège côté serveur).
  - game:over → met à jour view (phase 'over', winner).
  - room:leave → notification (un siège a quitté).
@@ -232,8 +237,11 @@ export const useStore = create<StoreState>((set, get) => ({
  - connect / disconnect → flag connected.
  */
 export function bindSocket(store = useStore): () => void {
-  const onRoomState = (payload: { view: GameView; ready: boolean[] }) => {
-    store.setState({ view: payload.view, readyStates: payload.ready });
+  const onRoomState = (payload: { code: string; view: GameView; ready: boolean[] }) => {
+    // `code` dans room:state : le créateur (seat 0) le reçoit ici aussi, au cas
+    // où le ack de room:join serait arrivé avant l'abonnement (race au bind).
+    // On l'écrase systématiquement — source unique = serveur.
+    store.setState({ roomCode: payload.code, view: payload.view, readyStates: payload.ready });
   };
   const onGameEvent = (payload: { event: GameEvent; view: GameView }) => {
     store.setState({ view: payload.view });
