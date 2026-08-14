@@ -16,8 +16,10 @@ import { Hand } from '../components/Hand.js';
 import { Pile } from '../components/Pile.js';
 import { RetardBadge } from '../components/RetardBadge.js';
 import { TapButton } from '../components/TapButton.js';
+import { preloadDeck } from '../lib/cards.js';
 import { useStore } from '../lib/store.js';
 import type { GameView } from '@bataillotom/engine';
+import { DECK } from '@bataillotom/engine';
 
 interface TableProps {
   view: GameView;
@@ -34,6 +36,12 @@ export function Table({ view, seat }: TableProps) {
   const winner = view.winner;
   const playerCount = view.playerCount;
   const opponents = Array.from({ length: playerCount }, (_, i) => i).filter((i) => i !== seat);
+
+  // Précharge les 32 assets cartes dès l'entrée en table pour éviter tout pop
+  // visuel au premier tas (les navigateurs mettent en cache les Image()).
+  useEffect(() => {
+    preloadDeck(DECK, 'classic');
+  }, []);
 
   return (
     <div className="table-felt table-screen">
@@ -54,7 +62,11 @@ export function Table({ view, seat }: TableProps) {
 
       {/* Tas central + bouton de tap. */}
       <div className="table-center">
-        <Pile cards={view.pile} actionCount={view.actionCount} />
+        <Pile
+          cards={view.pile}
+          actionCount={view.actionCount}
+          burnedCount={view.burnedCount}
+        />
 
         {/* Infos de phase (fenêtre de tap ouverte, etc.) */}
         <PhaseTag view={view} seat={seat} />
