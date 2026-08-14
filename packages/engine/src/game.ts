@@ -239,7 +239,10 @@ function resolveDefiFailed(state: GameState, newHands: readonly (readonly Card[]
     state: {
       ...nextState,
       eliminated,
-      phase: overCheck.phase,
+      // Après un défi (échec ou timeout), on revient en pose — pas en defi.
+      // checkGameOver préserve l'ancienne phase si >1 actif, donc on l'ignore
+      // et fixe explicitement (cohérent avec applySlap cas 1).
+      phase: overCheck.winner !== null ? 'over' : 'pose',
       challenger: null, defiSeat: null, defiTriesLeft: 0, defiRank: null,
       slapWinner: challenger, winner: overCheck.winner, actionCount: state.actionCount + 1,
     },
