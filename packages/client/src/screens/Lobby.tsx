@@ -1,15 +1,31 @@
 /**
- * Salle d'attente : liste des joueurs présents, états prêts, code à partager,
- * rappel des variantes, et bouton prêt.
+ * Le salon.
  *
- * Le serveur démarre automatiquement la partie quand 2+ joueurs sont tous
- * prêts (`startIfReady`). Il n'y a pas de bouton « Lancer » : c'est le prêt
- * qui déclenche. Les options sont fixées à la création (par l'hôte seat 0),
- * affichées ici en lecture seule.
+ * Trois choses y manquaient, et elles se voient toutes les trois au premier
+ * coup d'œil : un lien d'invitation (on dictait le code à l'oral), un moyen de
+ * jouer quand personne n'est là (les robots du moteur n'étaient branchés nulle
+ * part), et une sortie vers le hub.
+ *
+ * Une quatrième était un mensonge : seul à la table, le salon affichait
+ * « Joueur 2 — EN ATTENTE » et faisait attendre un invité qui n'existait pas.
+ * Le serveur publie `playerCount = Math.max(2, activeCount)` et **aucune
+ * occupation par siège** ; on ne dessine donc comme occupés que les sièges
+ * qu'on peut prouver — le mien, ceux qui se sont déclarés prêts, et ceux de
+ * mes robots — et les autres disent « Place libre ». Le correctif propre est
+ * un champ d'occupation dans `room:state`.
  */
 
-import { useStore } from '../lib/store.js';
+import { useState } from 'react';
+
 import type { GameView } from '@bataillotom/engine';
+
+import { seatOf } from '../anim/tokens.js';
+import { BackToHub } from '../components/BackToHub.js';
+import { OptionsSummary } from '../components/Options.js';
+import { leaveTable, setReady } from '../lib/actions.js';
+import { BOT_LEVEL_LABEL, addBot, type BotLevel } from '../lib/bot.js';
+import { invitationLink } from '../lib/router.js';
+import { useStore } from '../lib/store.js';
 
 interface LobbyProps {
   view: GameView;
@@ -17,153 +33,177 @@ interface LobbyProps {
 }
 
 export function Lobby({ view, seat }: LobbyProps) {
-  const roomCode = useStore((s) => s.roomCode);
-  const readyStates = useStore((s) => s.readyStates);
-  const setReady = useStore((s) => s.setReady);
-  const leave = useStore((s) => s.leave);
-  const pushNotice = useStore((s) => s.pushNotice);
+  const roomCode = useStore((state) => state.roomCode);
+  const readyStates = useStore((state) => state.readyStates);
+  const botSeats = useStore((state) => state.botSeats);
+  const setBotSeats = useStore((state) => state.setBotSeats);
+  const pushNotice = useStore((state) => state.pushNotice);
+  const nameOf = useStore((state) => state.myName);
 
-  const playerCount = view.playerCount;
-  const myReady = readyStates[seat] ?? false;
-  const seats = Array.from({ length: playerCount }, (_, i) => i);
-  const allReady = seats.every((s) => readyStates[s]);
+  const [level, setLevel] = useState<BotLevel>('correct');
+  const [adding, setAdding] = useState(false);
 
-  const copyCode = async () => {
-    if (!roomCode) return;
+  const myReady = readyStates[seat] === true;
+  const readyCount = readyStates.filter(Boolean).length;
+
+  // Ce qu'on peut prouver : les sièges qu'on a vus vivre.
+  const known = new Set<number>([seat, ...botSeats]);
+  readyStates.forEach((ready, index) => {
+    if (ready) known.add(index);
+  });
+  // Au-delà de deux, `playerCount` vaut exactement le nombre de sièges occupés
+  // (le `Math.max(2, …)` du serveur ne ment que sur le cas « tout seul »).
+  const highestKnown = Math.max(...known) + 1;
+  const rows = Math.min(8, Math.max(view.playerCount, highestKnown, 2));
+  const seats = Array.from({ length: rows }, (_, index) => index);
+  const certainCount = view.playerCount > 2 ? view.playerCount : 0;
+
+  const link = roomCode === null ? null : invitationLink(roomCode, location.origin);
+
+  const copy = async (): Promise<void> => {
+    if (link === null) return;
     try {
-      await navigator.clipboard.writeText(roomCode);
-      pushNotice('Code copié');
+      await navigator.clipboard.writeText(link);
+      pushNotice('Lien d’invitation copié.');
     } catch {
-      pushNotice(`Code : ${roomCode}`);
+      pushNotice(`Lien : ${link}`);
     }
   };
 
+  const install = async (): Promise<void> => {
+    if (roomCode === null || adding) return;
+    setAdding(true);
+    const result = await addBot(roomCode, level, setBotSeats);
+    setAdding(false);
+    if (result === undefined) {
+      pushNotice('Le serveur a refusé le robot (table pleine ou partie commencée).', 'error');
+      return;
+    }
+    pushNotice(`Robot installé au siège ${String(result + 1)}.`);
+  };
+
   return (
-    <div className="table-felt relative min-h-full overflow-auto p-5">
-      <main className="panel relative z-10 mx-auto flex w-[min(44rem,100%)] flex-col gap-5">
-        <header className="lobby__header">
+    <div className="felt lobby">
+      <main className="panel lobby__panel">
+        <header className="lobby__head">
           <div>
-            <p className="lobby__code-label">CODE DE LA ROOM</p>
-            {roomCode ? (
-              <button
-                type="button"
-                onClick={() => void copyCode()}
-                className="lobby__code tnum"
-                title="Copier le code"
-              >
-                {roomCode}
-              </button>
-            ) : (
-              <p className="lobby__code lobby__code--pending">…</p>
-            )}
+            <p className="lobby__label">Lien d’invitation</p>
+            <button type="button" className="lobby__link" onClick={() => void copy()}>
+              <span className="lobby__code tnum">{roomCode ?? '····'}</span>
+              <span className="lobby__url">{link ?? 'en attente du serveur…'}</span>
+              <span className="lobby__copy" aria-hidden="true">
+                copier
+              </span>
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => leave()}
-            className="secondary-button"
-          >
-            Quitter
-          </button>
+          <div className="lobby__head-actions">
+            <BackToHub />
+            <button type="button" onClick={leaveTable} className="button button--ghost">
+              Quitter
+            </button>
+          </div>
         </header>
 
-        <section className="lobby__seats">
-          <h2 className="section-title">JOUEURS ({playerCount})</h2>
-          <div className="seats-grid">
-            {seats.map((s) => (
-              <SeatRow
-                key={s}
-                seat={s}
-                isMe={s === seat}
-                isHost={s === 0}
-                ready={readyStates[s] ?? false}
-              />
-            ))}
-          </div>
+        <section aria-labelledby="lobby-seats">
+          <h2 id="lobby-seats" className="section-title">
+            À table
+          </h2>
+          <ul className="lobby__seats">
+            {seats.map((index) => {
+              const identity = seatOf(index);
+              const isMe = index === seat;
+              const isBot = botSeats.includes(index);
+              const ready = readyStates[index] === true;
+              const occupied = known.has(index) || index < certainCount;
+              const label = isMe
+                ? `${nameOf.length > 0 ? nameOf : 'Vous'} (vous)`
+                : isBot
+                  ? `Robot · ${BOT_LEVEL_LABEL[level]}`
+                  : occupied
+                    ? `Joueur ${String(index + 1)}`
+                    : 'Place libre';
+              return (
+                <li
+                  key={index}
+                  className={`lobby__seat${ready ? ' lobby__seat--ready' : ''}${occupied ? '' : ' lobby__seat--free'}`}
+                  style={{ '--seat-color': identity.color, '--seat-ink': identity.ink } as React.CSSProperties}
+                >
+                  <span className={`chip motif-${identity.motif}`} aria-hidden="true">
+                    <span className="chip__mark">{identity.mark}</span>
+                  </span>
+                  <span className="lobby__seat-name">{label}</span>
+                  {index === 0 && <span className="lobby__host">hôte</span>}
+                  <span className="lobby__seat-state">
+                    {!occupied ? '—' : ready ? 'prêt' : 'pas prêt'}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         </section>
 
-        <section className="lobby__options">
-          <h2 className="section-title">VARIANTES</h2>
-          <OptionsReadOnly view={view} />
-          <p className="lobby__options-hint">
-            Les variantes sont fixées par l’hôte (seat 0) à la création de la room.
+        <section aria-labelledby="lobby-bots" className="lobby__bots">
+          <h2 id="lobby-bots" className="section-title">
+            Robots
+          </h2>
+          <div className="lobby__bot-row">
+            <label className="field field--inline">
+              <span className="field__label">Niveau</span>
+              <select
+                className="field__input"
+                value={level}
+                onChange={(event) => setLevel(event.target.value as BotLevel)}
+              >
+                {(Object.keys(BOT_LEVEL_LABEL) as BotLevel[]).map((id) => (
+                  <option key={id} value={id}>
+                    {BOT_LEVEL_LABEL[id]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              type="button"
+              className="button button--ghost"
+              onClick={() => void install()}
+              disabled={adding || roomCode === null}
+            >
+              {adding ? 'Installation…' : '+ Ajouter un robot'}
+            </button>
+          </div>
+          <p className="lobby__note">
+            Le serveur n’a pas de siège automatique : un robot est un client
+            ouvert depuis cet onglet, et il s’en va si vous le fermez.
           </p>
         </section>
 
-        <div className="lobby__ready-area">
+        <section aria-labelledby="lobby-options">
+          <h2 id="lobby-options" className="section-title">
+            Variantes
+          </h2>
+          <OptionsSummary options={view.options} />
+          <p className="lobby__note">Fixées par l’hôte à la création de la table.</p>
+        </section>
+
+        <div className="lobby__foot">
           <button
             type="button"
-            onClick={() => void setReady(!myReady)}
-            className={myReady ? 'primary-button' : 'secondary-button'}
+            onClick={() => setReady(!myReady)}
+            className={`button ${myReady ? 'button--primary' : 'button--ghost'}`}
           >
-            {myReady ? 'Prêt ✓' : 'Marquer prêt'}
+            {myReady ? 'Prêt ✓' : 'Je suis prêt'}
           </button>
-          <p className="lobby__ready-hint">
-            {allReady
-              ? 'Tout le monde est prêt — la partie va démarrer…'
-              : 'La partie démarre automatiquement quand tous sont prêts.'}
+          {/* Un bouton qui explique ce qui manque, jamais un bouton muet. */}
+          <p className="lobby__hint">
+            {!myReady
+              ? readyCount >= 1
+                ? 'Les autres attendent votre feu vert.'
+                : 'La partie démarre dès que tout le monde est prêt.'
+              : readyCount >= 2
+                ? 'Tout le monde est prêt — la partie démarre.'
+                : `Il faut au moins 2 joueurs prêts (${String(readyCount)} pour l’instant).`}
           </p>
         </div>
       </main>
     </div>
   );
 }
-
-function SeatRow({
-  seat,
-  isMe,
-  isHost,
-  ready,
-}: {
-  seat: number;
-  isMe: boolean;
-  isHost: boolean;
-  ready: boolean;
-}) {
-  return (
-    <div
-      className={`seat-row${isMe ? ' seat-row--me' : ''}${ready ? ' seat-row--ready' : ''}`}
-    >
-      <span className="seat-row__avatar">{seat + 1}</span>
-      <span className="seat-row__name">
-        Joueur {seat + 1}
-        {isMe && <span className="seat-row__me"> (vous)</span>}
-      </span>
-      {isHost && <span className="seat-row__host">HÔTE</span>}
-      <span className={`seat-row__state${ready ? ' seat-row__state--ready' : ''}`}>
-        {ready ? 'PRÊT' : 'EN ATTENTE'}
-      </span>
-    </div>
-  );
-}
-
-function OptionsReadOnly({ view }: { view: GameView }) {
-  // Affiche les options en lecture seule depuis la vue (pas d'event update).
-  const options = view.options;
-  const active = Object.entries(options)
-    .filter(([, v]) => v === true)
-    .map(([k]) => k);
-  return (
-    <div className="options-readonly">
-      {active.length === 0 ? (
-        <span className="options-readonly__none">Variantes de base (paire seule)</span>
-      ) : (
-        active.map((k) => (
-          <span key={k} className="options-readonly__chip">
-            {OPTION_SHORT_LABELS[k as keyof typeof OPTION_SHORT_LABELS] ?? k}
-          </span>
-        ))
-      )}
-    </div>
-  );
-}
-
-const OPTION_SHORT_LABELS: Record<string, string> = {
-  figuresPaient: 'Figures paient',
-  sandwich: 'Sandwich',
-  suite: 'Suite',
-  mariage: 'Mariage',
-  topBottom: 'Top-Bottom',
-  quatreMemes: 'Quatre mêmes',
-  slapIn: 'Slap-in',
-  deuxJeux: 'Deux jeux',
-};

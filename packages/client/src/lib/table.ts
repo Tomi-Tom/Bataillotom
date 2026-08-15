@@ -1,0 +1,393 @@
+/**
+ * Les calculs de la table, sans React et sans réseau.
+ *
+ * Trois familles cohabitent ici, et elles ont une propriété commune : ce sont
+ * des **faits**. On dit quelles cartes forment le déclencheur ; on ne dit
+ * jamais qu'il faut taper, et on n'allume rien avant que la carte soit
+ * lisible. Toute aide qui signalerait un déclencheur en avance serait un bot
+ * déguisé en interface, et détruirait le jeu.
+ *
+ * La plus dense des trois est `tapVerdict` : c'est la fonction qui décide, à
+ * partir de ce que le joueur voyait au moment de son geste et de ce que le
+ * serveur lui répond, laquelle des cinq issues il vient de vivre. Elle est
+ * pure exprès — c'est la logique la plus chargée en règles de tout le client,
+ * et la seule qu'on ne peut pas se permettre de vérifier à l'œil.
+ */
+
+import {
+  NATURAL_RANK_ORDER,
+  rankOf,
+  suitOf,
+  type Card,
+  type GameView,
+  type Phase,
+  type Rank,
+  type Suit,
+  type TriggerKind,
+} from '@bataillotom/engine';
+
+import { TRIGGER_COPY } from '../anim/tokens.js';
+
+/* ------------------------------------------------------------------ */
+/* Les cartes, telles qu'on les lit                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * L'index de rang, tel qu'il s'écrit en français sur la carte.
+ *
+ * C'est l'unique information qui compte : les règles disent que les enseignes
+ * ne déclenchent JAMAIS rien (R7–R12). Elles n'ont donc aucun droit au centre
+ * de la carte, et se réduisent à un sigle en coin.
+ */
+const RANK_LABELS: Record<Rank, string> = {
+  '7': '7',
+  '8': '8',
+  '9': '9',
+  '10': '10',
+  J: 'V',
+  Q: 'D',
+  K: 'R',
+  A: 'A',
+};
+
+const RANK_NAMES: Record<Rank, string> = {
+  '7': 'Sept',
+  '8': 'Huit',
+  '9': 'Neuf',
+  '10': 'Dix',
+  J: 'Valet',
+  Q: 'Dame',
+  K: 'Roi',
+  A: 'As',
+};
+
+const SUIT_NAMES: Record<Suit, string> = {
+  S: 'Pique',
+  H: 'Cœur',
+  D: 'Carreau',
+  C: 'Trèfle',
+};
+
+const SUIT_SYMBOLS: Record<Suit, string> = {
+  S: '♠',
+  H: '♥',
+  D: '♦',
+  C: '♣',
+};
+
+export function rankLabel(card: Card): string {
+  return RANK_LABELS[rankOf(card)];
+}
+
+export function rankLabelOf(rank: Rank): string {
+  return RANK_LABELS[rank];
+}
+
+export function rankName(rank: Rank): string {
+  return RANK_NAMES[rank];
+}
+
+export function suitSymbol(card: Card): string {
+  return SUIT_SYMBOLS[suitOf(card)];
+}
+
+/** Vrai pour cœur et carreau : l'index se dessine en rouge. */
+export function isRedSuit(card: Card): boolean {
+  const suit = suitOf(card);
+  return suit === 'H' || suit === 'D';
+}
+
+/** Description complète pour les lecteurs d'écran (« As de Pique »). */
+export function cardName(card: Card): string {
+  return `${RANK_NAMES[rankOf(card)]} de ${SUIT_NAMES[suitOf(card)]}`;
+}
+
+/** Ordre naturel du rang, pour dire de combien deux cartes se suivent. */
+export function rankOrder(card: Card): number {
+  return NATURAL_RANK_ORDER[rankOf(card)];
+}
+
+/* ------------------------------------------------------------------ */
+/* Les sièges autour du tas                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Les adversaires, dans l'ordre où le tour leur reviendra.
+ *
+ * En rangée et jamais en arc de cercle : à huit joueurs un arc devient
+ * illisible, et la rangée se comprime proprement. L'ordre de rotation plutôt
+ * que l'ordre des numéros de siège, parce que ce qui intéresse le joueur est
+ * « qui pose après moi », pas « qui s'appelle 3 ».
+ */
+export function opponentOrder(playerCount: number, mySeat: number): number[] {
+  if (playerCount <= 1) return [];
+  const seats: number[] = [];
+  for (let step = 1; step < playerCount; step++) {
+    seats.push((mySeat + step) % playerCount);
+  }
+  return seats;
+}
+
+/**
+ * Part du paquet total détenue par un siège, entre 0 et 1.
+ *
+ * C'est le rapport de force, et il doit se lire sans compter : une jauge à la
+ * même échelle pour tout le monde répond en un coup d'œil à la seule question
+ * qui compte pendant une partie — est-ce que je suis en train de gagner ?
+ */
+export function gaugeRatio(count: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.min(1, Math.max(0, count / total));
+}
+
+/** Total des cartes en jeu, tas et brûlées comprises. Le dénominateur des jauges. */
+export function cardsInPlay(view: GameView): number {
+  const inHands = view.handCounts.reduce((sum, count) => sum + count, 0);
+  return inHands + view.pile.length + view.burnedCount;
+}
+
+/** « 3 cartes », « 1 carte ». */
+export function cardsWord(count: number): string {
+  return `${String(count)} carte${count > 1 ? 's' : ''}`;
+}
+
+/** « 2 essais », « 1 essai ». */
+export function triesWord(count: number): string {
+  return `${String(count)} essai${count > 1 ? 's' : ''}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Les déclencheurs                                                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Les positions du tas qu'un déclencheur éclaire, du dessous au dessus.
+ *
+ * La paire en éclaire deux, la suite trois, le quatre-mêmes quatre. Éclairer
+ * tout le tas ne dirait pas *pourquoi* on a le droit de taper — et c'est
+ * précisément ce qu'un joueur doit lire en vision périphérique, à 60 ms, sans
+ * fixer.
+ *
+ * `topBottom` est le seul cas non contigu : le dessus répond au dessous, donc
+ * l'index 0 et le dernier.
+ */
+export function triggerIndices(kind: TriggerKind, pileLength: number): number[] {
+  const last = pileLength - 1;
+  if (last < 0) return [];
+  if (kind === 'topBottom') return pileLength >= 2 ? [0, last] : [last];
+  const span = Math.min(TRIGGER_COPY[kind].cards, pileLength);
+  const indices: number[] = [];
+  for (let offset = span - 1; offset >= 0; offset--) indices.push(last - offset);
+  return indices;
+}
+
+/** Union des positions éclairées par tous les déclencheurs actifs. */
+export function armedIndices(kinds: readonly TriggerKind[], pileLength: number): number[] {
+  const set = new Set<number>();
+  for (const kind of kinds) {
+    for (const index of triggerIndices(kind, pileLength)) set.add(index);
+  }
+  return [...set].sort((a, b) => a - b);
+}
+
+/** Le nom du déclencheur qu'on annonce : le premier détecté, dans l'ordre du moteur. */
+export function triggerLabel(kinds: readonly TriggerKind[]): string | null {
+  const first = kinds[0];
+  return first === undefined ? null : TRIGGER_COPY[first].label;
+}
+
+/* ------------------------------------------------------------------ */
+/* Le verdict d'un tap                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Les cinq issues d'un tap. Trois d'entre elles étaient rendues par le même
+ * badge rouge chiffré, ce qui empêchait d'apprendre le jeu.
+ */
+export type TapOutcome = 'gagne' | 'double' | 'trop-tard' | 'faux-tap' | 'defi';
+
+/** Ce que le joueur voyait à l'instant précis de son geste. */
+export interface TapSnapshot {
+  phase: Phase;
+  /** Un déclencheur était-il visible et la fenêtre ouverte ? */
+  armed: boolean;
+  /**
+   * Le tas venait-il d'être résolu ? Voir {@link alreadyResolved} — sans cette
+   * distinction, on annonce « faux tap » là où la règle ne sanctionne rien.
+   */
+  resolved: boolean;
+  /** Temps de réaction mesuré localement, ou `null` si rien n'était armé. */
+  reactionMs: number | null;
+}
+
+/**
+ * Le tas vient d'être emporté, et le tap arrive après la bataille (R20).
+ *
+ * Condition recopiée **mot pour mot** de `applyAction`, cas 2 : phase
+ * `resolved`, ou phase `pose` avec un gagnant désigné, un tas vide, aucune
+ * carte brûlée et aucun déclencheur. Vérifié en jouant : sans elle, un tap
+ * juste après un tas raflé affichait « FAUX TAP — une carte part aux
+ * brûlées » alors que le moteur ne brûlait rien. Annoncer une sanction qui
+ * n'a pas lieu est aussi trompeur que la taire.
+ *
+ * C'est une duplication de règle, assumée : la seule façon de l'éviter serait
+ * que l'accusé de `game:slap` porte l'issue arbitrée par le serveur.
+ */
+export function alreadyResolved(view: GameView, triggers: readonly TriggerKind[]): boolean {
+  if (view.phase === 'resolved') return true;
+  return (
+    view.phase === 'pose' &&
+    view.slapWinner !== null &&
+    view.pile.length === 0 &&
+    view.burnedCount === 0 &&
+    triggers.length === 0
+  );
+}
+
+/** Ce que l'accusé du serveur rapporte, ou `null` s'il n'a rien à dire. */
+export interface TapAck {
+  won: boolean;
+  /**
+   * Retard renvoyé par le serveur, en millisecondes.
+   *
+   * **Jamais affiché.** Le serveur arbitre dès le premier tap reçu
+   * (`resolveTaps`), si bien que le second tappeur passe par `retardArray` et
+   * reçoit `receivedAt - tapWindowOpenAt` : son propre temps de réaction, pas
+   * son écart au gagnant. Un joueur qui réagit en 340 ms et perd de 40 ms y
+   * lirait « +340 ms ». Le champ est gardé pour le jour où une fenêtre de
+   * grâce d'arbitrage sera ouverte côté serveur ; d'ici là, on n'affiche aucun
+   * chiffre plutôt qu'un faux.
+   */
+  retard: number;
+}
+
+export interface TapVerdict {
+  outcome: TapOutcome;
+  /** Le mot du verdict. Doublé d'une forme, jamais porté par la seule couleur. */
+  headline: string;
+  /** Ce que ça coûte, en une phrase. */
+  detail: string;
+  /** Clé non chromatique du verdict. */
+  shape: '▲' | '▼' | '●' | '✕' | '⛔';
+  /** Le seul chiffre qu'on a le droit d'afficher : mesuré ici, pas ailleurs. */
+  reactionMs: number | null;
+  /** Vrai si l'issue coûte une carte au joueur (R21). */
+  burns: boolean;
+  /** Vrai si l'issue mérite une secousse d'écran. Une seule y a droit. */
+  shakes: boolean;
+}
+
+/**
+ * Ce que le joueur vient de vivre, en une valeur.
+ *
+ * Cinq issues, cinq leçons opposées : « c'est gagné », « sois plus rapide »,
+ * « n'insiste pas, c'était fini », « ne tape pas n'importe quand », « pas
+ * pendant un défi ». Les fondre dans un même badge rouge chiffré — ce que
+ * faisait l'écran précédent — empêche d'apprendre le jeu, donc d'y progresser.
+ *
+ * L'ordre des tests est l'ordre des règles :
+ * 1. R18 — pendant un défi, les déclencheurs sont désactivés ; taper est
+ *    interdit et coûte une carte (R21).
+ * 2. Le serveur dit qu'on a gagné : c'est gagné, quoi qu'on ait cru voir.
+ * 3. Un déclencheur était armé et on n'a pas gagné : on s'est fait doubler.
+ *    Aucune sanction — on affiche son propre temps de réaction, mesuré ici.
+ * 4. Fenêtre refermée, ou tas fraîchement emporté : trop tard, et R20 ne
+ *    punit rien. Le retour doit donc rester fade — on ne punit pas
+ *    visuellement ce que la règle ne punit pas.
+ * 5. Tout le reste : faux tap, une carte part aux brûlées (R21).
+ */
+export function tapVerdict(snapshot: TapSnapshot, ack: TapAck | null): TapVerdict {
+  if (snapshot.phase === 'defi') {
+    return {
+      outcome: 'defi',
+      headline: 'Pas pendant un défi',
+      detail: 'Les déclencheurs sont désactivés — une carte part aux brûlées.',
+      shape: '⛔',
+      reactionMs: null,
+      burns: true,
+      shakes: true,
+    };
+  }
+
+  if (ack?.won === true) {
+    return {
+      outcome: 'gagne',
+      headline: 'GAGNÉ',
+      detail: 'Le tas est à vous.',
+      shape: '▲',
+      reactionMs: snapshot.reactionMs,
+      burns: false,
+      shakes: false,
+    };
+  }
+
+  if (snapshot.armed && snapshot.phase === 'tap-window') {
+    return {
+      outcome: 'double',
+      headline: 'DOUBLÉ',
+      detail: 'Quelqu’un a tapé avant vous. Rien de perdu.',
+      shape: '▼',
+      reactionMs: snapshot.reactionMs,
+      burns: false,
+      shakes: false,
+    };
+  }
+
+  if (snapshot.resolved || snapshot.phase === 'tap-window' || snapshot.phase === 'resolved') {
+    return {
+      outcome: 'trop-tard',
+      headline: 'trop tard',
+      detail: 'La fenêtre était refermée. Aucune sanction.',
+      shape: '●',
+      reactionMs: null,
+      burns: false,
+      shakes: false,
+    };
+  }
+
+  return {
+    outcome: 'faux-tap',
+    headline: 'FAUX TAP',
+    detail: 'Aucun déclencheur — une carte part aux brûlées.',
+    shape: '✕',
+    reactionMs: null,
+    burns: true,
+    shakes: true,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Ce que l'écran a le droit de dire de la phase                       */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Ce qui se passe, en une phrase, du point de vue d'un siège.
+ *
+ * Alimente l'unique région vive de l'application. On nomme les gens par leur
+ * pseudo : à huit joueurs autour d'un tas, savoir qui vient de rafler est le
+ * minimum.
+ */
+export function phaseSentence(
+  view: GameView,
+  seat: number,
+  nameOf: (seat: number) => string,
+): string {
+  switch (view.phase) {
+    case 'tap-window':
+      return 'Déclencheur — tapez !';
+    case 'pose':
+      return view.turn === seat ? 'À vous de poser.' : `${nameOf(view.turn)} pose.`;
+    case 'defi': {
+      const defied = view.defiSeat;
+      const tries = triesWord(view.defiTriesLeft);
+      if (defied === null) return 'Défi en cours.';
+      return defied === seat
+        ? `Défi : à vous de répondre, ${tries} restants.`
+        : `Défi : ${nameOf(defied)} répond, ${tries} restants.`;
+    }
+    case 'resolved':
+      return 'Tas résolu.';
+    case 'over':
+      return view.winner === seat ? 'Vous gagnez la partie.' : `${nameOf(view.winner ?? 0)} gagne la partie.`;
+  }
+}

@@ -1,90 +1,233 @@
 /**
- * Racine du client : branchement du socket, choix de l'écran.
+ * La racine : branchement du socket, choix de l'écran, messages.
  *
- * Le client est muet : aucun calcul, aucun routeur, pas de pseudo mémorisé.
- * L'écran se déduit de l'état du store :
- * - pas de room (view null ou seat null) → Home
- * - room rejointe mais partie pas démarrée → Lobby
- * - partie en cours ou terminée → Table
+ * Tout ce qui vient du serveur passe par la file d'affichage et **par elle
+ * seule**. C'est elle qui décide du rythme du récit — et qui, dans le même
+ * mouvement, applique la vérité tout de suite. Un `game:event` appliqué
+ * directement au magasin ferait réapparaître le bug d'origine : le tas gagné,
+ * la paire qui l'a déclenché et le ramassage dans la même image.
  *
- * Avant le start, le serveur envoie une vue « vide » (hands = [], handCounts
- * = []) : on utilise `handCounts.length > 0` comme signal « partie démarrée ».
- * `phase === 'over'` reste affiché dans Table (écran de fin).
+ * Trois choses vivent ici parce qu'elles sont des propriétés du client et non
+ * d'un écran : l'unique région vive, les messages éphémères, et les deux
+ * rattrapages rendus nécessaires par des bugs de diffusion côté serveur (voir
+ * `actions.resync`).
  */
 
-import { useEffect } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useMemo, useState } from 'react';
 
-import { bindSocket, useStore } from './lib/store.js';
+import type { GameEvent, GameView } from '@bataillotom/engine';
+
+import { NOTICE_MS, SPRING, currentTempo } from './anim/tokens.js';
+import { setSoundEnabled } from './anim/sound.js';
+import { joinTable, resync } from './lib/actions.js';
+import { closeBots } from './lib/bot.js';
+import { loadName, loadSound, saveSound } from './lib/identity.js';
+import { createDisplayQueue } from './lib/queue.js';
+import { useRoute } from './lib/router.js';
+import { socket } from './lib/socket.js';
+import { useStore, type Notice } from './lib/store.js';
 import { Home } from './screens/Home.js';
 import { Lobby } from './screens/Lobby.js';
 import { Table } from './screens/Table.js';
 
+/** Cadence des rattrapages d'état. Voir `actions.resync` pour le pourquoi. */
+const RESYNC_MS = 900;
+
 export default function App() {
-  // Branche le socket sur le store une fois pour toute la vie de l'app.
-  useEffect(() => bindSocket(), []);
+  const route = useRoute();
+  const connected = useStore((state) => state.connected);
+  const view = useStore((state) => state.view);
+  const seat = useStore((state) => state.seat);
+  const kickedReason = useStore((state) => state.kickedReason);
+  const readyStates = useStore((state) => state.readyStates);
 
-  const connected = useStore((s) => s.connected);
-  const view = useStore((s) => s.view);
-  const seat = useStore((s) => s.seat);
-  const kickedReason = useStore((s) => s.kickedReason);
+  /**
+   * Une seule file pour toute la vie de l'application.
+   *
+   * La recréer ramènerait la table au présent d'un coup, au milieu d'un récit.
+   * Le tempo est lu une fois : `prefers-reduced-motion` divise le temps par
+   * quatre sans jamais supprimer d'étape.
+   */
+  const queue = useMemo(() => {
+    const store = useStore.getState();
+    return createDisplayQueue(
+      {
+        applyTruth: store.applyTruth,
+        playBeat: store.playBeat,
+        setLagging: store.setLagging,
+      },
+      { tempo: currentTempo() },
+    );
+  }, []);
 
-  // Détermine l'écran + sa clé d'animation.
-  let screen;
-  let screenKey: string;
-  if (seat === null || view === null) {
-    screen = <Home />;
-    screenKey = 'home';
-  } else if (view.handCounts.length === 0) {
-    // Vue vide (hands = []) = partie pas démarrée → Lobby.
-    screen = <Lobby view={view} seat={seat} />;
-    screenKey = 'lobby';
-  } else {
-    // Partie en cours ou terminée (over reste dans Table pour l'écran de fin).
-    screen = <Table view={view} seat={seat} />;
-    screenKey = view.phase === 'over' ? 'table-over' : 'table';
-  }
+  const [epoch, setEpoch] = useState(0);
+
+  useEffect(() => {
+    const store = useStore.getState();
+
+    const onRoomState = (payload: { code: string; view: GameView; ready: boolean[] }) => {
+      // `room:state` porte l'état du salon et une vue de repos : elle n'a rien
+      // à raconter, elle se pose directement. C'est aussi le seul chemin par
+      // lequel la vue de départ arrive, faute de diffusion au démarrage.
+      store.setReadyStates(payload.ready);
+      useStore.setState({ roomCode: payload.code });
+      store.applyTruth(payload.view);
+    };
+
+    const onGameEvent = (payload: { event: GameEvent; view: GameView }) => {
+      // Le seul chemin d'entrée du récit. `payload.event` était jeté : les
+      // treize évènements du moteur n'existaient pas côté écran.
+      queue.push(payload);
+    };
+
+    const onGameOver = (payload: { view: GameView }) => {
+      store.applyTruth(payload.view);
+    };
+
+    const onRoomLeave = (payload: { seat: number }) => {
+      // Le serveur libère le siège mais laisse la partie intacte : les cartes
+      // du partant continuent d'être posées d'office par les minuteurs. On le
+      // dit, faute de pouvoir l'empêcher d'ici.
+      store.pushNotice(`Le joueur ${String(payload.seat + 1)} a quitté la table.`, 'error');
+    };
+
+    const onKicked = (payload: { reason: string }) => store.setKicked(payload.reason);
+
+    const onConnect = () => {
+      store.setConnected(true);
+      setEpoch((value) => value + 1);
+    };
+
+    const onDisconnect = () => {
+      store.setConnected(false);
+      // Ce qui restait à jouer décrit un état qu'on ne peut plus confirmer : on
+      // le jette plutôt que d'animer dans le vide.
+      queue.clear();
+    };
+
+    socket.on('room:state', onRoomState);
+    socket.on('game:event', onGameEvent);
+    socket.on('game:over', onGameOver);
+    socket.on('room:leave', onRoomLeave);
+    socket.on('kicked', onKicked);
+    socket.on('connect', onConnect);
+    socket.on('disconnect', onDisconnect);
+    store.setConnected(socket.connected);
+
+    return () => {
+      socket.off('room:state', onRoomState);
+      socket.off('game:event', onGameEvent);
+      socket.off('game:over', onGameOver);
+      socket.off('room:leave', onRoomLeave);
+      socket.off('kicked', onKicked);
+      socket.off('connect', onConnect);
+      socket.off('disconnect', onDisconnect);
+    };
+  }, [queue]);
+
+  /** Le son, restauré au chargement, allumé seulement sur geste. */
+  useEffect(() => {
+    const on = loadSound();
+    useStore.setState({ soundOn: on });
+    setSoundEnabled(on);
+  }, []);
+
+  /** Les robots de cet onglet meurent avec lui. */
+  useEffect(() => () => closeBots(), []);
+
+  /**
+   * Reprise automatique au chargement d'un lien de table.
+   *
+   * On ne tente que si l'on connaît déjà un pseudo : sans lui, on montre
+   * l'accueil avec le code prérempli plutôt que d'inventer un nom. Le serveur
+   * refusera si la partie a commencé — et ce refus s'affiche désormais.
+   */
+  const code = route.name === 'table' ? route.code : '';
+  useEffect(() => {
+    if (!connected || code === '' || seat !== null) return;
+    const name = loadName();
+    if (name === '') return;
+    void joinTable(code, name);
+  }, [connected, code, seat, epoch]);
+
+  /**
+   * Rattrapage n° 1 — le démarrage.
+   *
+   * `broadcastStep(room, { events: [] })` n'émet rien : la diffusion vit dans
+   * `for (const event of step.events)`. Tant que la partie est lancée sans que
+   * personne n'ait reçu sa main, on redemande l'état. Sans ça, la table restait
+   * huit secondes sur « la partie va démarrer… » puis apparaissait en plein
+   * défi, première carte déjà posée d'office.
+   */
+  const waitingStart =
+    seat !== null &&
+    view !== null &&
+    view.handCounts.length === 0 &&
+    readyStates.filter(Boolean).length >= 2;
+
+  useEffect(() => {
+    if (!waitingStart) return;
+    const timer = setInterval(resync, RESYNC_MS);
+    return () => clearInterval(timer);
+  }, [waitingStart]);
+
+  /**
+   * Rattrapage n° 2 — la revanche.
+   *
+   * Seul le demandeur reçoit la nouvelle vue, par son accusé ; les autres
+   * restent sur l'écran de fin. Tant qu'on y est, on redemande l'état.
+   */
+  const over = view !== null && view.phase === 'over';
+  useEffect(() => {
+    if (!over) return;
+    const timer = setInterval(resync, RESYNC_MS * 2);
+    return () => clearInterval(timer);
+  }, [over]);
+
+  const screen =
+    seat === null || view === null ? (
+      <Home initialCode={code} />
+    ) : view.handCounts.length === 0 ? (
+      <Lobby view={view} seat={seat} />
+    ) : (
+      <Table view={view} seat={seat} />
+    );
 
   return (
-    <div className="app-root">
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={screenKey}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
-          className="app-screen"
-        >
-          {screen}
-        </motion.div>
-      </AnimatePresence>
+    <div className="app">
+      {screen}
 
-      {/* Bande de connexion perdue. */}
+      <LiveRegion />
+      <Notices />
+      <SoundToggle />
+
       <AnimatePresence>
         {!connected && (
-          <motion.div
+          <motion.p
             initial={{ y: -30 }}
             animate={{ y: 0 }}
             exit={{ y: -30 }}
-            transition={{ type: 'spring', stiffness: 240, damping: 24 }}
-            className="connection-banner"
+            transition={SPRING.panel}
+            className="offline"
+            role="alert"
           >
-            Connexion perdue — reconnexion…
-          </motion.div>
+            Liaison perdue — reconnexion en cours…
+          </motion.p>
         )}
       </AnimatePresence>
 
-      {/* Écran d'expulsion. */}
       <AnimatePresence>
         {kickedReason !== null && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="kicked-overlay"
+            className="kicked"
+            role="alertdialog"
+            aria-label="Vous avez été exclu"
           >
-            <div className="kicked-card">
+            <div className="kicked__card">
               <p className="kicked__title">Vous avez été exclu</p>
               <p className="kicked__reason">{kickedReason}</p>
             </div>
@@ -92,5 +235,95 @@ export default function App() {
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/**
+ * L'unique région vive de l'application.
+ *
+ * Alimentée par la **file d'affichage**, jamais par le flux brut. C'est toute
+ * la différence entre entendre « paire de dix — Bleu rafle six cartes — à vous
+ * de poser » dans l'ordre où les choses arrivent à l'écran, et entendre les
+ * trois phrases empilées au moment où le paquet arrive, avant que la première
+ * carte ne se pose.
+ *
+ * Il n'y en a qu'une. Les bannières visibles et les messages d'erreur sont
+ * `aria-hidden` : ils redisent ce qui est déjà annoncé ici, et deux régions
+ * vives qui se répondent sont pires qu'aucune.
+ */
+function LiveRegion() {
+  const live = useStore((state) => state.live);
+  return (
+    <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+      {live?.text ?? ''}
+    </p>
+  );
+}
+
+/**
+ * Les messages éphémères, montés à la racine.
+ *
+ * Ils ne vivaient que dans la table : un code de room refusé n'affichait
+ * strictement rien sur l'accueil. Et leur minuteur était réarmé à chaque
+ * rendu, si bien qu'en partie — où les évènements arrivent toutes les
+ * quelques centaines de millisecondes — il n'atteignait jamais son terme et le
+ * message restait collé à l'écran. Ici, le rappel est stable.
+ */
+function Notices() {
+  const notices = useStore((state) => state.notices);
+  return (
+    <div className="notices" aria-hidden="true">
+      <AnimatePresence initial={false}>
+        {notices.map((notice) => (
+          <NoticeCard key={notice.id} notice={notice} />
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function NoticeCard({ notice }: { notice: Notice }) {
+  useEffect(() => {
+    // Le rappel ne dépend que de l'identifiant : il ne se recrée pas à chaque
+    // évènement de jeu, donc le minuteur va au bout.
+    const timer = setTimeout(() => useStore.getState().dismissNotice(notice.id), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice.id]);
+
+  return (
+    <motion.p
+      layout
+      initial={{ y: 12, opacity: 0, scale: 0.97 }}
+      animate={{ y: 0, opacity: 1, scale: 1 }}
+      exit={{ y: 6, opacity: 0, scale: 0.97 }}
+      transition={SPRING.badge}
+      className={`notice notice--${notice.tone}`}
+    >
+      {notice.message}
+    </motion.p>
+  );
+}
+
+/** Le son se coupe d'un bouton, et le réglage est mémorisé. */
+function SoundToggle() {
+  const on = useStore((state) => state.soundOn);
+  return (
+    <button
+      type="button"
+      className={`sound${on ? ' sound--on' : ''}`}
+      aria-pressed={on}
+      onClick={() => {
+        const next = !on;
+        useStore.getState().setSoundOn(next);
+        saveSound(next);
+        // Allumé depuis un geste : sans quoi le navigateur refuse le contexte
+        // audio et le premier clic ne produirait rien.
+        setSoundEnabled(next);
+      }}
+      title={on ? 'Couper le son' : 'Activer le son'}
+    >
+      <span aria-hidden="true">{on ? '♪' : '♪̸'}</span>
+      <span className="sr-only">{on ? 'Couper le son' : 'Activer le son'}</span>
+    </button>
   );
 }

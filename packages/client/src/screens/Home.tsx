@@ -1,139 +1,154 @@
 /**
- * Accueil : créer une room ou en rejoindre une par code.
+ * L'accueil : un pseudo, puis créer une table ou en rejoindre une.
  *
- * La création fixe les 8 variantes (le panneau Options est éditable ici).
- * Le rejoindre n'envoie pas d'options — le serveur assainit celles de l'hôte.
+ * Deux corrections de confiance ici, petites en lignes et grandes en effet :
+ *
+ *  - le titre. Il affichait « Batailletom » — `Bataille<span>tom</span>` — sur
+ *    la toute première chose que lit un joueur, alors que le `<title>`, le
+ *    README et le domaine de production disent Bataillotom ;
+ *  - les refus. Rejoindre un code inexistant ne produisait strictement rien à
+ *    l'écran : le conteneur de messages n'existait que dans la table. Le
+ *    joueur cliquait, et il ne se passait rien.
  */
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 
 import { DEFAULT_OPTIONS, type RoomOptions } from '@bataillotom/engine';
 
 import { BackToHub } from '../components/BackToHub.js';
 import { Options } from '../components/Options.js';
+import { createTable, joinTable } from '../lib/actions.js';
+import { MAX_NAME_LENGTH, loadName } from '../lib/identity.js';
+import { CODE_LENGTH } from '../lib/router.js';
 import { useStore } from '../lib/store.js';
 
-export function Home() {
-  const createRoom = useStore((s) => s.createRoom);
-  const joinRoom = useStore((s) => s.joinRoom);
-  const connected = useStore((s) => s.connected);
+export function Home({ initialCode = '' }: { initialCode?: string }) {
+  const connected = useStore((state) => state.connected);
+  const joinError = useStore((state) => state.joinError);
+  const setJoinError = useStore((state) => state.setJoinError);
 
-  const [code, setCode] = useState('');
+  const [name, setName] = useState(() => loadName());
+  const [code, setCode] = useState(initialCode);
+  const [mode, setMode] = useState<'create' | 'join'>(initialCode === '' ? 'create' : 'join');
   const [options, setOptions] = useState<RoomOptions>(DEFAULT_OPTIONS);
-  const [mode, setMode] = useState<'create' | 'join'>('create');
   const [busy, setBusy] = useState(false);
 
-  const trimmed = code.trim().toUpperCase();
-  const canSubmit =
-    connected &&
-    !busy &&
-    (mode === 'create' || trimmed.length >= 1);
+  useEffect(() => {
+    if (initialCode === '') return;
+    setCode(initialCode);
+    setMode('join');
+  }, [initialCode]);
 
-  const submit = async (event: FormEvent) => {
+  const trimmedName = name.trim();
+  const trimmedCode = code.trim().toUpperCase();
+  const missing =
+    !connected
+      ? 'Connexion au serveur…'
+      : trimmedName.length === 0
+        ? 'Choisissez un pseudo.'
+        : mode === 'join' && trimmedCode.length < CODE_LENGTH
+          ? `Le code fait ${String(CODE_LENGTH)} lettres.`
+          : null;
+
+  const submit = async (event: FormEvent): Promise<void> => {
     event.preventDefault();
-    if (!canSubmit) return;
+    if (missing !== null || busy) return;
     setBusy(true);
-    if (mode === 'create') await createRoom(options);
-    else await joinRoom(trimmed);
+    setJoinError(null);
+    if (mode === 'create') await createTable(trimmedName, options);
+    else await joinTable(trimmedCode, trimmedName);
     setBusy(false);
   };
 
   return (
-    <div className="table-felt relative grid min-h-full place-items-center overflow-hidden p-5">
-      <main className="panel relative z-10 w-[min(27rem,100%)] rounded-3xl p-7">
-        <BackToHub className="absolute right-5 top-5" />
-
-        <div className="home__brand" aria-hidden="true">
-          <span className="home__brand-icon">🃏</span>
-        </div>
+    <div className="felt home">
+      <main className="panel home__panel">
+        <BackToHub className="home__hub" />
 
         <h1 className="home__title">
-          Bataille<span className="home__title-accent">tom</span>
+          Bataill<span className="home__title-accent">otom</span>
         </h1>
-        <p className="home__subtitle">
-          La bataille corse en ligne, 2 à 8 joueurs. Le premier qui tape gagne le tas.
+        <p className="home__lead">
+          La bataille corse en ligne, de 2 à 8 joueurs. On pose à tour de rôle ;
+          dès qu’une paire, un sandwich ou une suite sort, le premier qui tape
+          rafle le tas.
         </p>
 
-        {!connected && (
-          <p className="home__warning">Connexion au serveur…</p>
-        )}
+        <form onSubmit={(event) => void submit(event)} className="home__form">
+          <label className="field">
+            <span className="field__label">Votre pseudo</span>
+            <input
+              value={name}
+              onChange={(event) => setName(event.target.value.slice(0, MAX_NAME_LENGTH))}
+              placeholder="Tom"
+              autoComplete="nickname"
+              className="field__input"
+              maxLength={MAX_NAME_LENGTH}
+            />
+          </label>
 
-        <form onSubmit={submit} className="home__form">
-          <div className="tab-group">
-            <TabButton active={mode === 'create'} onClick={() => setMode('create')}>
-              Créer une room
-            </TabButton>
-            <TabButton active={mode === 'join'} onClick={() => setMode('join')}>
+          <div className="tabs" role="tablist" aria-label="Créer ou rejoindre">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'create'}
+              onClick={() => setMode('create')}
+              className={`tab${mode === 'create' ? ' tab--on' : ''}`}
+            >
+              Créer une table
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'join'}
+              onClick={() => setMode('join')}
+              className={`tab${mode === 'join' ? ' tab--on' : ''}`}
+            >
               Rejoindre
-            </TabButton>
+            </button>
           </div>
 
           {mode === 'join' ? (
-            <Field label="Code de la room">
+            <label className="field">
+              <span className="field__label">Code de la table</span>
               <input
                 value={code}
                 onChange={(event) =>
-                  setCode(event.target.value.toUpperCase().slice(0, 4))
+                  setCode(event.target.value.toUpperCase().slice(0, CODE_LENGTH))
                 }
                 placeholder="ABCD"
                 autoFocus
-                className="code-input tnum"
+                className="field__input field__input--code tnum"
+                inputMode="text"
+                autoCapitalize="characters"
+                spellCheck={false}
               />
-            </Field>
+            </label>
           ) : (
             <Options options={options} onChange={setOptions} />
           )}
 
-          <button
-            type="submit"
-            disabled={!canSubmit}
-            className="primary-button"
-          >
-            {mode === 'create' ? 'Créer la room' : 'Rejoindre la room'}
+          <button type="submit" disabled={missing !== null || busy} className="button button--primary">
+            {busy ? 'Un instant…' : mode === 'create' ? 'Créer la table' : 'Rejoindre la table'}
           </button>
-        </form>
 
-        <p className="home__hint">
-          La bataille corse : on retourne les cartes à tour de rôle. Dès qu’une
-          paire, un sandwich ou une suite apparaît sur le tas, le premier qui
-          tape ramasse. Une figure lancée un défi — le suivant doit répondre.
-        </p>
+          {/* Un bouton désactivé qui explique pourquoi. */}
+          {missing !== null && <p className="home__missing">{missing}</p>}
+
+          {joinError !== null && (
+            <p className="home__error" role="alert">
+              {joinError}
+              {joinError.includes('commencée') && (
+                <span className="home__error-hint">
+                  {' '}
+                  Le serveur ne garde pas encore les sièges : un rechargement en
+                  cours de partie fait perdre sa place définitivement.
+                </span>
+              )}
+            </p>
+          )}
+        </form>
       </main>
     </div>
-  );
-}
-
-function TabButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`tab${active ? ' tab--active' : ''}`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function Field({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="field">
-      <span className="field__label">{label.toUpperCase()}</span>
-      {children}
-    </label>
   );
 }

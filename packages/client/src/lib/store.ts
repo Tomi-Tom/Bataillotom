@@ -1,280 +1,420 @@
 /**
- * État client — store zustand.
+ * L'état du client.
  *
- * Le serveur est autoritaire : le client est muet. L'état local ne fait que
- * refléter les vues (`GameView`) poussées par le serveur via `room:state` et
- * `game:event`, et exposer les actions (`pose`, `slap`, `rematch`…) qui
- * émettent vers le serveur. Aucune logique de jeu ici — tout vient du serveur
- * via `viewFor` projeté par siège.
+ * Deux étages, et il faut les garder distincts pour comprendre le reste :
  *
- * `slapFeedback` est la seule chose qui n'est pas synchronisée : le ack
- * `game:slap` renvoie immédiatement `{ won, retard }` pour le ressenti
- * instantané (feature signature « +127 ms ») avant le `game:event` suivant.
- * On l'affiche dans le RetardBadge puis il s'efface après 2 s.
+ *  - `view` est **la vérité du serveur**. Elle est posée dès la réception,
+ *    jamais retardée, et c'est elle qui décide de ce que le joueur peut faire.
+ *  - `stage` est **ce qu'on dessine**. La file d'affichage la fait avancer
+ *    battement par battement ; elle a le droit d'avoir un peu de retard sur la
+ *    vérité pour raconter ce qui vient de se passer.
+ *
+ * Tout le reste — verdict de tap, échéances, latence, statistiques de fin —
+ * est mesuré ici, localement, et n'affiche que ce qui a réellement été mesuré.
  */
 
 import { create } from 'zustand';
 
-import type { GameEvent, GameView, RoomOptions } from '@bataillotom/engine';
+import type { GameEvent, GameView } from '@bataillotom/engine';
 
-import { socket } from './socket.js';
+import { NOTICE_MS } from '../anim/tokens.js';
+import {
+  DEFI_TIMEOUT_MS,
+  TAP_WINDOW_MS,
+  TURN_TIMEOUT_MS,
+  deadlineFrom,
+  medianRtt,
+  pushRtt,
+} from './clock.js';
+import { EMPTY_STAGE, truthStage, type Beat, type Stage } from './queue.js';
+import { cardsWord, phaseSentence, triggerLabel, type TapVerdict } from './table.js';
 
-/**
- * Retard affiché au tap, venant du ack `game:slap`.
- * `won: true` → gagnant (badge vert « GAGNÉ ! »), `retard: 0`.
- * `won: false` → retardataire (badge rouge « +X ms »).
- */
-export interface SlapFeedback {
-  /**true si le tappeur a gagné le tas. */
-  readonly won: boolean;
-  /** Retard en ms (0 pour le gagnant, > 0 pour les retardataires). */
-  readonly retard: number;
-  /** Horodatage de réception (pour déclencher l'animation puis l'effacement). */
-  readonly at: number;
-}
+/* ------------------------------------------------------------------ */
+/* Les petits types de l'écran                                         */
+/* ------------------------------------------------------------------ */
 
 export interface Notice {
   readonly id: number;
   readonly message: string;
   readonly tone: 'info' | 'error';
+  readonly at: number;
 }
 
-export interface StoreState {
-  /**true si le socket est connecté au serveur. */
-  connected: boolean;
-  /** Vue courante projetée pour CE siège (autorité serveur). */
-  view: GameView | null;
-  /** Siège attribué par le serveur au join. */
-  seat: number | null;
-  /** Code de la room rejointe. */
-  roomCode: string | null;
-  /** États prêts par siège (venant de `room:state`). */
-  readyStates: boolean[];
-  /** Dernier ack slap pour le RetardBadge (effacé après 2 s). */
-  slapFeedback: SlapFeedback | null;
-  /** Raison d'expulsion reçue via `kicked`, ou null. */
-  kickedReason: string | null;
-  /** Notifications éphémères (erreurs d'action, info). */
-  notices: Notice[];
-
-  // --- Mutateurs internes ---
-  setConnected: (connected: boolean) => void;
-  setView: (view: GameView) => void;
-  setReadyStates: (ready: boolean[]) => void;
-  setSlapFeedback: (feedback: SlapFeedback | null) => void;
-  clearSlapFeedback: () => void;
-  setKicked: (reason: string) => void;
-  pushNotice: (message: string, tone?: 'info' | 'error') => void;
-  dismissNotice: (id: number) => void;
-  reset: () => void;
-
-  // --- Actions (émissions vers le serveur) ---
-  createRoom: (options?: RoomOptions) => Promise<void>;
-  joinRoom: (roomCode: string, options?: RoomOptions) => Promise<void>;
-  setReady: (ready: boolean) => Promise<void>;
-  pose: () => void;
-  slap: () => void;
-  rematch: (options?: RoomOptions) => Promise<void>;
-  leave: () => void;
+/** Ce que l'unique région vive énonce. L'`id` force la relecture d'un même texte. */
+export interface Live {
+  readonly id: number;
+  readonly text: string;
 }
 
-/** Au-delà, les messages se recouvrent au lieu de s'informer. */
+/** Le verdict d'un tap, tel qu'il s'affiche dans la bande réservée. */
+export interface VerdictCard {
+  readonly id: number;
+  readonly verdict: TapVerdict;
+  /** Aller-retour de l'accusé, en millisecondes, ou `null` s'il n'est pas revenu. */
+  readonly rttMs: number | null;
+}
+
+/** L'échéance courante, dans l'horloge locale. */
+export interface Deadline {
+  readonly kind: 'tap' | 'turn' | 'defi';
+  readonly at: number;
+  readonly durationMs: number;
+}
+
+/** Ce que la partie a produit de chiffrable, mesuré côté joueur. */
+export interface Tally {
+  /** Temps de réaction retenus, en millisecondes. */
+  reactions: number[];
+  pilesWon: number;
+  pilesDoubled: number;
+  falseTaps: number;
+  cardsBurned: number;
+}
+
+const EMPTY_TALLY: Tally = {
+  reactions: [],
+  pilesWon: 0,
+  pilesDoubled: 0,
+  falseTaps: 0,
+  cardsBurned: 0,
+};
+
+/** Au-delà, les messages se recouvrent au lieu d'informer. */
 const MAX_NOTICES = 3;
-/** Durée d'affichage du RetardBadge avant effacement. */
-const SLAP_FEEDBACK_MS = 2_000;
 
 let sequence = 0;
 const nextId = (): number => (sequence += 1);
 
-let slapTimer: ReturnType<typeof setTimeout> | null = null;
+/* ------------------------------------------------------------------ */
+/* L'état                                                              */
+/* ------------------------------------------------------------------ */
 
-function notify(message: string): void {
-  useStore.getState().pushNotice(message, 'error');
-}
+export interface StoreState {
+  connected: boolean;
+  /** Le récit a du retard. Informatif : ne désactive jamais rien. */
+  lagging: boolean;
 
-/** Démarre (ou redémarre) le minuteur d'effacement du RetardBadge. */
-function armSlapFeedbackTimer(): void {
-  if (slapTimer !== null) clearTimeout(slapTimer);
-  slapTimer = setTimeout(() => {
-    useStore.getState().clearSlapFeedback();
-    slapTimer = null;
-  }, SLAP_FEEDBACK_MS);
+  seat: number | null;
+  roomCode: string | null;
+  readyStates: boolean[];
+  /** Sièges tenus par un robot ouvert depuis cet onglet. */
+  botSeats: number[];
+  /** Mon pseudo, mémorisé localement. Le protocole n'en transporte pas. */
+  myName: string;
+
+  view: GameView | null;
+  stage: Stage;
+
+  live: Live | null;
+  notices: Notice[];
+  verdict: VerdictCard | null;
+  /** Secousse d'écran en cours : seul le faux tap y a droit. */
+  shakeKey: number;
+  /** Retour local du geste, posé avant toute réponse du serveur. */
+  pressKey: number;
+
+  deadline: Deadline | null;
+  /** Mesures d'aller-retour, fenêtre glissante. */
+  rttSamples: number[];
+  /** Décalage d'horloge serveur. Reste `null` : le protocole ne porte pas `serverNow`. */
+  clockOffset: number | null;
+
+  kickedReason: string | null;
+  /** Dernier refus de join, affiché sur l'accueil au lieu du silence. */
+  joinError: string | null;
+
+  tally: Tally;
+  soundOn: boolean;
+
+  // --- Mutateurs ---
+  setConnected: (connected: boolean) => void;
+  setLagging: (lagging: boolean) => void;
+  setSeat: (seat: number, code: string) => void;
+  setReadyStates: (ready: boolean[]) => void;
+  setBotSeats: (seats: number[]) => void;
+  setMyName: (name: string) => void;
+  setSoundOn: (on: boolean) => void;
+  setJoinError: (message: string | null) => void;
+
+  /** Canal vérité : appelé dès la réception, hors de tout minutage. */
+  applyTruth: (view: GameView) => void;
+  /** Canal récit : un battement de la file. */
+  playBeat: (beat: Beat) => void;
+
+  showVerdict: (verdict: TapVerdict, rttMs: number | null) => void;
+  markPress: () => void;
+  recordRtt: (rttMs: number) => void;
+
+  pushNotice: (message: string, tone?: 'info' | 'error') => void;
+  dismissNotice: (id: number) => void;
+  announce: (text: string) => void;
+
+  setKicked: (reason: string) => void;
+  resetTally: () => void;
+  reset: () => void;
 }
 
 export const useStore = create<StoreState>((set, get) => ({
   connected: false,
-  view: null,
+  lagging: false,
+
   seat: null,
   roomCode: null,
   readyStates: [],
-  slapFeedback: null,
-  kickedReason: null,
+  botSeats: [],
+  myName: '',
+
+  view: null,
+  stage: EMPTY_STAGE,
+
+  live: null,
   notices: [],
+  verdict: null,
+  shakeKey: 0,
+  pressKey: 0,
+
+  deadline: null,
+  rttSamples: [],
+  clockOffset: null,
+
+  kickedReason: null,
+  joinError: null,
+
+  tally: EMPTY_TALLY,
+  soundOn: false,
 
   setConnected: (connected) => set({ connected }),
-  setView: (view) => set({ view }),
+  setLagging: (lagging) => set({ lagging }),
+  setSeat: (seat, roomCode) => set({ seat, roomCode, joinError: null }),
   setReadyStates: (readyStates) => set({ readyStates }),
-  setSlapFeedback: (slapFeedback) => {
-    set({ slapFeedback });
-    if (slapFeedback !== null) armSlapFeedbackTimer();
+  setBotSeats: (botSeats) => set({ botSeats }),
+  setMyName: (myName) => set({ myName }),
+  setSoundOn: (soundOn) => set({ soundOn }),
+  setJoinError: (joinError) => set({ joinError }),
+
+  /**
+   * La vérité, posée immédiatement.
+   *
+   * On en profite pour (ré)ancrer l'échéance de la phase courante. Le
+   * protocole ne transporte ni `serverNow` ni `deadlines` : l'ancre est donc
+   * l'instant de réception, corrigé de la moitié du dernier aller-retour connu
+   * — le paquet a mis ce temps-là à venir, la fenêtre était déjà entamée. La
+   * barre est ainsi toujours un peu en avance sur le serveur, jamais en
+   * retard, ce qui est le bon sens du côté que le joueur ne contrôle pas.
+   */
+  applyTruth: (view) => {
+    const previous = get().view;
+    const rtt = medianRtt(get().rttSamples) ?? 0;
+    const now = Date.now();
+    const stage = get().stage;
+
+    let deadline = get().deadline;
+    const phaseChanged = previous === null || previous.phase !== view.phase;
+    const turnChanged = previous === null || previous.turn !== view.turn;
+    const defiChanged = previous === null || previous.defiSeat !== view.defiSeat;
+    const countChanged = previous === null || previous.actionCount !== view.actionCount;
+
+    if (view.phase === 'tap-window') {
+      // La fenêtre se rouvre à chaque déclencheur, jamais au milieu.
+      if (deadline?.kind !== 'tap' || phaseChanged) {
+        deadline = { kind: 'tap', at: deadlineFrom(now, TAP_WINDOW_MS, rtt), durationMs: TAP_WINDOW_MS };
+      }
+    } else if (view.phase === 'pose') {
+      if (deadline?.kind !== 'turn' || phaseChanged || turnChanged || countChanged) {
+        deadline = { kind: 'turn', at: deadlineFrom(now, TURN_TIMEOUT_MS, rtt), durationMs: TURN_TIMEOUT_MS };
+      }
+    } else if (view.phase === 'defi') {
+      if (deadline?.kind !== 'defi' || phaseChanged || defiChanged || countChanged) {
+        deadline = { kind: 'defi', at: deadlineFrom(now, DEFI_TIMEOUT_MS, rtt), durationMs: DEFI_TIMEOUT_MS };
+      }
+    } else {
+      deadline = null;
+    }
+
+    // La scène ne recule jamais : tant que le récit n'a pas rattrapé, on garde
+    // ce qui est dessiné. Mais si la file est au repos — première vue, retour
+    // de `room:state`, reconnexion — on recale tout de suite, sinon l'écran
+    // resterait sur un tas qui n'existe plus.
+    const idle = stage.capture === null && stage.drop === null && stage.armed.length === 0;
+    set({
+      view,
+      deadline,
+      stage: idle ? { ...truthStage(view), lastWinner: stage.lastWinner ?? view.slapWinner } : stage,
+    });
   },
-  clearSlapFeedback: () => set({ slapFeedback: null }),
-  setKicked: (reason) => set({ kickedReason: reason }),
+
+  /**
+   * Un battement du récit.
+   *
+   * C'est ici, et nulle part ailleurs, que l'unique région vive est alimentée.
+   * Entendre « paire de dix — Bleu rafle 6 cartes — Rouge pose » dans l'ordre
+   * où les choses arrivent à l'écran n'a rien à voir avec entendre les trois
+   * phrases empilées au moment où le paquet arrive.
+   */
+  playBeat: (beat) => {
+    const stage = { ...get().stage, ...beat.patch };
+    const patch: Partial<StoreState> = { stage };
+
+    if (beat.event !== null) {
+      const state = get();
+      const sentence = announcementFor(beat.event, state.seat, (s) => nameOfSeat(state, s));
+      if (sentence !== null) {
+        patch.live = { id: nextId(), text: sentence };
+      }
+      if (beat.event.type === 'false-slap' && beat.event.seat === state.seat) {
+        patch.shakeKey = state.shakeKey + 1;
+        patch.tally = {
+          ...state.tally,
+          falseTaps: state.tally.falseTaps + 1,
+          cardsBurned: state.tally.cardsBurned + 1,
+        };
+      }
+      if (beat.event.type === 'pile-won' && beat.event.winner === state.seat) {
+        patch.tally = { ...state.tally, pilesWon: state.tally.pilesWon + 1 };
+      }
+    }
+
+    set(patch);
+  },
+
+  showVerdict: (verdict, rttMs) =>
+    set((state) => {
+      const tally = { ...state.tally };
+      if (verdict.reactionMs !== null && verdict.reactionMs > 0) {
+        tally.reactions = [...state.tally.reactions, Math.round(verdict.reactionMs)];
+      }
+      if (verdict.outcome === 'double') tally.pilesDoubled = state.tally.pilesDoubled + 1;
+      // Le verdict passe par l'unique région vive : le badge, lui, est muet.
+      const spoken =
+        verdict.reactionMs === null
+          ? `${verdict.headline}. ${verdict.detail}`
+          : `${verdict.headline}, réaction ${String(Math.round(verdict.reactionMs))} millisecondes. ${verdict.detail}`;
+      return {
+        verdict: { id: nextId(), verdict, rttMs },
+        live: { id: nextId(), text: spoken },
+        tally,
+        shakeKey: verdict.shakes ? state.shakeKey + 1 : state.shakeKey,
+      };
+    }),
+
+  /** Le retour local du geste : « c'est parti », et rien d'autre. */
+  markPress: () => set((state) => ({ pressKey: state.pressKey + 1 })),
+
+  recordRtt: (rttMs) => set((state) => ({ rttSamples: pushRtt(state.rttSamples, rttMs) })),
+
   pushNotice: (message, tone = 'info') =>
     set((state) => {
       const last = state.notices[state.notices.length - 1];
       // Un joueur qui s'acharne sur une action interdite ne doit pas noyer
       // l'écran : on ignore la répétition immédiate.
-      if (last && last.message === message) return state;
-      return { notices: [...state.notices, { id: nextId(), message, tone }].slice(-MAX_NOTICES) };
+      if (last && last.message === message && Date.now() - last.at < NOTICE_MS) return state;
+      const notice: Notice = { id: nextId(), message, tone, at: Date.now() };
+      return { notices: [...state.notices, notice].slice(-MAX_NOTICES) };
     }),
-  dismissNotice: (id) => set((state) => ({ notices: state.notices.filter((n) => n.id !== id) })),
-  reset: () => {
-    if (slapTimer !== null) {
-      clearTimeout(slapTimer);
-      slapTimer = null;
-    }
-    set({ view: null, seat: null, roomCode: null, readyStates: [], slapFeedback: null, kickedReason: null });
-  },
 
-  // --- Actions ---
+  dismissNotice: (id) =>
+    set((state) => ({ notices: state.notices.filter((notice) => notice.id !== id) })),
 
-  createRoom: async (options) => {
-    // roomCode vide → le serveur crée une room (seat 0). Le ack porte le code
-    // généré par le serveur : c'est la seule source de vérité pour le créateur
-    // (qui n'a pas saisi de code). On ne mémorise plus null.
-    try {
-      socket.emit('room:join', { roomCode: '', options }, (res) => {
-        if (!res.ok) {
-          notify(res.error);
-          return;
-        }
-        set({ seat: res.seat, roomCode: res.code, view: res.view });
-      });
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Création impossible');
-    }
-  },
+  announce: (text) => set({ live: { id: nextId(), text } }),
 
-  joinRoom: async (roomCode, options) => {
-    const normalized = roomCode.trim().toUpperCase();
-    if (normalized.length === 0) {
-      notify('Code de room vide');
-      return;
-    }
-    try {
-      socket.emit('room:join', { roomCode: normalized, options }, (res) => {
-        if (!res.ok) {
-          notify(res.error);
-          return;
-        }
-        // Source unique : le ack serveur. Le joiner avait saisi `normalized`,
-        // mais on prend `res.code` pour uniformité (et tolérer un éventuel
-        // normalisation côté serveur à l'avenir).
-        set({ seat: res.seat, roomCode: res.code, view: res.view });
-      });
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Rejoin impossible');
-    }
-  },
+  setKicked: (kickedReason) => set({ kickedReason }),
 
-  setReady: async (ready) => {
-    try {
-      socket.emit('room:ready', { ready });
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Action impossible');
-    }
-  },
+  resetTally: () => set({ tally: EMPTY_TALLY, verdict: null }),
 
-  pose: () => {
-    // Pas d'ack : le résultat arrive via game:event.
-    socket.emit('game:pose');
-  },
-
-  slap: () => {
-    // ack renvoie { ok, won, retard } (ou { ok } seul si rien appliqué).
-    socket.emit('game:slap', {}, (res) => {
-      if (!res.ok) {
-        notify(res.error);
-        return;
-      }
-      // Si le ack porte won + retard, on affiche le badge immédiat.
-      if ('won' in res) {
-        get().setSlapFeedback({ won: res.won, retard: res.retard, at: Date.now() });
-      }
-    });
-  },
-
-  rematch: async (options) => {
-    try {
-      socket.emit('room:rematch', options ? { options } : {}, (res) => {
-        if (!res.ok) {
-          notify(res.error);
-          return;
-        }
-        set({ view: res.view, slapFeedback: null });
-      });
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Rematch impossible');
-    }
-  },
-
-  leave: () => {
-    socket.emit('room:leave');
-    get().reset();
-  },
+  reset: () =>
+    set({
+      seat: null,
+      roomCode: null,
+      readyStates: [],
+      botSeats: [],
+      view: null,
+      stage: EMPTY_STAGE,
+      verdict: null,
+      deadline: null,
+      kickedReason: null,
+      tally: EMPTY_TALLY,
+      live: null,
+    }),
 }));
 
+/* ------------------------------------------------------------------ */
+/* Nommer les joueurs                                                  */
+/* ------------------------------------------------------------------ */
+
 /**
- * Branche les listeners du socket sur le store. À appeler une fois au montage
- * de l'app (dans App.tsx via useEffect).
+ * Comment on appelle un siège.
  *
- - room:state → met à jour roomCode + view + ready.
- - game:event → met à jour view (vue déjà projetée par siège côté serveur).
- - game:over → met à jour view (phase 'over', winner).
- - room:leave → notification (un siège a quitté).
- - kicked → reason affichée.
- - connect / disconnect → flag connected.
+ * Le protocole de Bataillotom ne transporte **aucun pseudo** : `room:join`
+ * n'accepte qu'un code et des options. On ne peut donc nommer que soi-même —
+ * mémorisé localement — et les robots ouverts depuis cet onglet. Les autres
+ * gardent leur numéro de siège, doublé partout d'une couleur, d'une initiale
+ * et d'un motif, ce qui reste identifiable à huit autour d'un tas.
+ *
+ * Le correctif complet tient en un champ `name` dans `room:join`.
  */
-export function bindSocket(store = useStore): () => void {
-  const onRoomState = (payload: { code: string; view: GameView; ready: boolean[] }) => {
-    // `code` dans room:state : le créateur (seat 0) le reçoit ici aussi, au cas
-    // où le ack de room:join serait arrivé avant l'abonnement (race au bind).
-    // On l'écrase systématiquement — source unique = serveur.
-    store.setState({ roomCode: payload.code, view: payload.view, readyStates: payload.ready });
-  };
-  const onGameEvent = (payload: { event: GameEvent; view: GameView }) => {
-    store.setState({ view: payload.view });
-  };
-  const onGameOver = (payload: { view: GameView }) => {
-    store.setState({ view: payload.view });
-  };
-  const onRoomLeave = (payload: { seat: number }) => {
-    store.getState().pushNotice(`Joueur ${payload.seat} a quitté la room.`, 'info');
-  };
-  const onKicked = (payload: { reason: string }) => {
-    store.getState().setKicked(payload.reason);
-  };
-  const onConnect = () => store.getState().setConnected(true);
-  const onDisconnect = () => store.getState().setConnected(false);
+export function nameOfSeat(state: StoreState, seat: number): string {
+  if (seat === state.seat) return state.myName.length > 0 ? state.myName : 'Vous';
+  if (state.botSeats.includes(seat)) return `Robot ${String(seat + 1)}`;
+  return `Joueur ${String(seat + 1)}`;
+}
 
-  socket.on('room:state', onRoomState);
-  socket.on('game:event', onGameEvent);
-  socket.on('game:over', onGameOver);
-  socket.on('room:leave', onRoomLeave);
-  socket.on('kicked', onKicked);
-  socket.on('connect', onConnect);
-  socket.on('disconnect', onDisconnect);
-  // État initial : si le socket était déjà connecté au bind.
-  store.getState().setConnected(socket.connected);
+/** Le nom du siège, lu depuis l'extérieur du magasin. */
+export function seatName(seat: number): string {
+  return nameOfSeat(useStore.getState(), seat);
+}
 
-  return () => {
-    socket.off('room:state', onRoomState);
-    socket.off('game:event', onGameEvent);
-    socket.off('game:over', onGameOver);
-    socket.off('room:leave', onRoomLeave);
-    socket.off('kicked', onKicked);
-    socket.off('connect', onConnect);
-    socket.off('disconnect', onDisconnect);
-  };
+/* ------------------------------------------------------------------ */
+/* L'annonce vocale d'un évènement                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Ce qu'on énonce pour chaque évènement du moteur.
+ *
+ * Exhaustive par construction, comme la table des temps de pose : ajouter un
+ * évènement au moteur cesse de compiler tant qu'on ne lui a pas donné sa
+ * phrase. C'est la contrepartie du bug corrigé ici — les treize évènements du
+ * moteur étaient reçus puis jetés, si bien qu'on perdait une carte sans qu'un
+ * mot n'apparaisse à l'écran.
+ */
+export function announcementFor(
+  event: GameEvent,
+  mySeat: number | null,
+  nameOf: (seat: number) => string,
+): string | null {
+  switch (event.type) {
+    case 'card-placed':
+      // 150 à 400 fois par partie : l'annoncer noierait tout le reste.
+      return null;
+    case 'trigger-revealed': {
+      const label = triggerLabel([event.trigger]);
+      return label === null ? 'Déclencheur — tapez !' : `${label} — tapez !`;
+    }
+    case 'slap-resolved':
+      return `${nameOf(event.winner)} tape le premier.`;
+    case 'false-slap':
+      return event.seat === mySeat
+        ? 'Faux tap : une carte part aux brûlées.'
+        : `${nameOf(event.seat)} fait un faux tap.`;
+    case 'defi-started':
+      return `Défi de ${nameOf(event.challenger)} : ${nameOf(event.defiSeat)} a ${String(event.tries)} essai${event.tries > 1 ? 's' : ''}.`;
+    case 'defi-relayed':
+      return `Défi relayé vers ${nameOf(event.newChallenger)}, ${String(event.tries)} essai${event.tries > 1 ? 's' : ''}.`;
+    case 'defi-failed':
+      return `Défi manqué : ${nameOf(event.winner)} ramasse.`;
+    case 'pile-won':
+      return `${nameOf(event.winner)} rafle ${cardsWord(event.count)}.`;
+    case 'slap-in':
+      return `${nameOf(event.seat)} revient dans la partie.`;
+    case 'player-eliminated':
+      return `${nameOf(event.seat)} est éliminé.`;
+    case 'game-over':
+      return `Partie terminée : ${nameOf(event.winner)} gagne.`;
+    case 'turn-passed':
+      return null;
+  }
+}
+
+/** La phrase d'état, pour la région vive au repos. */
+export function stateSentence(view: GameView, seat: number): string {
+  return phaseSentence(view, seat, (s) => seatName(s));
 }

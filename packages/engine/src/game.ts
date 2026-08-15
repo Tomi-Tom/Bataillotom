@@ -236,7 +236,11 @@ function doPose(
 function resolveDefiFailed(state: GameState, newHands: readonly (readonly Card[])[], newPile: readonly Card[], events: GameEvent[]): GameStep {
   const challenger = state.challenger!;
   const won = [...newPile, ...state.burned];
-  const handsAfter = newHands.map((h, i) => (i === challenger ? [...h, ...won] : h));
+  // Au FOND de la main (R13), pas sur le dessus : on pose `hand[length - 1]`,
+  // donc la fin du tableau est le dessus. Ajouter les cartes gagnées à la fin
+  // faisait reposer au coup suivant la carte qu'on venait tout juste de
+  // ramasser — le même valet revenait trois fois de suite.
+  const handsAfter = newHands.map((h, i) => (i === challenger ? [...won, ...h] : h));
   const nextState = { ...state, hands: handsAfter, pile: [], burned: [], turn: challenger };
   const { eliminated, events: elimEvents } = checkEliminations(state, nextState);
   const overCheck = checkGameOver({ ...nextState, eliminated });
@@ -300,7 +304,8 @@ function applySlap(
       throw new IllegalActionError('slap-in indisponible');
     }
     const won = [...state.pile, ...state.burned];
-    const newHands = state.hands.map((h, i) => (i === actor ? [...h, ...won] : h));
+    // Au fond de la main (R13), voir la note de `resolveDefiFailed`.
+    const newHands = state.hands.map((h, i) => (i === actor ? [...won, ...h] : h));
     const newEliminated = state.eliminated.map((e, i) => (i === actor ? false : e));
 
     const events: GameEvent[] = [

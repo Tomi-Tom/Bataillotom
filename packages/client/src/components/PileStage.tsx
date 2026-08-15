@@ -1,0 +1,485 @@
+/**
+ * La bande centrale : le tas, et tout ce qui lui arrive.
+ *
+ * C'est le seul endroit où l'œil doit être, donc le seul endroit qui a le
+ * droit de bouger. Cinq choses s'y superposent, dans cet ordre de profondeur :
+ * le cimetière des brûlées, la tranche du tas, les cartes elles-mêmes,
+ * l'anneau de la fenêtre de tap, et le voile du défi.
+ *
+ * Deux règles de mise en page qui ne se négocient pas :
+ *
+ *  - **la zone de tap, c'est le tas** — plus de bouton rouge posé à 200 px de
+ *    l'endroit que l'œil regarde. La main frappe là où l'œil est ;
+ *  - **rien ne change de taille ni de position pendant une fenêtre de tap**.
+ *    Seuls la couleur, l'ombre et l'anneau ont le droit de bouger. Un élément
+ *    qui se déplace sous l'œil au moment décisif est une faute.
+ *
+ * Les cartes sont décalées de 46 % de leur largeur, pas de 14 px sur 96 : on
+ * demande au joueur de reconnaître un motif à trois termes, il faut donc que
+ * trois termes soient visibles. C'est la première cause de l'illisibilité
+ * mesurée à l'audit, avant même le rythme.
+ */
+
+import { AnimatePresence, motion } from 'motion/react';
+
+import type { Card, GameView } from '@bataillotom/engine';
+
+import {
+  CARD_LAND_MS,
+  CARD_TRAVEL_MS,
+  CAPTURE_CRUSH_MS,
+  CAPTURE_MAX_BACKS,
+  CAPTURE_MS,
+  CAPTURE_STAGGER_MS,
+  RING_CLOSE_MS,
+  SPRING,
+  prefersReducedMotion,
+  seatOf,
+} from '../anim/tokens.js';
+import { RING_URGENT_MS, useElapsedRatio } from '../lib/clock.js';
+import type { Stage } from '../lib/queue.js';
+import { cardsWord, rankLabelOf, rankName, triesWord } from '../lib/table.js';
+import { CardBack, CardFace } from './CardFace.js';
+
+/** Cartes du tas montrées de face. Le sandwich et la suite en demandent 3. */
+const FAN = 3;
+/** Au-delà, les brûlées deviennent un compteur. */
+const MAX_BURNED = 6;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+interface PileStageProps {
+  view: GameView;
+  stage: Stage;
+  seat: number;
+  /** Échéance de la fenêtre de tap, dans l'horloge locale, ou `null`. */
+  tapDeadline: number | null;
+  tapDurationMs: number | null;
+  clockOffset: number | null;
+  /** Change à chaque geste : relance l'onde de contact. */
+  pressKey: number;
+  /** Où se trouve un siège à l'écran, relativement au tas. */
+  seatPoint: (seat: number) => Point | null;
+  onTap: () => void;
+  pileRef: (node: HTMLDivElement | null) => void;
+}
+
+export function PileStage({
+  view,
+  stage,
+  seat,
+  tapDeadline,
+  tapDurationMs,
+  clockOffset,
+  pressKey,
+  seatPoint,
+  onTap,
+  pileRef,
+}: PileStageProps) {
+  const armed = stage.armed;
+  const inDefi = view.phase === 'defi';
+  // L'anneau n'apparaît QUE si un déclencheur existe : jamais avant, sous peine
+  // de trahir le coup. Toute aide anticipatoire est un bot déguisé en interface.
+  const ringVisible = view.phase === 'tap-window' && armed.length > 0;
+
+  const cards = stage.pile;
+  const windowStart = Math.max(0, cards.length - FAN);
+  const fanned = cards.slice(windowStart);
+  const buried = windowStart;
+
+  const captureTarget = stage.capture === null ? null : seatPoint(stage.capture.winner);
+
+  return (
+    <div className="stage">
+      <div className="stage__inner">
+        {/* Le cimetière : à part, décalé, désaturé. La mémoire des fautes. */}
+        <BurnedStack count={stage.burnedCount} />
+
+        {/* La tranche du tas : l'enjeu d'un tas de 14 n'est pas celui d'un tas de 2. */}
+        <PileSlab count={cards.length} />
+
+        <div
+          ref={pileRef}
+          className={`pile${inDefi ? ' pile--veiled' : ''}${ringVisible ? ' pile--armed' : ''}`}
+          onPointerDown={(event) => {
+            // `pointerdown` et non `mousedown` : un seul chemin pour la souris,
+            // le tactile et le stylet, et pas de `mousedown` de compatibilité
+            // qui doublerait le tap sur mobile.
+            event.preventDefault();
+            onTap();
+          }}
+          role="group"
+          aria-label={
+            cards.length === 0
+              ? 'Tas vide'
+              : `Le tas, ${cardsWord(cards.length)}, de la plus ancienne à la plus récente`
+          }
+        >
+          <TapRing
+            visible={ringVisible}
+            deadline={tapDeadline}
+            durationMs={tapDurationMs}
+            offset={clockOffset}
+            locked={inDefi}
+          />
+
+          <div className="pile__fan">
+            {buried > 0 && (
+              <div className="pile__buried" aria-hidden="true">
+                {Array.from({ length: Math.min(buried, 5) }, (_, index) => (
+                  <span key={index} className="pile__sliver" style={{ '--i': index } as React.CSSProperties} />
+                ))}
+              </div>
+            )}
+
+            {fanned.map((card, index) => {
+              const position = windowStart + index;
+              const isTop = index === fanned.length - 1;
+              const dropping = isTop && stage.drop !== null && stage.drop.card === card;
+              return (
+                <PileCard
+                  key={`${String(position)}-${card}`}
+                  card={card}
+                  armed={armed.includes(position)}
+                  top={isTop}
+                  depth={fanned.length - 1 - index}
+                  dropping={dropping}
+                  fromSeat={dropping && stage.drop !== null ? stage.drop.seat : null}
+                  seatPoint={seatPoint}
+                />
+              );
+            })}
+
+            {cards.length === 0 && stage.capture === null && (
+              <div className="pile__empty" aria-hidden="true">
+                <span>tas vide</span>
+              </div>
+            )}
+          </div>
+
+          {/* L'onde du geste : elle ne dit rien du résultat, elle dit « c'est parti ». */}
+          <AnimatePresence>
+            {pressKey > 0 && <PressWave key={pressKey} />}
+          </AnimatePresence>
+
+          {/* Le tas qui change de main. Un seul code, trois destinations. */}
+          <AnimatePresence>
+            {stage.capture !== null && (
+              <CaptureFlight
+                key={stage.capture.key}
+                count={stage.capture.count}
+                target={captureTarget}
+                mine={stage.capture.winner === seat}
+              />
+            )}
+          </AnimatePresence>
+
+          {/* Le défi est un état du tas, pas un bandeau qui pousse la mise en page. */}
+          {inDefi && <DefiPips view={view} />}
+        </div>
+      </div>
+
+      <PileCaption view={view} stage={stage} />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Les cartes du tas                                                   */
+/* ------------------------------------------------------------------ */
+
+function PileCard({
+  card,
+  armed,
+  top,
+  depth,
+  dropping,
+  fromSeat,
+  seatPoint,
+}: {
+  card: Card;
+  armed: boolean;
+  top: boolean;
+  depth: number;
+  dropping: boolean;
+  fromSeat: number | null;
+  seatPoint: (seat: number) => Point | null;
+}) {
+  const reduced = prefersReducedMotion();
+  const origin = fromSeat === null ? null : seatPoint(fromSeat);
+
+  // `card-drop` : la carte quitte la main de son poseur et se pose. La face est
+  // à opacité 1 dès la première image — on DÉPLACE, on ne révèle pas. Un fondu
+  // d'entrée de 150 ms, c'est 150 ms de réflexe volés à toute la table.
+  const initial =
+    dropping && origin !== null && !reduced
+      ? { x: origin.x, y: origin.y, scale: 0.86, opacity: 1 }
+      : false;
+
+  return (
+    <motion.div
+      className="pile__slot"
+      style={{ '--depth': depth } as React.CSSProperties}
+      initial={initial}
+      animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+      // Une durée franche, pas un ressort : le ressort mettait 250 à 300 ms à
+      // se poser — soit plus du double du temps annoncé, et bien plus que le
+      // `hold` de la carte posée. Une carte qui court encore quand la suivante
+      // arrive brouille le tas au pire moment. 70 ms de course, 40 d'amorti.
+      transition={{
+        duration: (CARD_TRAVEL_MS + CARD_LAND_MS) / 1000,
+        ease: [0.22, 0.8, 0.24, 1],
+      }}
+    >
+      <CardFace card={card} armed={armed} top={top} />
+    </motion.div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* L'anneau                                                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * `tap-ring` — la seule horloge visible du jeu.
+ *
+ * 1500 ms exactement, en `requestAnimationFrame` contre l'échéance estimée.
+ * Aucun compte à rebours numérique : des chiffres qui défilent en plein champ
+ * de vision sont du bruit mobile là où l'œil doit rester libre. Un anneau qui
+ * se vide, et rien d'autre.
+ *
+ * Il vire à l'ambre sur les 400 derniers millisecondes, et se referme en 90 ms
+ * quand la fenêtre expire sans personne (R22) — ce non-évènement doit se voir,
+ * sinon la partie a l'air de bugger.
+ */
+function TapRing({
+  visible,
+  deadline,
+  durationMs,
+  offset,
+  locked,
+}: {
+  visible: boolean;
+  deadline: number | null;
+  durationMs: number | null;
+  offset: number | null;
+  locked: boolean;
+}) {
+  const ratio = useElapsedRatio(visible ? deadline : null, durationMs, offset);
+  const left = durationMs === null ? 0 : durationMs * (1 - ratio);
+  const urgent = left <= RING_URGENT_MS;
+
+  return (
+    <AnimatePresence>
+      {visible && (
+        <motion.svg
+          className={`ring${urgent ? ' ring--urgent' : ''}${locked ? ' ring--locked' : ''}`}
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          initial={{ opacity: 0, scale: 0.97 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.94 }}
+          transition={{ duration: RING_CLOSE_MS / 1000 }}
+          aria-hidden="true"
+        >
+          <circle
+            className="ring__track"
+            cx="50"
+            cy="50"
+            r="46"
+            pathLength={1}
+            vectorEffect="non-scaling-stroke"
+          />
+          <circle
+            className="ring__head"
+            cx="50"
+            cy="50"
+            r="46"
+            pathLength={1}
+            strokeDasharray="1"
+            strokeDashoffset={ratio}
+            vectorEffect="non-scaling-stroke"
+          />
+        </motion.svg>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Le geste et le vol                                                  */
+/* ------------------------------------------------------------------ */
+
+/** `tap-press` — onde circulaire, 220 ms, depuis le tas. */
+function PressWave() {
+  return (
+    <motion.span
+      className="press-wave"
+      initial={{ scale: 0.2, opacity: 0.55 }}
+      animate={{ scale: 1.35, opacity: 0 }}
+      transition={{ duration: 0.22, ease: 'easeOut' }}
+      aria-hidden="true"
+    />
+  );
+}
+
+/**
+ * `pile-capture` — la masse file vers le siège gagnant.
+ *
+ * Six dos au maximum, décalés de 18 ms. La partie reprend DÈS le départ des
+ * cartes : la main est rendue à 0 ms, pas à 340. Vingt à quarante fois par
+ * partie, 300 ms coûtent douze secondes et donnent au jeu sa respiration —
+ * 800 ms avec des confettis en coûteraient trente et deviendraient
+ * insupportables au dixième tas.
+ */
+function CaptureFlight({
+  count,
+  target,
+  mine,
+}: {
+  count: number;
+  target: Point | null;
+  mine: boolean;
+}) {
+  const backs = Math.min(count, CAPTURE_MAX_BACKS);
+  const to = target ?? { x: 0, y: mine ? 220 : -220 };
+  const reduced = prefersReducedMotion();
+
+  return (
+    <div className={`capture${mine ? ' capture--mine' : ''}`} aria-hidden="true">
+      {Array.from({ length: backs }, (_, index) => (
+        <motion.div
+          key={index}
+          className="capture__card"
+          initial={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+          animate={{ x: to.x, y: to.y, scale: 0.62, opacity: 0 }}
+          transition={{
+            duration: reduced ? 0.06 : (CAPTURE_CRUSH_MS + CAPTURE_MS) / 1000,
+            delay: reduced ? 0 : (index * CAPTURE_STAGGER_MS) / 1000,
+            ease: [0.32, 0, 0.2, 1],
+          }}
+        >
+          <CardBack />
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Autour du tas                                                       */
+/* ------------------------------------------------------------------ */
+
+/** La hauteur du tas, en tranche épaisse. Pas un badge de 12 px. */
+function PileSlab({ count }: { count: number }) {
+  const layers = Math.min(count, 18);
+  return (
+    <div className="slab" aria-hidden="true">
+      {Array.from({ length: layers }, (_, index) => (
+        <span key={index} className="slab__layer" style={{ '--i': index } as React.CSSProperties} />
+      ))}
+    </div>
+  );
+}
+
+/** `burn-stack-grow` — le cimetière prend une carte, en dos désaturé. */
+function BurnedStack({ count }: { count: number }) {
+  if (count === 0) return null;
+  const shown = Math.min(count, MAX_BURNED);
+  return (
+    <div className="burned" aria-hidden="true">
+      {Array.from({ length: shown }, (_, index) => (
+        <motion.div
+          key={index}
+          className="burned__card"
+          style={{ '--i': index } as React.CSSProperties}
+          initial={{ y: -12, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ duration: 0.2 }}
+        >
+          <CardBack muted />
+        </motion.div>
+      ))}
+      <span className="burned__count tnum">{count}</span>
+    </div>
+  );
+}
+
+/**
+ * `defi-open` — les pastilles d'essai, posées SUR le tas voilé.
+ *
+ * Quatre pour un As, trois pour un Roi, deux pour une Dame, une pour un Valet
+ * (R15). Une s'éteint à chaque carte non-figure. Le défi est la seule mécanique
+ * du jeu qui demande de compter : un compte se dessine, il ne se rédige pas.
+ */
+function DefiPips({ view }: { view: GameView }) {
+  const rank = view.defiRank;
+  const left = view.defiTriesLeft;
+  const defied = view.defiSeat;
+  const identity = defied === null ? null : seatOf(defied);
+  const total = rank === null ? left : Math.max(left, triesForDisplay(rank));
+
+  return (
+    <div className="defi" role="presentation">
+      <span className="defi__lock" aria-hidden="true">
+        {rank === null ? '⚔' : rankLabelOf(rank)}
+      </span>
+      <div className="defi__pips">
+        {Array.from({ length: total }, (_, index) => {
+          const spent = index >= left;
+          return (
+            <motion.span
+              key={index}
+              className={`defi__pip${spent ? ' defi__pip--spent' : ''}`}
+              style={identity === null ? undefined : { background: spent ? undefined : identity.color }}
+              initial={{ scale: 0.4, opacity: 0 }}
+              animate={{ scale: spent ? 0.55 : 1, opacity: spent ? 0.3 : 1 }}
+              transition={{ ...SPRING.badge, delay: (index * 40) / 1000 }}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** As=4, R=3, D=2, V=1. Recopié pour l'affichage seul — le moteur arbitre. */
+function triesForDisplay(rank: string): number {
+  switch (rank) {
+    case 'A':
+      return 4;
+    case 'K':
+      return 3;
+    case 'Q':
+      return 2;
+    case 'J':
+      return 1;
+    default:
+      return 0;
+  }
+}
+
+/** Sous le tas : ce qu'il y a dedans, en toutes lettres, pour qui lit. */
+function PileCaption({ view, stage }: { view: GameView; stage: Stage }) {
+  const label = stage.armedLabel;
+  const rank = view.defiRank;
+  return (
+    <p className="stage__caption">
+      {view.phase === 'defi' && rank !== null ? (
+        <span className="stage__caption-defi">
+          Défi {rankName(rank)} · {triesWord(view.defiTriesLeft)}
+        </span>
+      ) : label !== null ? (
+        <span className="stage__caption-armed">{label}</span>
+      ) : (
+        <span className="stage__caption-idle">
+          {cardsWord(stage.pile.length)} au tas
+          {stage.burnedCount > 0 ? ` · ${cardsWord(stage.burnedCount)} brûlée${stage.burnedCount > 1 ? 's' : ''}` : ''}
+        </span>
+      )}
+    </p>
+  );
+}

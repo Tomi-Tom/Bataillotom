@@ -1,36 +1,39 @@
 /**
- * Panneau des 8 variantes cochables de la bataille corse.
+ * Les huit variantes de la bataille corse.
  *
- * Les options ne sont fixées qu'à la création de la room (via `room:join`
- * avec un roomCode vide — le serveur sanitize via `sanitizeOptions`). Il n'y a
- * pas d'event `room:options` ultérieur, donc le panneau est éditable sur
- * l'écran de création (Home) et en lecture seule dans le lobby.
+ * Chaque phrase énonce l'**effet** de la variante, jamais son intérêt : on dit
+ * ce qui change dans la partie, pas ce qu'un joueur devrait préférer. Un
+ * invité doit savoir à quoi il joue avant que ça commence ; découvrir une
+ * variante au premier coup surprenant, c'est se croire volé.
+ *
+ * Les options ne sont fixées qu'à la création : le protocole n'a pas
+ * d'évènement de mise à jour. Le panneau est donc éditable sur l'accueil et en
+ * lecture seule dans le salon, ce que dit le `fieldset` désactivé.
  */
 
 import { DEFAULT_OPTIONS, OPTION_IDS, type RoomOptions } from '@bataillotom/engine';
 
-/** Libellés humains des 8 variantes. */
 const OPTION_LABELS: Record<keyof RoomOptions, string> = {
-  figuresPaient: 'Pénalité figure',
+  figuresPaient: 'Les figures paient',
   sandwich: 'Sandwich',
   suite: 'Suite',
-  mariage: 'Mariage (R+D)',
-  topBottom: 'Top-Bottom',
+  mariage: 'Mariage',
+  topBottom: 'Dessus-dessous',
   quatreMemes: 'Quatre mêmes',
-  slapIn: 'Slap-in (éliminé revient)',
-  deuxJeux: 'Deux jeux (64 cartes)',
+  slapIn: 'Retour en tapant',
+  deuxJeux: 'Deux jeux',
 };
 
-/** Aide courte pour chaque variante. */
 const OPTION_HINTS: Record<keyof RoomOptions, string> = {
-  figuresPaient: 'As=4, R=3, D=2, V=1 — le suivant doit répondre.',
-  sandwich: 'X-Y-X (3 cartes) déclenche le tap.',
-  suite: '3 valeurs consécutives déclenchent le tap.',
-  mariage: 'Roi + Dame consécutifs déclenchent.',
-  topBottom: 'Dessus = dessous du tas déclenche.',
-  quatreMemes: '4 cartes de même valeur d’affilée.',
-  slapIn: 'Un éliminé peut revenir en tapant un tas.',
-  deuxJeux: '64 cartes au lieu de 32 (parties plus longues).',
+  figuresPaient:
+    'Une figure posée lance un défi : le suivant a 4 essais pour un As, 3 pour un Roi, 2 pour une Dame, 1 pour un Valet. Pendant un défi, taper est interdit et coûte une carte.',
+  sandwich: 'Deux cartes de même valeur séparées par une troisième déclenchent le tap.',
+  suite: 'Trois valeurs qui se suivent, montantes ou descendantes, déclenchent le tap.',
+  mariage: 'Un Roi et une Dame posés coup sur coup déclenchent le tap.',
+  topBottom: 'La carte du dessus égale celle du dessous du tas : le tas entier se joue.',
+  quatreMemes: 'Quatre cartes de même valeur d’affilée déclenchent le tap.',
+  slapIn: 'Un joueur sans carte reste à table et revient en gagnant un tas.',
+  deuxJeux: '64 cartes au lieu de 32. Les parties durent environ deux fois plus longtemps.',
 };
 
 interface OptionsProps {
@@ -41,50 +44,43 @@ interface OptionsProps {
 
 export function Options({ options, onChange, disabled = false }: OptionsProps) {
   return (
-    <div className="options">
-      <h2 className="options__title">Variantes</h2>
+    <fieldset className="options" disabled={disabled}>
+      <legend className="options__legend">Variantes</legend>
       <div className="options__grid">
         {OPTION_IDS.map((id) => (
-          <OptionToggle
-            key={id}
-            id={id}
-            checked={options[id]}
-            disabled={disabled}
-            onChange={(value) => onChange?.({ ...options, [id]: value })}
-          />
+          <label key={id} className={`option${options[id] ? ' option--on' : ''}`}>
+            <input
+              type="checkbox"
+              checked={options[id]}
+              onChange={(event) => onChange?.({ ...options, [id]: event.target.checked })}
+              className="option__box"
+            />
+            <span className="option__body">
+              <span className="option__label">{OPTION_LABELS[id]}</span>
+              <span className="option__hint">{OPTION_HINTS[id]}</span>
+            </span>
+          </label>
         ))}
       </div>
-    </div>
+    </fieldset>
   );
 }
 
-function OptionToggle({
-  id,
-  checked,
-  disabled,
-  onChange,
-}: {
-  id: keyof RoomOptions;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (value: boolean) => void;
-}) {
+/** Les variantes actives, en pastilles, pour le salon. */
+export function OptionsSummary({ options }: { options: RoomOptions }) {
+  const active = OPTION_IDS.filter((id) => options[id]);
   return (
-    <label
-      className={`option${checked ? ' option--on' : ''}${disabled ? ' option--disabled' : ''}`}
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-        className="option__checkbox"
-      />
-      <span className="option__body">
-        <span className="option__label">{OPTION_LABELS[id]}</span>
-        <span className="option__hint">{OPTION_HINTS[id]}</span>
-      </span>
-    </label>
+    <p className="options-summary">
+      {active.length === 0 ? (
+        <span className="options-summary__none">Règles de base — la paire seule déclenche.</span>
+      ) : (
+        active.map((id) => (
+          <span key={id} className="options-summary__chip">
+            {OPTION_LABELS[id]}
+          </span>
+        ))
+      )}
+    </p>
   );
 }
 

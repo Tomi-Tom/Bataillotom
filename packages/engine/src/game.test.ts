@@ -203,3 +203,33 @@ describe('applyAction forfait', () => {
     expect(step.state.winner).toBe(1);
   });
 });
+
+describe('R13 — les cartes gagnées vont au fond de la main', () => {
+  /**
+   * Le dessus de la main est la FIN du tableau : `doPose` joue
+   * `hand[hand.length - 1]`. Un tas ramassé qui atterrirait là serait reposé au
+   * coup suivant, et le même valet reviendrait indéfiniment. Ce test fige le
+   * sens du ramassage pour que personne ne l'inverse par mégarde.
+   */
+  it('le ramassage ne change pas la carte que le gagnant posera ensuite', () => {
+    const rng = createSeededRng(1234);
+    const fresh = createGame({ playerCount: 2, options: {} }, rng);
+
+    // Une paire sur le tas : la fenêtre de tap est ouverte et le tap paie.
+    // Une carte est une chaîne « rang + couleur » : deux 7 forment la paire.
+    const pile = ['7H', '7S'] as GameState['pile'];
+
+    const mine = fresh.hands[0] ?? [];
+    const nextUp = mine[mine.length - 1];
+
+    const armed: GameState = { ...fresh, pile, phase: 'tap-window' };
+    const after = applyAction(armed, { type: 'slap' }, rng, 0);
+    const hand = after.state.hands[0] ?? [];
+
+    // La main a grossi du tas, et la prochaine carte à poser n'a pas changé.
+    expect(hand.length).toBe(mine.length + pile.length);
+    expect(hand[hand.length - 1]).toEqual(nextUp);
+    // Les cartes ramassées sont bien au fond, donc jouées en dernier.
+    expect(hand.slice(0, pile.length)).toEqual(pile);
+  });
+});

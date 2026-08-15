@@ -1,25 +1,39 @@
 /**
- * La table de jeu : le tas au centre, le bouton de tap proéminent, les
- * adversaires autour, sa main en bas, le badge de retard, le bandeau de défi,
- * et l’écran de fin (vainqueur + rematch + retour au hub).
+ * La table.
  *
- * Le client est muet : tout l’état vient du serveur via `view`. On se contente
- * de dessiner `view` et d’émettre des actions.
+ * Quatre bandes sur un axe vertical unique, et pas une de plus :
+ *
+ *   1. les adversaires, en rangée qui se comprime (18 % de la hauteur) ;
+ *   2. le tas, au centre géométrique — le seul endroit où l'œil doit être ;
+ *   3. la bande de verdict, réservée en permanence, vide la plupart du temps ;
+ *   4. moi, dont toute la surface devient le geste de pose à mon tour.
+ *
+ * L'écran précédent faisait exactement l'inverse : un tas de 110 px coincé en
+ * haut, un bouton rouge de 200 px au centre optique, et un panneau de main vide
+ * de 400 px en bas. L'œil était attiré par le seul élément qui ne portait
+ * aucune information.
+ *
+ * LA ZONE DE TAP RECOUVRE TOUT : le tas, le feutre libre, la bande basse, la
+ * barre d'espace et la touche Entrée. Il n'y a plus de bouton de tap. Le
+ * clavier est le périphérique le plus rapide qui existe — environ 15 ms contre
+ * 35 pour un clic de souris — et ne pas le câbler, c'est plafonner le jeu.
  */
 
-import { AnimatePresence, motion } from 'motion/react';
-import { useEffect } from 'react';
+import { AnimatePresence } from 'motion/react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
-import { BackToHub } from '../components/BackToHub.js';
-import { DefiBanner } from '../components/DefiBanner.js';
-import { Hand } from '../components/Hand.js';
-import { Pile } from '../components/Pile.js';
-import { RetardBadge } from '../components/RetardBadge.js';
-import { TapButton } from '../components/TapButton.js';
-import { preloadDeck } from '../lib/cards.js';
-import { useStore } from '../lib/store.js';
 import type { GameView } from '@bataillotom/engine';
-import { DECK } from '@bataillotom/engine';
+
+import { SHAKE_MS } from '../anim/tokens.js';
+import { GameOver } from '../components/GameOver.js';
+import { MyBand } from '../components/MyBand.js';
+import { PileStage, type Point } from '../components/PileStage.js';
+import { SeatStrip } from '../components/SeatStrip.js';
+import { VerdictLane } from '../components/VerdictLane.js';
+import { leaveTable, pose, rematch, slap } from '../lib/actions.js';
+import { medianRtt } from '../lib/clock.js';
+import { cardsInPlay, opponentOrder } from '../lib/table.js';
+import { nameOfSeat, useStore } from '../lib/store.js';
 
 interface TableProps {
   view: GameView;
@@ -27,209 +41,179 @@ interface TableProps {
 }
 
 export function Table({ view, seat }: TableProps) {
-  const slapFeedback = useStore((s) => s.slapFeedback);
-  const notices = useStore((s) => s.notices);
-  const dismissNotice = useStore((s) => s.dismissNotice);
-  const rematch = useStore((s) => s.rematch);
+  const stage = useStore((state) => state.stage);
+  const verdict = useStore((state) => state.verdict);
+  const deadline = useStore((state) => state.deadline);
+  const clockOffset = useStore((state) => state.clockOffset);
+  const pressKey = useStore((state) => state.pressKey);
+  const shakeKey = useStore((state) => state.shakeKey);
+  const rttSamples = useStore((state) => state.rttSamples);
+  const tally = useStore((state) => state.tally);
 
+  const rtt = medianRtt(rttSamples);
   const gameOver = view.phase === 'over';
-  const winner = view.winner;
-  const playerCount = view.playerCount;
-  const opponents = Array.from({ length: playerCount }, (_, i) => i).filter((i) => i !== seat);
+  const opponents = useMemo(
+    () => opponentOrder(view.playerCount, seat),
+    [view.playerCount, seat],
+  );
+  const total = cardsInPlay(view);
+  // Lu à l'appel plutôt que capturé : le nom d'un siège ne doit pas faire
+  // redessiner la table, et une référence instable casserait les mémos.
+  const nameOf = useCallback((s: number) => nameOfSeat(useStore.getState(), s), []);
 
-  // Précharge les 32 assets cartes dès l'entrée en table pour éviter tout pop
-  // visuel au premier tas (les navigateurs mettent en cache les Image()).
-  useEffect(() => {
-    preloadDeck(DECK, 'classic');
+  /* --- Où voler : on mesure, on ne devine pas --- */
+  const seatNodes = useRef(new Map<number, HTMLElement>());
+  const pileNode = useRef<HTMLDivElement | null>(null);
+
+  const register = useCallback((s: number, node: HTMLElement | null) => {
+    if (node === null) seatNodes.current.delete(s);
+    else seatNodes.current.set(s, node);
   }, []);
 
+  const registerMine = useCallback(
+    (node: HTMLElement | null) => register(seat, node),
+    [register, seat],
+  );
+
+  const seatPoint = useCallback((target: number): Point | null => {
+    const node = seatNodes.current.get(target);
+    const pile = pileNode.current;
+    if (node === undefined || pile === null) return null;
+    const a = node.getBoundingClientRect();
+    const b = pile.getBoundingClientRect();
+    return {
+      x: a.left + a.width / 2 - (b.left + b.width / 2),
+      y: a.top + a.height / 2 - (b.top + b.height / 2),
+    };
+  }, []);
+
+  /* --- Le clavier --- */
+
+  const myTurn =
+    (view.phase === 'pose' && view.turn === seat) ||
+    (view.phase === 'defi' && view.defiSeat === seat);
+
+  useEffect(() => {
+    if (gameOver) return;
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== ' ' && event.key !== 'Enter' && event.code !== 'Space') return;
+      // Une touche maintenue ne mitraille pas le serveur : R21 brûlerait une
+      // carte à chaque répétition.
+      if (event.repeat) return;
+      const target = event.target;
+      if (target instanceof HTMLElement) {
+        const tag = target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable) return;
+      }
+      // On empêche l'activation du bouton focalisé : sans cela l'espace
+      // déclencherait la pose deux fois, ici et par le clic simulé.
+      event.preventDefault();
+
+      // Les deux états s'excluent, donc aucune ambiguïté : fenêtre ouverte, on
+      // tape ; sinon, si c'est mon tour, on pose ; sinon on tape quand même —
+      // le serveur arbitre, et un tap hors fenêtre est une décision du joueur.
+      if (view.phase === 'tap-window') slap();
+      else if (myTurn) pose();
+      else slap();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [view.phase, myTurn, gameOver]);
+
+  /* --- La secousse : le seul évènement du jeu qui y a droit --- */
+  const feltRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (shakeKey === 0) return;
+    const node = feltRef.current;
+    if (node === null) return;
+    node.classList.remove('felt--shake');
+    // Reflow forcé : sans lui, retirer puis remettre la classe dans la même
+    // image ne rejoue pas l'animation.
+    void node.offsetWidth;
+    node.classList.add('felt--shake');
+    const timer = setTimeout(() => node.classList.remove('felt--shake'), SHAKE_MS + 40);
+    return () => clearTimeout(timer);
+  }, [shakeKey]);
+
   return (
-    <div className="table-felt table-screen">
-      {/* Adversaires en arc de cercle en haut. */}
-      <div className="opponents">
-        {opponents.map((opp) => (
-          <SeatPanel
-            key={opp}
-            seat={opp}
-            view={view}
-            isTurn={view.turn === opp && !gameOver}
-          />
-        ))}
-      </div>
+    <div ref={feltRef} className="felt table">
+      {/*
+        Le seul geste du jeu doit s'énoncer. Il était injouable au clavier :
+        bouton focalisé, Entrée pressée, rien ne se passait — et rien nulle
+        part ne disait comment taper.
+      */}
+      <h1 className="sr-only">Bataillotom — la table</h1>
+      <p className="sr-only">
+        Barre d’espace ou Entrée : taper sur le tas quand un déclencheur sort,
+        et poser la carte du dessus quand c’est votre tour. Le tas, le feutre et
+        la bande du bas sont aussi des zones de tap.
+      </p>
 
-      {/* Bandeau de défi (phase defi). */}
-      <DefiBanner view={view} seat={seat} />
+      <SeatStrip
+        view={view}
+        stage={stage}
+        seats={opponents}
+        mySeat={seat}
+        totalCards={total}
+        nameOf={nameOf}
+        turnDeadline={deadline?.kind === 'turn' ? deadline.at : null}
+        clockOffset={clockOffset}
+        register={register}
+      />
 
-      {/* Tas central + bouton de tap. */}
-      <div className="table-center">
-        <Pile
-          cards={view.pile}
-          actionCount={view.actionCount}
-          burnedCount={view.burnedCount}
+      <main
+        className="table__center"
+        aria-label="La table"
+        onPointerDown={(event) => {
+          // Tout le feutre libre est zone de tap. On ignore les gestes partis
+          // d'un vrai bouton : la bande basse pose, elle ne tape pas.
+          if (event.target instanceof HTMLElement && event.target.closest('button') !== null) return;
+          if (gameOver) return;
+          event.preventDefault();
+          slap();
+        }}
+      >
+        <PileStage
+          view={view}
+          stage={stage}
+          seat={seat}
+          tapDeadline={deadline?.kind === 'tap' ? deadline.at : null}
+          tapDurationMs={deadline?.kind === 'tap' ? deadline.durationMs : null}
+          clockOffset={clockOffset}
+          pressKey={pressKey}
+          seatPoint={seatPoint}
+          onTap={slap}
+          pileRef={(node) => {
+            pileNode.current = node;
+          }}
         />
 
-        {/* Infos de phase (fenêtre de tap ouverte, etc.) */}
-        <PhaseTag view={view} seat={seat} />
+        <VerdictLane card={verdict} />
+      </main>
 
-        <div className="tap-zone">
-          <TapButton view={view} seat={seat} />
-          <AnimatePresence>
-            {slapFeedback !== null && <RetardBadge />}
-          </AnimatePresence>
-        </div>
-      </div>
+      <MyBand
+        view={view}
+        seat={seat}
+        name={nameOf(seat)}
+        totalCards={total}
+        rttMs={rtt}
+        burnKey={stage.burn?.seat === seat ? stage.burn.key : 0}
+        onPose={pose}
+        register={registerMine}
+      />
 
-      {/* Main du joueur en bas. */}
-      <div className="my-area">
-        <Hand view={view} seat={seat} />
-      </div>
-
-      {/* Notifications éphémères. */}
-      <div className="notices">
-        <AnimatePresence initial={false}>
-          {notices.map((notice) => (
-            <NoticeCard
-              key={notice.id}
-              message={notice.message}
-              tone={notice.tone}
-              onDone={() => dismissNotice(notice.id)}
-            />
-          ))}
-        </AnimatePresence>
-      </div>
-
-      {/* Écran de fin. */}
       <AnimatePresence>
         {gameOver && (
           <GameOver
-            view={view}
-            seat={seat}
+            youWon={view.winner === seat}
+            winnerName={nameOf(view.winner ?? 0)}
+            tally={tally}
+            isHost={seat === 0}
             onRematch={() => void rematch()}
+            onLeave={leaveTable}
           />
         )}
       </AnimatePresence>
     </div>
   );
-}
-
-/** Panneau d'un adversaire : avatar, compte de cartes, état. */
-function SeatPanel({
-  seat,
-  view,
-  isTurn,
-}: {
-  seat: number;
-  view: GameView;
-  isTurn: boolean;
-}) {
-  const count = view.handCounts[seat] ?? 0;
-  const eliminated = view.eliminated[seat] ?? false;
-  const isSlapWinner = view.slapWinner === seat;
-
-  return (
-    <div
-      className={`seat-panel${isTurn ? ' seat-panel--turn' : ''}${eliminated ? ' seat-panel--eliminated' : ''}`}
-    >
-      <span className="seat-panel__avatar">{seat + 1}</span>
-      <div className="seat-panel__body">
-        <span className="seat-panel__name">Joueur {seat + 1}</span>
-        <span className="seat-panel__count tnum">{count} cartes</span>
-      </div>
-      {isSlapWinner && <span className="seat-panel__winner" title="Dernier gagnant du tas">★</span>}
-      {eliminated && <span className="seat-panel__elim">ÉLIMINÉ</span>}
-    </div>
-  );
-}
-
-function PhaseTag({ view, seat }: { view: GameView; seat: number }) {
-  let text: string | null = null;
-  if (view.phase === 'tap-window') text = 'Tapez !';
-  else if (view.phase === 'pose' && view.turn === seat) text = 'À vous de poser';
-  else if (view.phase === 'pose') text = `Joueur ${view.turn + 1} pose…`;
-  else if (view.phase === 'defi' && view.defiSeat === seat) text = 'Répondez au défi';
-  else if (view.phase === 'defi') text = `Joueur ${(view.defiSeat ?? 0) + 1} répond au défi`;
-  else if (view.phase === 'resolved') text = 'Manche résolue';
-
-  if (text === null) return null;
-  return (
-    <div className="phase-tag" role="status">
-      {text}
-    </div>
-  );
-}
-
-function NoticeCard({
-  message,
-  tone,
-  onDone,
-}: {
-  message: string;
-  tone: 'info' | 'error';
-  onDone: () => void;
-}) {
-  // S'efface après 3 s.
-  useTimeout(onDone, 3_000);
-  return (
-    <motion.div
-      layout
-      initial={{ y: 16, opacity: 0, scale: 0.96 }}
-      animate={{ y: 0, opacity: 1, scale: 1 }}
-      exit={{ y: 8, opacity: 0, scale: 0.96 }}
-      transition={{ type: 'spring', stiffness: 240, damping: 26 }}
-      className={`notice notice--${tone}`}
-      role="status"
-    >
-      {message}
-    </motion.div>
-  );
-}
-
-function GameOver({
-  view,
-  seat,
-  onRematch,
-}: {
-  view: GameView;
-  seat: number;
-  onRematch: () => void;
-}) {
-  const winner = view.winner;
-  const youWon = winner === seat;
-
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="game-over-overlay"
-    >
-      <motion.div
-        initial={{ y: 24, scale: 0.94 }}
-        animate={{ y: 0, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 220, damping: 24 }}
-        className="game-over-card"
-      >
-        <p className="game-over__title">
-          {youWon ? 'Victoire !' : `Joueur ${(winner ?? 0) + 1} gagne`}
-        </p>
-        <p className="game-over__subtitle">
-          {youWon ? 'Vous avez ramassé tous les plis.' : 'Meilleure chance la prochaine.'}
-        </p>
-        <div className="game-over__actions">
-          <button type="button" onClick={onRematch} className="primary-button">
-            Rejouer
-          </button>
-          <BackToHub />
-        </div>
-      </motion.div>
-    </motion.div>
-  );
-}
-
-/** Minuteur qui appelle `onDone` après `delay` ms (effet de bord unique). */
-function useTimeout(onDone: () => void, delay: number): void {
-  useEffect(() => {
-    const timer = setTimeout(onDone, delay);
-    return () => clearTimeout(timer);
-  }, [onDone, delay]);
 }

@@ -1,0 +1,306 @@
+/**
+ * Le budget de temps de Bataillotom.
+ *
+ * Un seul fichier, parce que ces valeurs doivent rester d'accord entre elles :
+ * `SPRING` dit *comment* une chose bouge, `HOLD` dit *combien de temps* une
+ * étape reste à l'écran avant la suivante. Une animation de 260 ms sur un état
+ * tenu 120 ms serait coupée en plein vol ; les deux tables se relisent donc
+ * côte à côte.
+ *
+ * RÈGLE DE MAISON, écrite ici parce que c'est le seul endroit où on peut la
+ * faire respecter : **aucun `hold` au-dessus de 320 ms, sauf `game-over`**, et
+ * `card-placed` reste sous 110 ms.
+ *
+ * Le calcul qui décide de tout le fichier : une bataille corse à 32 cartes,
+ * c'est 150 à 400 poses par partie. À 300 ms la pose, on regarde tomber des
+ * cartes pendant deux minutes ; à 90 ms, vingt-cinq secondes. Chaque
+ * milliseconde inscrite ici est multipliée par le nombre de poses.
+ *
+ * Second invariant, celui qui tient tout le jeu : **rien de ce qui est écrit
+ * ici ne se trouve jamais entre un `pointerdown` et l'`emit('game:slap')`**.
+ * Ces durées racontent le passé ; elles ne retardent jamais le présent.
+ */
+
+import type { GameEvent, TriggerKind } from '@bataillotom/engine';
+import type { Transition } from 'motion/react';
+
+/* ------------------------------------------------------------------ */
+/* Mouvement                                                           */
+/* ------------------------------------------------------------------ */
+
+export const SPRING = {
+  /** Une carte qui se pose sur le tas. Sec, sans rebond mou. */
+  card: { type: 'spring', stiffness: 700, damping: 34, mass: 0.5 },
+  /** Le tas qui encaisse : micro-mouvement, très raide. */
+  settle: { type: 'spring', stiffness: 900, damping: 30, mass: 0.35 },
+  /** Un compteur qui roule vers sa nouvelle valeur. */
+  count: { type: 'spring', stiffness: 320, damping: 30 },
+  /** Une pastille, un badge, un essai de défi. */
+  badge: { type: 'spring', stiffness: 480, damping: 22 },
+  /** Un panneau qui prend l'attention (fin de partie, salon). */
+  panel: { type: 'spring', stiffness: 260, damping: 26 },
+} satisfies Record<string, Transition>;
+
+/* ------------------------------------------------------------------ */
+/* Les durées nommées                                                  */
+/* ------------------------------------------------------------------ */
+
+/** `card-drop` : course de la carte depuis la main de son poseur. */
+export const CARD_TRAVEL_MS = 70;
+/** `card-drop` : amorti à l'atterrissage. La face est opaque dès la 1re image. */
+export const CARD_LAND_MS = 40;
+/** `pile-settle` : le tas encaisse la carte, 2 px vers le bas et retour. */
+export const PILE_SETTLE_MS = 40;
+/** `trigger-arm` : montée du liseré sur les cartes du déclencheur. Puis TENU. */
+export const TRIGGER_ARM_MS = 70;
+/** `tap-ring` : fermeture sèche de l'anneau quand la fenêtre expire (R22). */
+export const RING_CLOSE_MS = 90;
+/** `tap-press` : enfoncement du tas sous le doigt. */
+export const TAP_PRESS_MS = 60;
+/** `tap-press` : onde circulaire depuis le point de contact. */
+export const TAP_WAVE_MS = 220;
+/** `pile-capture` : le tas file vers le siège gagnant. */
+export const CAPTURE_MS = 260;
+/** `pile-capture` : contraction du tas avant le départ. */
+export const CAPTURE_CRUSH_MS = 80;
+/** `pile-capture` : décalage entre deux dos de la masse qui part. */
+export const CAPTURE_STAGGER_MS = 18;
+/** `pile-capture` : nombre maximum de dos rendus dans la masse. */
+export const CAPTURE_MAX_BACKS = 6;
+/** `retard-reveal` : le compteur roule de 0 vers sa valeur. */
+export const RETARD_ROLL_MS = 260;
+/** `retard-reveal` : temps de lecture du verdict chiffré. */
+export const RETARD_HOLD_MS = 900;
+/** `retard-reveal` : sortie. Total 1360 ms, entièrement non bloquant. */
+export const RETARD_OUT_MS = 200;
+/** `false-tap-burn` : la carte s'arrache de la main et part aux brûlées. */
+export const BURN_MS = 300;
+/** `false-tap-burn` : la secousse d'écran. Le SEUL évènement qui y a droit. */
+export const SHAKE_MS = 90;
+/** `too-late-ghost` : pastille grise, volontairement fade (R20 ne punit rien). */
+export const GHOST_IN_MS = 180;
+export const GHOST_HOLD_MS = 400;
+export const GHOST_OUT_MS = 180;
+/** `count-roll` : un compteur de cartes qui roule. Jamais de saut sec. */
+export const COUNT_ROLL_MS = 220;
+/** `defi-open` : le tas se voile, les pastilles d'essai apparaissent. */
+export const DEFI_OPEN_MS = 180;
+/** `defi-open` : décalage entre deux pastilles d'essai. */
+export const DEFI_PIP_STAGGER_MS = 40;
+/** `defi-try-spent` : une pastille s'éteint et se dégonfle. */
+export const DEFI_PIP_SPENT_MS = 120;
+/** `defi-relay` : les pastilles glissent d'un siège au suivant (R16). */
+export const DEFI_RELAY_MS = 200;
+/** `defi-fail` : extinction groupée avant la capture (R17). */
+export const DEFI_FAIL_MS = 200;
+/** `turn-glow` : respiration du siège actif. Amplitude très faible. */
+export const TURN_GLOW_MS = 900;
+/** `turn-urgent` : les 2 dernières secondes avant la pose d'office (R28). */
+export const TURN_URGENT_MS = 2000;
+/** `burn-stack-grow` : le cimetière prend une carte. */
+export const BURN_GROW_MS = 200;
+/** `eliminated` : le siège se désature et se contracte (R23). */
+export const ELIMINATED_MS = 400;
+/** `slap-in` : un éliminé revient en tapant (R24). Le plus beau retournement. */
+export const SLAP_IN_MS = 500;
+/** `tap-timeline` : la règle graduée des deux taps. */
+export const TIMELINE_IN_MS = 200;
+export const TIMELINE_HOLD_MS = 1400;
+export const TIMELINE_OUT_MS = 200;
+/** `tap-timeline` : largeur de la règle, en millisecondes de jeu. */
+export const TIMELINE_SPAN_MS = 500;
+/** `game-over` : le seul plein écran autorisé, et il n'arrive qu'une fois. */
+export const GAME_OVER_MS = 700;
+/** `game-over` : décalage entre deux chiffres du bilan. */
+export const GAME_OVER_STAGGER_MS = 60;
+/** `ping-pulse` : le point de latence pulse à chaque mesure. */
+export const PING_PULSE_MS = 200;
+
+/** Durée de vie d'un message éphémère. */
+export const NOTICE_MS = 3400;
+
+/* ------------------------------------------------------------------ */
+/* Le temps de pose de chaque évènement du moteur                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Temps de lecture de chaque évènement, en millisecondes.
+ *
+ * La table est exhaustive **par construction** : `Record<GameEvent['type'],
+ * number>` cesse de compiler dès qu'on ajoute un évènement au moteur sans lui
+ * donner son temps de pose. C'est le garde-fou qui empêche un treizième
+ * évènement d'arriver un jour à l'écran sans que personne n'ait décidé combien
+ * de temps il reste.
+ *
+ * Le plafond est dur : 320 ms hors `game-over`. Voir `tokens.test.ts`, qui
+ * échoue si quelqu'un le franchit.
+ */
+export const HOLD: Record<GameEvent['type'], number> = {
+  /**
+   * Une carte se pose. L'évènement le plus fréquent du jeu — 150 à 400 fois
+   * par partie. La face est lisible dès la première image : on DÉPLACE, on ne
+   * révèle pas. Un fondu de 150 ms ici, c'est 150 ms de réflexe volés à toute
+   * la table.
+   */
+  'card-placed': CARD_TRAVEL_MS + CARD_LAND_MS,
+
+  /**
+   * Le déclencheur sort. **Le battement le plus important du jeu.** C'est là
+   * qu'on lit la paire ; le tas doit rester lisible même si le serveur a déjà
+   * changé de phase. C'est ce hold qui répare la fenêtre de 21 ms mesurée à
+   * l'audit — le tas ne peut plus disparaître avant d'avoir été vu.
+   */
+  'trigger-revealed': 320,
+
+  /** Le tap est arbitré : on montre qui a gagné avant que le tas ne parte. */
+  'slap-resolved': 200,
+
+  /** Un faux tap : la carte s'arrache et part aux brûlées (R21). */
+  'false-slap': BURN_MS,
+
+  /** Un défi s'ouvre (R14) : le tas se voile, les essais apparaissent. */
+  'defi-started': 220,
+
+  /** Le défi se propage (R16) : les pastilles glissent d'un siège à l'autre. */
+  'defi-relayed': DEFI_RELAY_MS,
+
+  /** Essais épuisés (R17) : extinction, puis le tas file au challenger. */
+  'defi-failed': 260,
+
+  /**
+   * Le tas change de main. Le paiement du jeu, 20 à 40 fois par partie.
+   *
+   * Le hold vaut la course des cartes, pas la contraction qui la précède : le
+   * `CAPTURE_CRUSH_MS` recouvre la fin du battement précédent, et l'animation
+   * a le droit de finir après que la file a rendu la main — elle est
+   * entièrement non bloquante. C'est ce qui la garde sous le plafond.
+   */
+  'pile-won': CAPTURE_MS,
+
+  /** Un éliminé revient en tapant (R24). Il mérite ses 320 ms. */
+  'slap-in': 320,
+
+  /** Un joueur tombe à zéro carte (R23). Sobre : ce n'est pas forcément fini. */
+  'player-eliminated': 320,
+
+  /** Fin de partie (R26). La seule exception au plafond, une fois par partie. */
+  'game-over': 1600,
+
+  /**
+   * Le tour change de main. Au plancher, volontairement : c'est un état, pas
+   * un évènement. Le mettre en scène 300 fois par partie coûterait une minute
+   * et demie pour une information que le liseré du siège actif donne déjà.
+   */
+  'turn-passed': 0,
+};
+
+/** Plafond dur de la table `HOLD`, hors fin de partie. Testé. */
+export const HOLD_CEILING_MS = 320;
+
+/**
+ * Retard maximal toléré par la file d'affichage avant effondrement.
+ *
+ * Au-delà, le récit ne raconte plus, il traîne : on pose tout d'un coup sur
+ * l'état serveur au lieu de rattraper. Une reconnexion, un onglet revenu au
+ * premier plan ou une salve de minuteurs serveur périmés produisent exactement
+ * ça. Aucune information n'est perdue — les révélations sont appliquées, elles
+ * ne sont simplement plus étalées.
+ */
+export const QUEUE_MAX_LAG_MS = 900;
+
+/**
+ * Tempo appliqué quand le système demande moins de mouvement.
+ *
+ * On ne supprime **aucune** étape : l'ordre des évènements est une
+ * information, et un tas qui change de main sans transition passe pour un bug.
+ * On pose au lieu d'animer, et on divise le temps par quatre.
+ */
+export const REDUCED_TEMPO = 0.25;
+
+/** Vrai si le système demande de limiter les animations. */
+export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** Le tempo de la file, dérivé de la préférence système. */
+export function currentTempo(): number {
+  return prefersReducedMotion() ? REDUCED_TEMPO : 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Les huit sièges                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Identité d'un siège.
+ *
+ * Redondante à dessein. Le verdict de ce jeu est rouge ou vert, sur un feutre
+ * vert : le pire couple possible pour une deutéranopie, dans le jeu où la
+ * couleur porte toute l'information. Chaque siège porte donc aussi une
+ * **initiale** et un **motif** — deux clés non chromatiques, lisibles en noir
+ * et blanc comme en plein soleil.
+ */
+export interface SeatIdentity {
+  seat: number;
+  /** Teinte pleine du siège. */
+  color: string;
+  /** La même, assombrie : contour, ombre. */
+  shade: string;
+  /** Encre lisible posée *sur* la teinte pleine. */
+  ink: string;
+  /** Nom de la couleur. Sert aux lecteurs d'écran et aux légendes. */
+  name: string;
+  /** Initiale gravée dans la pastille : première clé non chromatique. */
+  mark: string;
+  /** Motif de la pastille : seconde clé non chromatique. Classe CSS `motif-*`. */
+  motif: 'plein' | 'points' | 'rayures' | 'quadrille' | 'chevrons' | 'anneau' | 'croix' | 'vagues';
+}
+
+/** Les huit sièges, dans l'ordre. Huit teintes distinctes en luminance. */
+export const SEATS: readonly SeatIdentity[] = [
+  { seat: 0, color: '#3b82c4', shade: '#1d4c7a', ink: '#f2f8ff', name: 'Bleu', mark: 'A', motif: 'plein' },
+  { seat: 1, color: '#d94f3d', shade: '#8f2b1e', ink: '#fff3ef', name: 'Rouge', mark: 'B', motif: 'points' },
+  { seat: 2, color: '#e0a83a', shade: '#8d6413', ink: '#2a1d05', name: 'Ocre', mark: 'C', motif: 'rayures' },
+  { seat: 3, color: '#57b98a', shade: '#26714f', ink: '#042315', name: 'Menthe', mark: 'D', motif: 'quadrille' },
+  { seat: 4, color: '#a97ad0', shade: '#61397f', ink: '#f8f1ff', name: 'Prune', mark: 'E', motif: 'chevrons' },
+  { seat: 5, color: '#4ec5cf', shade: '#1d6f77', ink: '#042225', name: 'Lagune', mark: 'F', motif: 'anneau' },
+  { seat: 6, color: '#e07fae', shade: '#8a3560', ink: '#2c0a1a', name: 'Rose', mark: 'G', motif: 'croix' },
+  { seat: 7, color: '#9aa7b4', shade: '#4d5966', ink: '#0d1319', name: 'Ardoise', mark: 'H', motif: 'vagues' },
+];
+
+/**
+ * Identité d'un siège, quel que soit l'entier reçu.
+ *
+ * Hors bornes on rend le premier siège plutôt que de casser le rendu : un
+ * siège aberrant est un bug de protocole, et un écran blanc n'aiderait
+ * personne à le diagnostiquer.
+ */
+export function seatOf(seat: number): SeatIdentity {
+  const identity = SEATS[seat];
+  if (identity !== undefined) return identity;
+  const fallback = SEATS[0];
+  if (fallback === undefined) throw new RangeError('Table des sièges vide');
+  return fallback;
+}
+
+/* ------------------------------------------------------------------ */
+/* Les déclencheurs, tels qu'on les nomme à l'écran                    */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Nom français de chaque déclencheur, et **combien de cartes il éclaire**.
+ *
+ * Le liseré n'allume que les cartes concernées : la paire en éclaire deux, la
+ * suite trois. Éclairer tout le tas ne dirait pas *pourquoi* on peut taper.
+ *
+ * Exhaustif par construction, comme `HOLD`.
+ */
+export const TRIGGER_COPY: Record<TriggerKind, { label: string; cards: number }> = {
+  paire: { label: 'Paire', cards: 2 },
+  sandwich: { label: 'Sandwich', cards: 3 },
+  suite: { label: 'Suite', cards: 3 },
+  mariage: { label: 'Mariage', cards: 2 },
+  topBottom: { label: 'Dessus-dessous', cards: 2 },
+  quatreMemes: { label: 'Quatre mêmes', cards: 4 },
+};
