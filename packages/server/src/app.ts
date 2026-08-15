@@ -2,10 +2,11 @@ import type { Server, Socket } from 'socket.io';
 import type {
   ClientToServerEvents,
   ServerToClientEvents,
+  BotLevel,
   GameEvent,
-  GameView,
   GameState,
 } from '@bataillotom/engine';
+import { RECONNECT_GRACE_MS } from '@bataillotom/engine';
 import { viewFor } from '@bataillotom/engine';
 import { RoomManager, Room } from './rooms.js';
 
@@ -13,47 +14,68 @@ import { RoomManager, Room } from './rooms.js';
  * Branche le RoomManager sur Socket.IO et diffuse les vues + events aux clients.
  *
  * Le serveur est l'autorité : il reçoit les actions, arbitre, et pousse l'état.
- * Le client est muet — il envoie des actions, reçoit des vues + events.
+ * Le client est muet — il envoie des intentions, reçoit des vues + events.
  *
  * Diffusion :
- * - `room:state` (vue par siège + états prêts) à chaque join/leave/ready/start.
- * - `game:event` (event précis + vue à jour) à chaque mutation d'état (action
- *   joueur OU timeout via le hook `RoomManager.onStep`).
- * - `room:leave` quand un siège quitte.
- * - `game:over` quand la partie se termine (vue finale).
+ * - `room:state` : état complet de la table (vue du destinataire, occupation
+ *   par siège, temps du serveur). Émis à chaque changement de salon **et à
+ *   chaque pas de partie qui ne produit aucun évènement** — le démarrage et la
+ *   revanche en produisent zéro, et ne parvenaient donc à personne.
+ * - `game:event` : un évènement + la vue à jour, à chaque mutation d'état.
+ * - `room:leave` quand un siège quitte, `game:over` en fin de partie,
+ *   `notice` pour tout refus qui n'a pas d'accusé pour se plaindre.
+ *
+ * Toutes les charges utiles d'état portent `serverNow` et l'échéance armée :
+ * sans elles le client ne peut afficher ni la fenêtre de tap, ni le décompte
+ * de tour, ni celui de défi.
  */
 export function attachGame(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
-): void {
+): RoomManager {
   const mgr = new RoomManager();
 
-  // Hook de diffusion : appelé après chaque mutation (action OU timeout).
   mgr.onStep = (room, step) => {
     broadcastStep(room, step);
+  };
+  // Changement sans pas de jeu (salon, absence, robot) : on repousse l'état.
+  mgr.onSync = (room) => {
+    broadcastRoomState(room.code);
+  };
+  mgr.onNotice = (room, seat, message, tone) => {
+    if (seat === null) {
+      for (const entry of room.seats) {
+        if (entry?.socketId) io.to(entry.socketId).emit('notice', { message, tone });
+      }
+      return;
+    }
+    const target = room.seats[seat]?.socketId;
+    if (target) io.to(target).emit('notice', { message, tone });
   };
 
   io.on('connection', (socket) => {
     socket.on('room:join', (payload, ack) => {
-      // roomCode vide → créer une room ; sinon rejoindre.
+      // roomCode vide → créer une table ; sinon rejoindre (ou reprendre).
       if (!payload.roomCode) {
-        const code = mgr.createRoom(socket, payload.options);
+        const code = mgr.createRoom(socket, payload.options, payload.name);
         const room = mgr.getRoom(code)!;
-        const view = viewFor(room.state ?? emptyState(room), socket.data.seat);
+        const view = mgr.lobbyView(room, 0);
         // Le créateur (seat 0) n'a pas saisi de code : on le renvoie dans le
-        // ack pour qu'il puisse l'afficher et le partager aux autres joueurs.
-        ack({ ok: true, code, seat: 0, view });
+        // ack pour qu'il puisse l'afficher et le partager. Le `token` est son
+        // secret de reprise : c'est lui qui rendra le siège après un F5.
+        ack({ ok: true, code, seat: 0, view, token: mgr.seatToken(code, 0) ?? '' });
         broadcastRoomState(code);
         return;
       }
-      const res = mgr.joinRoom(socket, payload.roomCode);
+      const code = String(payload.roomCode).toUpperCase();
+      const res = mgr.joinRoom(socket, code, payload.name, payload.token);
       if ('error' in res) {
         ack({ ok: false, error: res.error });
         return;
       }
-      // Le joiner a saisi le code, mais on le renvoie quand même pour uniformité
-      // (le store mémorise le code depuis le ack, source unique de vérité).
-      ack({ ok: true, code: payload.roomCode, seat: res.seat, view: res.view });
-      broadcastRoomState(payload.roomCode);
+      ack({ ok: true, code, seat: res.seat, view: res.view, token: res.token });
+      broadcastRoomState(code);
+      // Une reprise en pleine partie doit repartir sur l'état courant, pas sur
+      // le prochain évènement : `room:state` ci-dessus porte déjà la vue.
     });
 
     socket.on('room:ready', (payload) => {
@@ -61,17 +83,36 @@ export function attachGame(
       const code: string | undefined = socket.data?.roomCode;
       if (!code) return;
       broadcastRoomState(code);
-      // Tentative de démarrage automatique quand tous prêts.
+      // Démarrage automatique quand tout le monde est prêt.
       const view = mgr.startIfReady(code);
       if (view) {
-        // Diffusion du start : room:state déjà émis ci-dessus ; on diffuse en
-        // plus les vues initiales via game:event (event neutre) pour que chaque
-        // client reçoive sa vue de départ.
-        const room = mgr.getRoom(code);
-        if (room?.state) {
-          broadcastStep(room, { state: room.state, events: [] });
-        }
+        // Le démarrage ne produit aucun évènement moteur : c'est `room:state`
+        // qui porte la vue initiale à chaque siège. Sans ça, la table restait
+        // sur « la partie va démarrer… » jusqu'à une pose d'office.
+        broadcastRoomState(code);
       }
+    });
+
+    socket.on('room:add-bot', (payload, ack) => {
+      const res = mgr.addBot(socket, sanitizeLevel(payload?.level));
+      if ('error' in res) {
+        ack({ ok: false, error: res.error });
+        return;
+      }
+      ack({ ok: true, seat: res.seat });
+      // Un robot est prêt d'office : s'il complétait la table, la partie part
+      // sans qu'on ait à recocher « je suis prêt ».
+      const code: string | undefined = socket.data?.roomCode;
+      if (code && mgr.startIfReady(code)) broadcastRoomState(code);
+    });
+
+    socket.on('room:remove-bot', (payload, ack) => {
+      const res = mgr.removeBot(socket, Number(payload?.seat));
+      if ('error' in res) {
+        ack({ ok: false, error: res.error });
+        return;
+      }
+      ack({ ok: true });
     });
 
     socket.on('game:pose', () => {
@@ -80,27 +121,16 @@ export function attachGame(
     });
 
     socket.on('game:slap', (payload, ack) => {
-      const seat: number | undefined = socket.data?.seat;
-      const step = mgr.handleSlap(socket, payload?.retard);
-      // Si rien n'a été appliqué (fenêtre pas ouverte, déjà résolu…), on ack
-      // sans info — le client attendra le game:event suivant.
-      if (!step || seat === undefined) {
-        ack({ ok: true });
-        return;
-      }
-      // Ressenti instantané : le client sait immédiatement s'il a gagné et son
-      // retard, avant le game:event (feature signature : « +127 ms » au tap).
-      const won = step.state.slapWinner === seat;
-      const retard = step.state.retard[seat] ?? 0;
-      ack({ ok: true, won, retard });
+      // L'accusé est confié au manager : dans une fenêtre ouverte il est retenu
+      // le temps de l'arbitrage, puis rendu avec l'écart RÉEL au gagnant.
+      mgr.handleSlap(socket, payload?.retard, ack);
     });
 
     socket.on('room:leave', () => {
       const code: string | undefined = socket.data?.roomCode;
-      const seat: number | undefined = socket.data?.seat;
-      mgr.handleLeave(socket);
-      if (code) {
-        broadcastLeave(code, seat ?? -1);
+      const seat = mgr.handleLeave(socket);
+      if (code && seat !== null) {
+        broadcastLeave(code, seat);
         broadcastRoomState(code);
       }
     });
@@ -113,20 +143,15 @@ export function attachGame(
       }
       ack({ ok: true, view: res });
       const code: string | undefined = socket.data?.roomCode;
-      if (code) {
-        const room = mgr.getRoom(code);
-        if (room?.state) {
-          broadcastStep(room, { state: room.state, events: [] });
-        }
-      }
+      // La revanche ne produit aucun évènement non plus : sans cette diffusion,
+      // seul le demandeur quittait l'écran de fin.
+      if (code) broadcastRoomState(code);
     });
 
     socket.on('disconnect', () => {
       const code: string | undefined = socket.data?.roomCode;
-      const seat: number | undefined = socket.data?.seat;
-      mgr.handleLeave(socket);
-      if (code) {
-        broadcastLeave(code, seat ?? -1);
+      const seat = mgr.handleDisconnect(socket);
+      if (code && seat !== null) {
         broadcastRoomState(code);
       }
     });
@@ -134,57 +159,82 @@ export function attachGame(
 
   // --- Diffusion (closures capturant io + mgr) ---
 
-  /** Émet room:state à chaque siège occupé (vue par siège + ready + code). */
+  /** Émet room:state à chaque siège connecté (vue par siège + occupation). */
   function broadcastRoomState(code: string): void {
     const room = mgr.getRoom(code);
     if (!room) return;
     const ready = room.seats.map((s) => s?.ready ?? false);
+    const seats = room.seatInfos();
+    const serverNow = Date.now();
+    const deadline = room.deadline();
     for (let seat = 0; seat < room.seats.length; seat++) {
       const s = room.seats[seat];
-      if (!s) continue;
-      const view = room.state ? viewFor(room.state, seat) : viewFor(emptyState(room), seat);
-      // `code` dans le payload pour que le créateur (seat 0) le reçoive même
-      // sans l'avoir saisi (source unique côté client = le serveur).
-      io.to(s.socketId).emit('room:state', { code, view, ready });
+      if (!s?.socketId) continue;
+      io.to(s.socketId).emit('room:state', {
+        code,
+        // Le siège du destinataire : c'est ainsi qu'un client retrouve sa place
+        // après une reprise, ou après un recalage des sièges au salon.
+        seat,
+        view: mgr.lobbyView(room, seat),
+        ready,
+        seats,
+        serverNow,
+        deadline,
+        reconnectGraceMs: RECONNECT_GRACE_MS,
+      });
     }
   }
 
   /**
-   * Émet chaque event du step + la vue à jour à chaque siège. La diffusion des
-   * events précis (card-placed, slap-resolved…) plutôt qu'un sync générique
-   * permet au client de réagir individuellement (animations, retards).
+   * Émet chaque évènement du pas + la vue à jour à chaque siège.
+   *
+   * Un pas **sans évènement** existe (démarrage, revanche, reprise) : il est
+   * diffusé comme un `room:state`, sans quoi il ne sortait pas du serveur —
+   * c'était le bug qui forçait le client à sonder l'état en boucle.
    */
   function broadcastStep(room: Room, step: { state: GameState; events: GameEvent[] }): void {
+    if (step.events.length === 0) {
+      broadcastRoomState(room.code);
+      return;
+    }
     const gameOver = step.state.phase === 'over';
+    const serverNow = Date.now();
+    const deadline = room.deadline();
     for (let seat = 0; seat < room.seats.length; seat++) {
       const s = room.seats[seat];
-      if (!s) continue;
+      if (!s?.socketId) continue;
       const view = viewFor(step.state, seat);
       for (const event of step.events) {
-        io.to(s.socketId).emit('game:event', { event, view });
+        io.to(s.socketId).emit('game:event', { event, view, serverNow, deadline });
       }
       if (gameOver && step.events.some((e) => e.type === 'game-over')) {
-        io.to(s.socketId).emit('game:over', { view });
+        io.to(s.socketId).emit('game:over', { view, serverNow, deadline });
       }
     }
   }
 
-  /** Notifie la room qu'un siège a quitté. */
+  /** Notifie la table qu'un siège a quitté. */
   function broadcastLeave(code: string, seat: number): void {
     const room = mgr.getRoom(code);
     if (!room) return;
-    for (let i = 0; i < room.seats.length; i++) {
-      const s = room.seats[i];
-      if (!s) continue;
-      io.to(s.socketId).emit('room:leave', { seat });
+    for (const s of room.seats) {
+      if (s?.socketId) io.to(s.socketId).emit('room:leave', { seat });
     }
   }
+
+  // Rendu pour les tests d'intégration, qui ont besoin de forcer un état de
+  // partie (une fenêtre de tap ne se provoque pas à la demande par le fil).
+  return mgr;
+}
+
+/** Le niveau d'un robot vient du réseau : on n'accepte que les trois connus. */
+function sanitizeLevel(raw: unknown): BotLevel | undefined {
+  return raw === 'debonnaire' || raw === 'correct' || raw === 'sale' ? raw : undefined;
 }
 
 /**
  * Détermine le siège à l'origine d'un event (pour filtrage/routage côté client).
- * Utilité : un client peut ignorer ses propres retards d'animation. Retourne
- * -1 si l'event n'a pas d'origine unique claire.
+ * Retourne -1 si l'event n'a pas d'origine unique claire.
  */
 export function originOf(event: GameEvent): number {
   switch (event.type) {
@@ -217,26 +267,5 @@ export function originOf(event: GameEvent): number {
   }
 }
 
-/** État "vide" projetable avant le start. */
-function emptyState(room: Room): GameState {
-  return {
-    options: room.options,
-    playerCount: Math.max(2, room.activeCount),
-    turn: 0,
-    direction: 1,
-    hands: [],
-    pile: [],
-    burned: [],
-    phase: 'pose',
-    challenger: null,
-    defiSeat: null,
-    defiTriesLeft: 0,
-    defiRank: null,
-    slapWinner: null,
-    retard: [],
-    eliminated: [],
-    winner: null,
-    seed: '',
-    actionCount: 0,
-  };
-}
+/** Type d'un socket typé par le protocole (utilitaire pour les tests). */
+export type GameServerSocket = Socket<ClientToServerEvents, ServerToClientEvents>;

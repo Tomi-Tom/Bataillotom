@@ -66,12 +66,21 @@ export default function App() {
   useEffect(() => {
     const store = useStore.getState();
 
-    const onRoomState = (payload: { code: string; view: GameView; ready: boolean[] }) => {
+    const onRoomState = (payload: {
+      code: string;
+      view: GameView;
+      ready: boolean[];
+      seat?: number;
+    }) => {
       // `room:state` porte l'état du salon et une vue de repos : elle n'a rien
-      // à raconter, elle se pose directement. C'est aussi le seul chemin par
-      // lequel la vue de départ arrive, faute de diffusion au démarrage.
+      // à raconter, elle se pose directement.
       store.setReadyStates(payload.ready);
-      useStore.setState({ roomCode: payload.code });
+      // Le siège vient d'ici et non de l'accusé d'entrée : le serveur recale
+      // les places au salon, donc quelqu'un qui part avant le début décale tout
+      // le monde. Se fier au siège reçu à l'arrivée, c'est jouer la main d'un
+      // autre.
+      if (typeof payload.seat === 'number') store.setSeat(payload.seat, payload.code);
+      else useStore.setState({ roomCode: payload.code });
       store.applyTruth(payload.view);
     };
 

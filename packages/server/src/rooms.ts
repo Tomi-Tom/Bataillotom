@@ -1,15 +1,25 @@
+import { randomUUID } from 'node:crypto';
 import type { Socket } from 'socket.io';
 import {
   applyAction,
+  chooseAction,
   createGame,
   viewFor,
   sanitizeOptions,
   createSeededRng,
+  MAX_NAME_LENGTH,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  RECONNECT_GRACE_MS,
+  TAP_ARBITRATION_MS,
+  type BotLevel,
+  type Deadline,
   type GameState,
   type GameStep,
   type GameView,
   type RoomOptions,
   type Rng,
+  type SeatInfo,
   IllegalActionError,
 } from '@bataillotom/engine';
 import {
@@ -17,42 +27,113 @@ import {
   TEMPO_MIN_MS,
   TAP_WINDOW_MS,
   DEFI_TIMEOUT_MS,
+  botPoseMs,
+  botReactionMs,
 } from './timing.js';
 
-/** Siège occupé dans une room. */
-interface RoomSeat {
-  socketId: string;
-  ready: boolean;
+/** Noms de baptême des robots serveur. */
+const BOT_NAMES = ['Cyrnos', 'Bastia', 'Sartène', 'Corte', 'Calvi', 'Bonifacio', 'Aleria'];
+
+/**
+ * Minuterie qui ne maintient pas le processus en vie à elle seule.
+ *
+ * Une table oubliée avec une minuterie armée empêcherait Node de rendre la
+ * main ; `unref` fait qu'un serveur sans joueur peut s'arrêter.
+ */
+function later(run: () => void, delay: number): NodeJS.Timeout {
+  const timer = setTimeout(run, Math.max(0, delay));
+  timer.unref?.();
+  return timer;
 }
 
-/** Tap en attente de résolution (horodaté serveur à la réception). */
+/** Nettoie un pseudo venu du réseau. Un nom vide retombe sur le siège. */
+export function sanitizeName(raw: unknown, seat: number): string {
+  const text = typeof raw === 'string' ? raw : '';
+  // Les caractères de contrôle casseraient l'affichage et les lecteurs d'écran.
+  const clean = text
+    .replace(/[\u0000-\u001F\u007F]/g, '')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH);
+  return clean.length > 0 ? clean : `Joueur ${String(seat + 1)}`;
+}
+
+/** Accusé de réception d'un tap. Peut être retenu le temps de l'arbitrage. */
+export type SlapAck = (
+  res:
+    | { ok: true; won: boolean; retard: number; waitedMs: number }
+    | { ok: true }
+    | { ok: false; error: string },
+) => void;
+
+/**
+ * Siège d'une table.
+ *
+ * Un siège survit à la socket qui l'occupe : c'est toute la différence entre
+ * un rechargement de page et un abandon. `socketId` à `null` veut dire
+ * « absent », pas « libre » — une place libre, c'est `null` dans `Room.seats`.
+ */
+export interface RoomSeat {
+  socketId: string | null;
+  /** Secret de reprise. Ne sort jamais vers un autre joueur. */
+  token: string;
+  name: string;
+  ready: boolean;
+  /** Robot installé volontairement au salon. */
+  isBot: boolean;
+  /** Robot qui joue à la place d'un humain absent ou parti. */
+  standIn: boolean;
+  level: BotLevel;
+  disconnectedUntil: number | null;
+  graceTimer: NodeJS.Timeout | null;
+  botTimer: NodeJS.Timeout | null;
+  /** Dernière pose de CE joueur : le tempo R29 est par joueur, pas par table. */
+  lastPoseAt: number;
+}
+
+/** Tap en attente d'arbitrage (horodaté serveur à la réception). */
 interface PendingTap {
   seat: number;
   receivedAt: number;
+  ack?: SlapAck;
 }
 
 /**
- * Room = un code, une liste de sièges, un état moteur, des timers et
- * l'arbitrage tap. Le `RoomManager` est l'autorité : il reçoit les actions,
- * horodate les taps, calcule le retard et délègue au moteur pur.
+ * Room = un code, huit sièges, un état moteur, des minuteries et l'arbitrage
+ * du tap. Le `RoomManager` est l'autorité : il reçoit les actions, horodate
+ * les taps, calcule les écarts et délègue au moteur pur.
  *
- * Les callbacks de timer ne capturent PAS le manager : ils appellent des
- * méthodes statiques qui retrouvent le manager via `Room.manager`. Une room
- * appartient toujours à un seul manager, et un manager ne tourne que dans un
- * seul processus — donc cette réf est sûre.
+ * Les callbacks de minuterie ne capturent PAS le manager : ils passent par
+ * `Room.manager`. Une room appartient toujours à un seul manager, et un
+ * manager ne tourne que dans un seul processus — cette réf est donc sûre.
  */
 export class Room {
   readonly code: string;
-  seats: (RoomSeat | null)[] = [];
+  seats: (RoomSeat | null)[] = new Array<RoomSeat | null>(MAX_PLAYERS).fill(null);
   state: GameState | null = null;
   options: RoomOptions = sanitizeOptions(undefined);
+
+  /** Ouverture de la fenêtre de tap courante, horloge serveur. */
   tapWindowOpenAt: number | null = null;
+  tapDeadline: number | null = null;
   pendingTaps: PendingTap[] = [];
+  arbitrationTimer: NodeJS.Timeout | null = null;
   tapWindowTimer: NodeJS.Timeout | null = null;
+  /** Horodatage du tap gagnant de la dernière fenêtre résolue (écarts R19). */
+  lastResolvedAt: number | null = null;
+
   turnTimer: NodeJS.Timeout | null = null;
+  turnDeadline: number | null = null;
+  /** Siège pour lequel la minuterie de tour est armée. */
+  turnSeat: number | null = null;
+
   defiTimer: NodeJS.Timeout | null = null;
-  lastPoseAt = 0;
-  /** Référence au manager propriétaire (pour les callbacks timer). */
+  defiDeadline: number | null = null;
+  /** Signature du défi armé : le décompte repart quand elle change. */
+  defiAnchor: string | null = null;
+
+  /** Recyclage d'une table que plus personne ne regarde. */
+  emptyTimer: NodeJS.Timeout | null = null;
+
   manager: RoomManager | null = null;
 
   /** Horloge injectable pour les tests. En production : Date.now(). */
@@ -62,8 +143,14 @@ export class Room {
     this.code = code;
   }
 
+  /** Sièges occupés — humains présents, absents et robots. */
   get activeCount(): number {
     return this.seats.filter((s) => s !== null).length;
+  }
+
+  /** Sièges tenus par une socket vivante (les robots n'en ont pas). */
+  get connectedCount(): number {
+    return this.seats.filter((s) => s !== null && s.socketId !== null).length;
   }
 
   seatOf(socketId: string): number | null {
@@ -73,38 +160,74 @@ export class Room {
     return null;
   }
 
-  /** Ouvre la fenêtre de tap (démarre le timer TAP_WINDOW_MS). */
-  openTapWindow(): void {
-    this.tapWindowOpenAt = this.now();
-    this.pendingTaps = [];
-    this.tapWindowTimer = setTimeout(
-      () => this.manager?.onTapWindowTimeout(this),
-      TAP_WINDOW_MS,
-    );
+  /**
+   * L'échéance armée, dans l'horloge du serveur.
+   *
+   * Une seule court à la fois : la fenêtre de tap (R30), la pose d'office
+   * (R28) ou le défi (R31). C'est ce que le client dessine.
+   */
+  deadline(): Deadline | null {
+    const phase = this.state?.phase;
+    if (phase === 'tap-window' && this.tapDeadline !== null) {
+      return { kind: 'tap', at: this.tapDeadline, durationMs: TAP_WINDOW_MS };
+    }
+    if (phase === 'defi' && this.defiDeadline !== null) {
+      return { kind: 'defi', at: this.defiDeadline, durationMs: DEFI_TIMEOUT_MS };
+    }
+    if (phase === 'pose' && this.turnDeadline !== null) {
+      return { kind: 'turn', at: this.turnDeadline, durationMs: TURN_TIMEOUT_MS };
+    }
+    return null;
+  }
+
+  /** Occupation par siège, telle qu'elle part dans `room:state`. */
+  seatInfos(): SeatInfo[] {
+    return this.seats.map((s, seat) => ({
+      seat,
+      name: s?.name ?? '',
+      occupied: s !== null,
+      ready: s?.ready ?? false,
+      connected: s !== null && (s.socketId !== null || s.isBot || s.standIn),
+      isBot: s?.isBot ?? false,
+      standIn: s?.standIn ?? false,
+      disconnectedUntil: s?.disconnectedUntil ?? null,
+    }));
   }
 }
 
+/** Ce qu'un join réussi rend à son auteur. */
+export interface JoinResult {
+  seat: number;
+  view: GameView;
+  /** Secret de reprise à conserver côté client. */
+  token: string;
+}
+
 /**
- * Gestionnaire de rooms : création, join, start, arbitrage tap, timers,
- * rematch (M3). Aucune logique moteur — tout est délégué à `applyAction`.
- *
- * Les handlers publics (`handlePose`, `handleSlap`, etc.) renvoient le
- * `GameStep` du moteur ({ state, events }) pour que la couche Socket.IO
- * (`app.ts`) puisse diffuser les events précis (card-placed, slap-resolved…)
- * — pas seulement un sync générique.
+ * Gestionnaire de tables : création, join, reprise de siège, arbitrage du tap,
+ * minuteries, robots, revanche. Aucune règle de jeu — tout est délégué au
+ * moteur via `applyAction`.
  */
 export class RoomManager {
   private rooms = new Map<string, Room>();
   private counter = 0;
-  private lastEvents = new WeakMap<Room, GameStep['events']>();
 
   /**
-   * Hook de diffusion : appelé après chaque mutation d'état (action joueur OU
-   * timeout). `app.ts` le branche pour émettre les events + vues aux sockets.
-   * Permet aux timeouts (qui ne passent pas par un handler public) d'être
-   * diffusés aussi. Optionnel : sans hook, le manager mute juste l'état.
+   * Diffusion d'un pas de jeu : appelé après chaque mutation d'état (action
+   * joueur, minuterie, robot). `app.ts` le branche pour émettre events + vues.
    */
   onStep: ((room: Room, step: GameStep) => void) | null = null;
+
+  /**
+   * Diffusion d'un changement sans pas de jeu : arrivée, départ, absence,
+   * reprise de siège, robot installé. Le salon en vit entièrement.
+   */
+  onSync: ((room: Room) => void) | null = null;
+
+  /** Message court vers un siège (`seat`) ou vers toute la table (`null`). */
+  onNotice:
+    | ((room: Room, seat: number | null, message: string, tone: 'info' | 'error') => void)
+    | null = null;
 
   /** Génère un code court déterministe (pas de Math.random). */
   private newCode(): string {
@@ -120,16 +243,15 @@ export class RoomManager {
     return code;
   }
 
-  /** Crée une room, place le créateur au seat 0, renvoie le code. */
-  createRoom(socket: Socket, options?: unknown): string {
+  // ── salon ──────────────────────────────────────────────────────────────
+
+  /** Crée une table, place le créateur au seat 0, renvoie le code. */
+  createRoom(socket: Socket, options?: unknown, name?: string): string {
     const code = this.newCode();
     const room = new Room(code);
     room.manager = this;
     room.options = sanitizeOptions(options);
-    room.seats = [
-      { socketId: socket.id, ready: false },
-      null, null, null, null, null, null, null,
-    ];
+    room.seats[0] = this.newSeat(sanitizeName(name, 0), socket.id, false);
     this.rooms.set(code, room);
     socket.data.roomCode = code;
     socket.data.seat = 0;
@@ -137,161 +259,561 @@ export class RoomManager {
     return code;
   }
 
-  /** Rejoint une room, renvoie le siège + vue ou erreur. */
+  /**
+   * Rejoint une table, ou **reprend son siège** si le jeton correspond.
+   *
+   * La reprise passe avant tout le reste : c'est la seule porte ouverte quand
+   * la partie a commencé, et elle vaut aussi bien pour un rechargement de page
+   * que pour une coupure de réseau.
+   */
   joinRoom(
     socket: Socket,
     roomCode: string,
-  ): { seat: number; view: GameView } | { error: string } {
+    name?: string,
+    token?: string,
+  ): JoinResult | { error: string } {
     const room = this.rooms.get(roomCode);
-    if (!room) return { error: 'Room introuvable' };
+    if (!room) return { error: 'Table introuvable' };
+
+    if (typeof token === 'string' && token.length > 0) {
+      const seat = room.seats.findIndex((s) => s !== null && s.token === token);
+      if (seat !== -1) return this.reattach(room, seat, socket, name);
+    }
+
     if (room.state !== null) return { error: 'Partie déjà commencée' };
     const freeSeat = room.seats.findIndex((s) => s === null);
-    if (freeSeat === -1) return { error: 'Room pleine' };
-    room.seats[freeSeat] = { socketId: socket.id, ready: false };
+    if (freeSeat === -1) return { error: 'Table pleine' };
+
+    const seat = this.newSeat(sanitizeName(name, freeSeat), socket.id, false);
+    room.seats[freeSeat] = seat;
     socket.data.roomCode = roomCode;
     socket.data.seat = freeSeat;
     socket.join(roomCode);
-    return { seat: freeSeat, view: viewFor(this.emptyState(room), freeSeat) };
+    this.cancelEmptyTimer(room);
+    return {
+      seat: freeSeat,
+      view: viewFor(this.emptyState(room), freeSeat),
+      token: seat.token,
+    };
+  }
+
+  /**
+   * Reprise d'un siège gardé.
+   *
+   * Le siège n'a jamais été libéré : on lui rebranche une socket, on annule le
+   * délai de grâce et on congédie le robot suppléant. Rien de l'état de jeu ne
+   * bouge — c'est le point : reprendre sa place ne doit rien coûter à personne.
+   */
+  private reattach(room: Room, seat: number, socket: Socket, name?: string): JoinResult {
+    const entry = room.seats[seat]!;
+    entry.socketId = socket.id;
+    entry.disconnectedUntil = null;
+    entry.standIn = false;
+    if (entry.graceTimer) clearTimeout(entry.graceTimer);
+    entry.graceTimer = null;
+    if (typeof name === 'string' && name.trim().length > 0) {
+      entry.name = sanitizeName(name, seat);
+    }
+    socket.data.roomCode = room.code;
+    socket.data.seat = seat;
+    socket.join(room.code);
+    this.cancelEmptyTimer(room);
+    this.scheduleBots(room);
+    const view = room.state ? viewFor(room.state, seat) : viewFor(this.emptyState(room), seat);
+    return { seat, view, token: entry.token };
+  }
+
+  /** Installe un robot serveur à la première place libre. */
+  addBot(socket: Socket, level?: BotLevel): { seat: number } | { error: string } {
+    const room = this.rooms.get(String(socket.data?.roomCode));
+    if (!room) return { error: 'Table introuvable' };
+    if (room.state !== null) return { error: 'Partie déjà commencée' };
+    const free = room.seats.findIndex((s) => s === null);
+    if (free === -1) return { error: 'Table pleine' };
+    const taken = new Set(room.seats.map((s) => s?.name));
+    const name = BOT_NAMES.find((candidate) => !taken.has(candidate)) ?? `Robot ${String(free + 1)}`;
+    const entry = this.newSeat(name, null, true, level);
+    // Un robot est prêt par construction : il n'a personne à attendre.
+    entry.ready = true;
+    room.seats[free] = entry;
+    this.onSync?.(room);
+    return { seat: free };
+  }
+
+  /** Retire un robot installé au salon. */
+  removeBot(socket: Socket, seat: number): { ok: true } | { error: string } {
+    const room = this.rooms.get(String(socket.data?.roomCode));
+    if (!room) return { error: 'Table introuvable' };
+    if (room.state !== null) return { error: 'Partie déjà commencée' };
+    const entry = room.seats[seat];
+    if (!entry || !entry.isBot) return { error: 'Aucun robot à cette place' };
+    this.clearSeatTimers(entry);
+    room.seats[seat] = null;
+    this.reseat(room);
+    this.onSync?.(room);
+    return { ok: true };
   }
 
   /** Marque un joueur prêt / pas prêt. */
   setReady(socket: Socket, ready: boolean): void {
-    const { roomCode, seat } = socket.data ?? {};
-    const room = this.rooms.get(roomCode);
-    if (!room || seat === undefined) return;
-    if (room.seats[seat]) room.seats[seat]!.ready = ready;
+    const room = this.rooms.get(String(socket.data?.roomCode));
+    if (!room) return;
+    const seat = room.seatOf(socket.id);
+    if (seat === null) return;
+    room.seats[seat]!.ready = ready;
   }
 
   /** Démarre la partie si 2+ joueurs tous prêts. Renvoie la vue initiale. */
   startIfReady(roomCode: string): GameView | null {
     const room = this.rooms.get(roomCode);
     if (!room || room.state !== null) return null;
+    // Les sièges sont recalés AVANT la création : le moteur numérote de 0 à
+    // n-1, un trou dans la table lui ferait distribuer des mains à des sièges
+    // que personne n'occupe.
+    this.reseat(room);
     const players = room.seats.filter((s) => s !== null);
-    if (players.length < 2) return null;
-    if (!players.every((s) => s!.ready)) return null;
-    const playerCount = players.length;
+    if (players.length < MIN_PLAYERS) return null;
+    if (!players.every((s) => s.ready)) return null;
     const seed = `${roomCode}-${this.seedCounter()}`;
     room.state = createGame(
-      { playerCount, options: room.options, seed },
+      { playerCount: players.length, options: room.options, seed },
       createSeededRng(hashSeed(seed)),
     );
-    this.startTurnTimer(room);
+    this.resetRound(room);
+    this.armTimers(room, null);
+    this.scheduleBots(room);
     return viewFor(room.state, 0);
   }
 
-  /** Gère un pose : valide + tempo + applique. Renvoie le step moteur. */
+  // ── jeu ────────────────────────────────────────────────────────────────
+
+  /** Gère une pose : tempo par joueur puis application moteur. */
   handlePose(socket: Socket): GameStep | null {
-    const room = this.rooms.get(socket.data?.roomCode);
-    if (!room || !room.state) return null;
-    const seat: number | undefined = socket.data?.seat;
-    if (seat === undefined) return null;
-    // Tempo anti-spam.
-    if (room.now() - room.lastPoseAt < TEMPO_MIN_MS) return null;
-    room.lastPoseAt = room.now();
-    return this.apply(room, (st, rng) =>
-      applyAction(st, { type: 'pose' }, rng, seat),
-    );
+    const room = this.rooms.get(String(socket.data?.roomCode));
+    if (!room?.state) return null;
+    const seat = room.seatOf(socket.id);
+    if (seat === null) return null;
+    return this.poseFor(room, seat);
   }
 
   /**
-   * Gère un slap : horodate à la réception, arbitre (premier arrivé gagne),
-   * calcule le retard de chaque tappeur, applique.
+   * Pose d'un siège, robot ou humain.
    *
-   * - En phase `tap-window` : le premier tap résout la fenêtre immédiatement.
-   *   Les taps suivants arrivent hors fenêtre et sont traités comme trop tard
-   *   (cas 2 du moteur) ou faux tap.
-   * - Hors `tap-window` : on applique directement (trop tard / faux tap).
+   * Le tempo R29 est compté **par joueur** : il protège d'un doigt qui reste
+   * appuyé, pas de la table qui joue vite. Partagé, il faisait avaler la pose
+   * d'un joueur parce qu'un autre venait de poser — et sans un mot.
    */
-  handleSlap(socket: Socket, _clientRetard?: readonly number[]): GameStep | null {
-    const room = this.rooms.get(socket.data?.roomCode);
-    if (!room || !room.state) return null;
-    const seat: number | undefined = socket.data?.seat;
-    if (seat === undefined) return null;
-
-    const receivedAt = room.now();
-
-    if (room.state.phase === 'tap-window') {
-      room.pendingTaps.push({ seat, receivedAt });
-      // Premier arrivé gagne : on résout dès le premier tap.
-      if (room.pendingTaps.length === 1) {
-        this.resolveTaps(room);
-      }
-      return this.lastStep(room);
+  private poseFor(room: Room, seat: number): GameStep | null {
+    const entry = room.seats[seat];
+    if (!entry) return null;
+    const at = room.now();
+    if (at - entry.lastPoseAt < TEMPO_MIN_MS) {
+      this.onNotice?.(room, seat, 'Trop vite — laissez la carte se poser.', 'error');
+      return null;
     }
-
-    // Hors fenêtre : tap trop tard ou faux tap — retard mesuré depuis
-    // l'ouverture de la fenêtre (ou 0 si pas de fenêtre récente).
-    const retard = this.retardArray(room, seat, receivedAt);
-    return this.apply(room, (st, rng) =>
-      applyAction(st, { type: 'slap', retard }, rng, seat),
-    );
+    entry.lastPoseAt = at;
+    return this.apply(room, seat, (st, rng) => applyAction(st, { type: 'pose' }, rng, seat));
   }
 
-  /** Gère un forfait. */
+  /**
+   * Gère un tap : horodatage serveur à la réception, puis arbitrage différé.
+   *
+   * Pendant une fenêtre ouverte, le tap n'est pas résolu tout de suite : il
+   * rejoint la file d'arbitrage et l'accusé est retenu (voir
+   * {@link TAP_ARBITRATION_MS}). Hors fenêtre, rien à arbitrer — c'est un
+   * « trop tard » (R20) ou un faux tap (R21), traité sur-le-champ.
+   */
+  handleSlap(socket: Socket, _clientRetard?: readonly number[], ack?: SlapAck): GameStep | null {
+    const room = this.rooms.get(String(socket.data?.roomCode));
+    if (!room?.state) {
+      ack?.({ ok: true });
+      return null;
+    }
+    const seat = room.seatOf(socket.id);
+    if (seat === null) {
+      ack?.({ ok: true });
+      return null;
+    }
+    return this.recordTap(room, seat, room.now(), ack);
+  }
+
+  private recordTap(room: Room, seat: number, receivedAt: number, ack?: SlapAck): GameStep | null {
+    if (!room.state) {
+      ack?.({ ok: true });
+      return null;
+    }
+
+    if (room.state.phase === 'tap-window') {
+      room.pendingTaps.push({ seat, receivedAt, ack });
+      if (room.arbitrationTimer === null) {
+        room.arbitrationTimer = later(
+          () => room.manager?.resolveTaps(room),
+          TAP_ARBITRATION_MS,
+        );
+      }
+      return null;
+    }
+
+    // Hors fenêtre : l'écart se mesure sur le tap gagnant de la fenêtre
+    // précédente, ce qui rend un « trop tard » chiffré et honnête (R20).
+    const retard = this.lateRetard(room, seat, receivedAt);
+    const step = this.apply(room, seat, (st, rng) =>
+      applyAction(st, { type: 'slap', retard }, rng, seat),
+    );
+    if (step === null) ack?.({ ok: true });
+    else ack?.({ ok: true, won: false, retard: retard[seat] ?? 0, waitedMs: 0 });
+    return step;
+  }
+
+  /**
+   * Arbitre la fenêtre : gagnant au plus petit horodatage serveur, écarts réels.
+   *
+   * Le premier tap **reçu** n'est pas le premier tap **parti** ; on collecte
+   * donc pendant {@link TAP_ARBITRATION_MS} avant de trancher. Si le moteur
+   * refuse le plus rapide — un éliminé sans slap-in disponible (R24) — le
+   * suivant hérite du tas, et les écarts sont recalculés sur lui.
+   */
+  resolveTaps(room: Room): void {
+    if (room.arbitrationTimer) {
+      clearTimeout(room.arbitrationTimer);
+      room.arbitrationTimer = null;
+    }
+    const taps = room.pendingTaps;
+    room.pendingTaps = [];
+    if (taps.length === 0) return;
+    if (!room.state) {
+      for (const tap of taps) tap.ack?.({ ok: true });
+      return;
+    }
+
+    // Tri stable : à horodatage égal, le siège le plus petit passe devant.
+    taps.sort((a, b) => a.receivedAt - b.receivedAt || a.seat - b.seat);
+
+    let winner: PendingTap | null = null;
+    for (const candidate of taps) {
+      const retard = this.gaps(room, taps, candidate.receivedAt);
+      const step = this.apply(room, candidate.seat, (st, rng) =>
+        applyAction(st, { type: 'slap', retard }, rng, candidate.seat),
+      );
+      if (step !== null && step.state.slapWinner === candidate.seat) {
+        winner = candidate;
+        break;
+      }
+    }
+
+    room.lastResolvedAt = winner?.receivedAt ?? room.tapWindowOpenAt;
+
+    const at = room.now();
+    for (const tap of taps) {
+      tap.ack?.({
+        ok: true,
+        won: winner !== null && winner.seat === tap.seat,
+        retard: winner === null ? 0 : Math.max(0, tap.receivedAt - winner.receivedAt),
+        // Le temps que le serveur a gardé la réponse : à retrancher de
+        // l'aller-retour mesuré au navigateur, sinon le joueur croit son
+        // réseau mauvais alors qu'il a seulement attendu l'arbitrage.
+        waitedMs: Math.max(0, at - tap.receivedAt),
+      });
+    }
+  }
+
+  /**
+   * Écarts de chaque tappeur au tap de référence, en millisecondes.
+   *
+   * Un joueur qui martèle compte pour son **premier** tap : c'est celui-là qui
+   * dit sa vitesse, et sans ce minimum le gagnant s'annoncerait en retard sur
+   * lui-même.
+   */
+  private gaps(room: Room, taps: readonly PendingTap[], base: number): number[] {
+    const retard = new Array<number>(room.state?.playerCount ?? 0).fill(0);
+    const seen = new Set<number>();
+    for (const tap of taps) {
+      if (tap.seat >= retard.length || seen.has(tap.seat)) continue;
+      seen.add(tap.seat);
+      retard[tap.seat] = Math.max(0, tap.receivedAt - base);
+    }
+    return retard;
+  }
+
+  /**
+   * Retard d'un tap hors fenêtre, mesuré sur le tap gagnant précédent (R20).
+   *
+   * Passé une poignée de secondes, l'écart ne veut plus rien dire : ce n'est
+   * plus un « trop tard » mais un faux tap (R21), et publier un retard de
+   * plusieurs minutes ne renseignerait personne.
+   */
+  private lateRetard(room: Room, seat: number, receivedAt: number): number[] {
+    const base = new Array<number>(room.state?.playerCount ?? 0).fill(0);
+    const reference = room.lastResolvedAt ?? room.tapWindowOpenAt;
+    if (reference === null || seat >= base.length) return base;
+    const gap = receivedAt - reference;
+    if (gap < 0 || gap > TAP_WINDOW_MS * 2) return base;
+    base[seat] = gap;
+    return base;
+  }
+
+  /** Gère un forfait (R25). */
   handleForfait(socket: Socket): GameStep | null {
-    const room = this.rooms.get(socket.data?.roomCode);
-    if (!room || !room.state) return null;
-    const seat: number | undefined = socket.data?.seat;
-    if (seat === undefined) return null;
-    return this.apply(room, (st, rng) =>
+    const room = this.rooms.get(String(socket.data?.roomCode));
+    if (!room?.state) return null;
+    const seat = room.seatOf(socket.id);
+    if (seat === null) return null;
+    return this.apply(room, seat, (st, rng) =>
       applyAction(st, { type: 'forfait', seat }, rng),
     );
   }
 
-  /** Gère un rematch (M3) : recrée une partie dans la même room si 'over'. */
-  handleRematch(
-    socket: Socket,
-    options?: unknown,
-  ): GameView | { error: string } {
-    const room = this.rooms.get(socket.data?.roomCode);
-    if (!room) return { error: 'Room introuvable' };
+  /** Gère une revanche (M3, R27) : recrée une partie dans la même table. */
+  handleRematch(socket: Socket, options?: unknown): GameView | { error: string } {
+    const room = this.rooms.get(String(socket.data?.roomCode));
+    if (!room) return { error: 'Table introuvable' };
     if (room.state?.phase !== 'over') return { error: 'Partie non terminée' };
     if (options) room.options = sanitizeOptions(options);
-    const playerCount = room.activeCount;
-    if (playerCount < 2) return { error: 'Pas assez de joueurs' };
+    // Les sièges se recalent entre deux parties : ceux qui sont partis à la
+    // fin de la précédente ne doivent pas laisser de trou au moteur.
+    this.reseat(room);
+    const players = room.seats.filter((s) => s !== null);
+    if (players.length < MIN_PLAYERS) return { error: 'Pas assez de joueurs' };
     const seed = `${room.code}-${this.seedCounter()}`;
+    this.clearTimers(room);
     room.state = createGame(
-      { playerCount, options: room.options, seed },
+      { playerCount: players.length, options: room.options, seed },
       createSeededRng(hashSeed(seed)),
     );
-    room.pendingTaps = [];
-    room.tapWindowOpenAt = null;
-    room.lastPoseAt = 0;
-    this.clearTimers(room);
-    this.startTurnTimer(room);
-    return viewFor(room.state, socket.data?.seat ?? 0);
+    this.resetRound(room);
+    this.armTimers(room, null);
+    this.scheduleBots(room);
+    const seat = room.seatOf(socket.id) ?? 0;
+    return viewFor(room.state, seat);
   }
 
-  /** Gère la déconnexion / leave volontaire. */
-  handleLeave(socket: Socket): void {
-    const { roomCode, seat } = socket.data ?? {};
+  // ── présence ───────────────────────────────────────────────────────────
+
+  /**
+   * Départ volontaire.
+   *
+   * Au salon, la place est rendue tout de suite. En partie, elle ne peut pas
+   * l'être — le moteur a distribué les cartes — donc un robot termine à sa
+   * place, et le jeton est renouvelé pour que le partant ne revienne pas.
+   */
+  handleLeave(socket: Socket): number | null {
+    const roomCode = String(socket.data?.roomCode ?? '');
     const room = this.rooms.get(roomCode);
-    if (!room) return;
-    if (seat !== undefined) room.seats[seat] = null;
+    if (!room) return null;
+    const seat = room.seatOf(socket.id);
+    if (seat === null) return null;
+    const entry = room.seats[seat]!;
+
+    if (this.canReseat(room)) {
+      this.clearSeatTimers(entry);
+      room.seats[seat] = null;
+      this.reseat(room);
+    } else {
+      if (entry.graceTimer) clearTimeout(entry.graceTimer);
+      entry.graceTimer = null;
+      entry.socketId = null;
+      entry.disconnectedUntil = null;
+      entry.standIn = true;
+      entry.token = randomUUID();
+      this.scheduleBots(room);
+    }
+
+    socket.leave(roomCode);
+    socket.data.roomCode = '';
+    if (room.activeCount === 0) {
+      this.clearTimers(room);
+      this.cancelEmptyTimer(room);
+      this.rooms.delete(roomCode);
+      return seat;
+    }
+    this.scheduleEmptyCheck(room);
+    return seat;
+  }
+
+  /**
+   * Coupure : le siège est marqué **absent**, jamais libéré.
+   *
+   * C'est le correctif central : un rechargement de page perdait le siège
+   * définitivement, et laissait aux autres un fantôme dont les minuteries
+   * posaient les cartes. La place reste réclamable par jeton pendant
+   * {@link RECONNECT_GRACE_MS} ; au salon en revanche elle est rendue tout de
+   * suite, personne n'ayant encore rien engagé.
+   */
+  handleDisconnect(socket: Socket): number | null {
+    const roomCode = String(socket.data?.roomCode ?? '');
+    const room = this.rooms.get(roomCode);
+    if (!room) return null;
+    const seat = room.seatOf(socket.id);
+    if (seat === null) return null;
+    const entry = room.seats[seat]!;
+
+    if (this.canReseat(room)) {
+      this.clearSeatTimers(entry);
+      room.seats[seat] = null;
+      this.reseat(room);
+    } else {
+      entry.socketId = null;
+      entry.disconnectedUntil = room.now() + RECONNECT_GRACE_MS;
+      if (entry.graceTimer) clearTimeout(entry.graceTimer);
+      entry.graceTimer = later(() => room.manager?.onGraceExpired(room, seat), RECONNECT_GRACE_MS);
+      this.onNotice?.(room, null, `${entry.name} s’est déconnecté.`, 'info');
+    }
+
     socket.leave(roomCode);
     if (room.activeCount === 0) {
       this.clearTimers(room);
+      this.cancelEmptyTimer(room);
       this.rooms.delete(roomCode);
+      return seat;
     }
+    this.scheduleEmptyCheck(room);
+    return seat;
   }
 
-  /** Pour les tests : récupère l'état d'une room. */
+  /** Fin du délai de reprise : un robot prend la place, la table repart. */
+  onGraceExpired(room: Room, seat: number): void {
+    const entry = room.seats[seat];
+    if (!entry || entry.socketId !== null) return;
+    entry.graceTimer = null;
+    entry.disconnectedUntil = null;
+    entry.standIn = true;
+    entry.ready = true;
+    this.onNotice?.(room, null, `${entry.name} est absent : un robot joue à sa place.`, 'info');
+    this.scheduleBots(room);
+    this.onSync?.(room);
+  }
+
+  /** Pour les tests : récupère l'état d'une table. */
   getRoom(roomCode: string): Room | undefined {
     return this.rooms.get(roomCode);
   }
 
-  // --- Internes ---
+  /** Jeton de reprise d'un siège — à ne rendre qu'à son propriétaire. */
+  seatToken(roomCode: string, seat: number): string | null {
+    return this.rooms.get(roomCode)?.seats[seat]?.token ?? null;
+  }
+
+  // ── robots ─────────────────────────────────────────────────────────────
+
+  /**
+   * Programme le prochain geste de chaque siège tenu par un robot.
+   *
+   * Appelé après chaque pas de jeu : les minuteries précédentes sont annulées
+   * d'abord, sans quoi un robot jouerait deux fois pour une seule intention.
+   * `chooseAction` (moteur) décide de l'action ; le serveur ne décide que du
+   * moment — un robot qui taperait en 0 ms serait imbattable.
+   */
+  private scheduleBots(room: Room): void {
+    for (let seat = 0; seat < room.seats.length; seat++) {
+      const entry = room.seats[seat];
+      if (!entry) continue;
+      if (entry.botTimer) {
+        clearTimeout(entry.botTimer);
+        entry.botTimer = null;
+      }
+      if (!room.state || room.state.phase === 'over') continue;
+      if (!entry.isBot && !entry.standIn) continue;
+
+      const action = chooseAction(viewFor(room.state, seat), seat);
+      if (action === null) continue;
+
+      if (action.type === 'pose') {
+        entry.botTimer = later(() => room.manager?.botPose(room, seat), botPoseMs(entry.level));
+      } else if (action.type === 'slap') {
+        // Un robot ne tape qu'une fois par fenêtre.
+        if (room.pendingTaps.some((tap) => tap.seat === seat)) continue;
+        const openedAt = room.tapWindowOpenAt ?? room.now();
+        const elapsed = room.now() - openedAt;
+        entry.botTimer = later(
+          () => room.manager?.botSlap(room, seat),
+          botReactionMs(entry.level) - elapsed,
+        );
+      }
+    }
+  }
+
+  /** Un robot pose. Repasse par le même chemin qu'un humain (tempo compris). */
+  botPose(room: Room, seat: number): void {
+    const entry = room.seats[seat];
+    if (!entry || (!entry.isBot && !entry.standIn)) return;
+    entry.botTimer = null;
+    if (!room.state || room.state.turn !== seat) return;
+    if (room.state.phase !== 'pose' && room.state.phase !== 'defi') return;
+    this.poseFor(room, seat);
+  }
+
+  /** Un robot tape. Même file d'arbitrage que les humains : aucun passe-droit. */
+  botSlap(room: Room, seat: number): void {
+    const entry = room.seats[seat];
+    if (!entry || (!entry.isBot && !entry.standIn)) return;
+    entry.botTimer = null;
+    if (room.state?.phase !== 'tap-window') return;
+    this.recordTap(room, seat, room.now());
+  }
+
+  // ── internes ───────────────────────────────────────────────────────────
+
+  private newSeat(name: string, socketId: string | null, isBot: boolean, level?: BotLevel): RoomSeat {
+    return {
+      socketId,
+      token: randomUUID(),
+      name,
+      ready: false,
+      isBot,
+      standIn: false,
+      level: level ?? 'correct',
+      disconnectedUntil: null,
+      graceTimer: null,
+      botTimer: null,
+      lastPoseAt: 0,
+    };
+  }
+
+  /** Une table sans partie (ou terminée) peut renuméroter ses sièges. */
+  private canReseat(room: Room): boolean {
+    return room.state === null || room.state.phase === 'over';
+  }
+
+  /**
+   * Recale les sièges sur `0..n-1`.
+   *
+   * Le moteur déduit tout du numéro de siège : un trou dans la numérotation
+   * lui ferait distribuer une main à une place vide, et le joueur assis plus
+   * loin recevrait une vue sans cartes. On ne recale jamais en cours de
+   * partie, où les sièges sont figés.
+   */
+  private reseat(room: Room): void {
+    if (!this.canReseat(room)) return;
+    const occupied = room.seats.filter((s): s is RoomSeat => s !== null);
+    room.seats = new Array<RoomSeat | null>(MAX_PLAYERS).fill(null);
+    occupied.forEach((entry, index) => {
+      room.seats[index] = entry;
+    });
+  }
 
   /** Compteur de seeds monotone (évite deux parties identiques). */
   private seedCounter(): number {
     return Date.now();
   }
 
-  /** État "vide" projetable avant le start (options + places libres). */
+  /** Remet à zéro tout ce qui appartient à une manche et non à la table. */
+  private resetRound(room: Room): void {
+    room.pendingTaps = [];
+    room.tapWindowOpenAt = null;
+    room.tapDeadline = null;
+    room.lastResolvedAt = null;
+    for (const entry of room.seats) {
+      if (entry) entry.lastPoseAt = 0;
+    }
+  }
+
+  /** État « vide » projetable avant le start (options + occupation réelle). */
   private emptyState(room: Room): GameState {
     return {
       options: room.options,
-      playerCount: Math.max(2, room.activeCount),
+      // Le compte réel, jamais `Math.max(2, …)` : gonfler l'occupation faisait
+      // apparaître un adversaire fantôme au salon quand on était seul.
+      playerCount: Math.max(1, room.activeCount),
       turn: 0,
       direction: 1,
       hands: [],
@@ -311,158 +833,221 @@ export class RoomManager {
     };
   }
 
-  /** Dernier step appliqué (pour que handleSlap renvoie le résultat de resolveTaps). */
-  private lastStep(room: Room): GameStep | null {
-    return room.state
-      ? { state: room.state, events: this.lastEvents.get(room) ?? [] }
-      : null;
+  /** Vue de repos d'un siège quand aucune partie ne court. */
+  lobbyView(room: Room, seat: number): GameView {
+    return room.state ? viewFor(room.state, seat) : viewFor(this.emptyState(room), seat);
   }
 
   /**
-   * Applique un step moteur : met à jour room.state, gère les transitions de
-   * phase (timers) et stocke les events pour le retour. NE diffuse PAS — c'est
-   * le rôle de `app.ts` (qui reçoit le step).
+   * Applique un pas moteur : met à jour l'état, réarme les minuteries,
+   * reprogramme les robots, puis diffuse. NE choisit pas quoi émettre — c'est
+   * le rôle de `app.ts`, qui reçoit le step.
    */
   private apply(
     room: Room,
+    actor: number | null,
     fn: (state: GameState, rng: Rng) => GameStep,
   ): GameStep | null {
     if (!room.state) return null;
+    const previousPhase = room.state.phase;
     try {
       const step = fn(room.state, this.rng(room));
       room.state = step.state;
-      this.lastEvents.set(room, step.events);
-      this.handlePhaseTransition(room);
+      this.armTimers(room, previousPhase);
+      this.scheduleBots(room);
       this.onStep?.(room, step);
       return step;
     } catch (e) {
       if (e instanceof IllegalActionError) {
-        // Action illégale : on l'ignore (client désynchronisé) sans casser la room.
+        // Action illégale : la table n'est pas cassée, mais le joueur a droit
+        // à une explication — un refus muet est le pire des deux mondes.
+        if (actor !== null) this.onNotice?.(room, actor, e.message, 'error');
         return null;
       }
       throw e;
     }
   }
 
-  /** Résout la fenêtre de tap : premier arrivé gagne, retard calculé. */
-  private resolveTaps(room: Room): void {
+  /**
+   * Réarme les minuteries selon la phase courante.
+   *
+   * Deux fautes corrigées ici, et elles se voyaient en jeu :
+   *
+   * - on n'armait jamais sans avoir nettoyé la minuterie précédente : les
+   *   poses d'office s'accumulaient et tombaient sans prévenir ;
+   * - on rouvrait la fenêtre de tap à chaque pas, y compris quand la phase
+   *   n'avait pas changé : un faux tap d'un voisin rallongeait la fenêtre de
+   *   tout le monde et effaçait les taps déjà en file.
+   */
+  private armTimers(room: Room, previousPhase: GameState['phase'] | null): void {
     if (!room.state) return;
-    const taps = room.pendingTaps;
-    if (taps.length === 0) return;
-    // Premier arrivé gagne (tri stable sur receivedAt).
-    taps.sort((a, b) => a.receivedAt - b.receivedAt);
-    const winner = taps[0]!;
-    const firstAt = winner.receivedAt;
-    // Retard de chaque tappeur (0 pour le gagnant, >0 pour les retardataires).
-    const retard = new Array(room.state.playerCount).fill(0);
-    for (const tap of taps) {
-      retard[tap.seat] = tap.receivedAt - firstAt;
+    const state = room.state;
+
+    if (state.phase === 'tap-window') {
+      this.clearTurnTimer(room);
+      this.clearDefiTimer(room);
+      // Fenêtre déjà ouverte : on ne la rouvre pas, elle court toujours.
+      if (room.tapWindowTimer === null) this.openTapWindow(room);
+      return;
     }
-    room.pendingTaps = [];
-    if (room.tapWindowTimer) {
-      clearTimeout(room.tapWindowTimer);
-      room.tapWindowTimer = null;
+
+    this.clearTapWindow(room);
+
+    if (state.phase === 'pose') {
+      this.clearDefiTimer(room);
+      const sameHolder =
+        previousPhase === 'pose' && room.turnTimer !== null && room.turnSeat === state.turn;
+      if (!sameHolder) this.armTurnTimer(room);
+      return;
     }
-    this.apply(room, (st, rng) =>
-      applyAction(st, { type: 'slap', retard }, rng, winner.seat),
-    );
+
+    if (state.phase === 'defi') {
+      this.clearTurnTimer(room);
+      const anchor = `${String(state.defiSeat)}:${String(state.defiTriesLeft)}`;
+      if (room.defiTimer === null || room.defiAnchor !== anchor) this.armDefiTimer(room, anchor);
+      return;
+    }
+
+    // 'resolved' ou 'over' : plus rien n'est attendu de personne.
+    this.clearTimers(room);
   }
 
-  /** Retard pour un tap hors fenêtre (trop tard). Mesuré depuis l'ouverture. */
-  private retardArray(room: Room, seat: number, receivedAt: number): number[] {
-    const base = new Array(room.state?.playerCount ?? 0).fill(0);
-    if (room.tapWindowOpenAt !== null) {
-      base[seat] = receivedAt - room.tapWindowOpenAt;
-    }
-    return base;
+  /** Ouvre la fenêtre de tap (R30) et publie son échéance. */
+  private openTapWindow(room: Room): void {
+    room.tapWindowOpenAt = room.now();
+    room.tapDeadline = room.tapWindowOpenAt + TAP_WINDOW_MS;
+    room.tapWindowTimer = later(() => room.manager?.onTapWindowTimeout(room), TAP_WINDOW_MS);
   }
 
-  /** Gère les transitions de phase : démarre/arrête les timers. */
-  private handlePhaseTransition(room: Room): void {
+  private armTurnTimer(room: Room): void {
+    this.clearTurnTimer(room);
     if (!room.state) return;
-    const phase = room.state.phase;
-    // Arrêter les timers de la phase précédente.
-    if (phase !== 'pose' && room.turnTimer) {
-      clearTimeout(room.turnTimer);
-      room.turnTimer = null;
-    }
-    if (phase !== 'tap-window' && room.tapWindowTimer) {
-      clearTimeout(room.tapWindowTimer);
-      room.tapWindowTimer = null;
-    }
-    if (phase !== 'defi' && room.defiTimer) {
-      clearTimeout(room.defiTimer);
-      room.defiTimer = null;
-    }
-
-    if (phase === 'tap-window') {
-      room.openTapWindow();
-    } else if (phase === 'defi') {
-      room.defiTimer = setTimeout(
-        () => this.onDefiTimeout(room),
-        DEFI_TIMEOUT_MS,
-      );
-    } else if (phase === 'pose') {
-      this.startTurnTimer(room);
-    }
+    room.turnSeat = room.state.turn;
+    room.turnDeadline = room.now() + TURN_TIMEOUT_MS;
+    room.turnTimer = later(() => room.manager?.onTurnTimeout(room), TURN_TIMEOUT_MS);
   }
 
-  /** Démarre le timer de tour (pose auto si pas de pose). */
-  private startTurnTimer(room: Room): void {
-    if (!room.state || room.state.phase !== 'pose') return;
-    room.turnTimer = setTimeout(
-      () => this.onTurnTimeout(room),
-      TURN_TIMEOUT_MS,
-    );
+  private armDefiTimer(room: Room, anchor: string): void {
+    this.clearDefiTimer(room);
+    room.defiAnchor = anchor;
+    room.defiDeadline = room.now() + DEFI_TIMEOUT_MS;
+    room.defiTimer = later(() => room.manager?.onDefiTimeout(room), DEFI_TIMEOUT_MS);
   }
 
-  /** Timeout de tour : pose automatique. */
+  /** Fin de la fenêtre de tap : arbitrage si quelqu'un a tapé, sinon R22. */
   onTapWindowTimeout(room: Room): void {
-    if (!room.state) return;
     room.tapWindowTimer = null;
+    if (!room.state) return;
+    // Un arbitrage en vol a le dernier mot : un tap parti dans la fenêtre ne
+    // doit pas être perdu parce que la fenêtre se ferme pendant qu'on compte.
+    if (room.arbitrationTimer !== null) return;
     if (room.pendingTaps.length > 0) {
       this.resolveTaps(room);
-    } else {
-      // Personne n'a tapé : on reprend la pose (tour automatique).
-      this.apply(room, (st, rng) => applyAction(st, { type: 'timeout-pose' }, rng));
+      return;
     }
-  }
-
-  /** Timeout de tour : pose automatique. */
-  private onTurnTimeout(room: Room): void {
-    if (!room.state) return;
-    room.turnTimer = null;
-    this.apply(room, (st, rng) => applyAction(st, { type: 'timeout-pose' }, rng));
-  }
-
-  /** Timeout de défi : le challenger ramasse. */
-  private onDefiTimeout(room: Room): void {
-    if (!room.state) return;
-    room.defiTimer = null;
-    this.apply(room, (st, rng) => applyAction(st, { type: 'timeout-defi' }, rng));
-  }
-
-  /** Rng déterministe par room + actionCount (reproductibilité). */
-  private rng(room: Room): Rng {
-    return createSeededRng(
-      hashSeed(room.code + ':' + String(room.state?.actionCount ?? 0)),
+    // Personne n'a tapé : le tour reprend (R22). Fermer la fenêtre est une
+    // décision du serveur — le moteur est sans horloge et ne peut pas la
+    // prendre : `timeout-pose` appliqué tel quel laisserait la partie en
+    // `tap-window` pour toujours, avec un anneau qui tourne dans le vide.
+    this.apply(room, null, (st, rng) =>
+      applyAction({ ...st, phase: 'pose' }, { type: 'timeout-pose' }, rng),
     );
   }
 
-  /** Arrête tous les timers d'une room. */
-  private clearTimers(room: Room): void {
+  /** Timeout de tour : pose automatique (R28). */
+  onTurnTimeout(room: Room): void {
+    room.turnTimer = null;
+    room.turnSeat = null;
+    if (!room.state) return;
+    this.apply(room, null, (st, rng) => applyAction(st, { type: 'timeout-pose' }, rng));
+  }
+
+  /** Timeout de défi : le challenger ramasse (R31). */
+  onDefiTimeout(room: Room): void {
+    room.defiTimer = null;
+    room.defiAnchor = null;
+    if (!room.state) return;
+    this.apply(room, null, (st, rng) => applyAction(st, { type: 'timeout-defi' }, rng));
+  }
+
+  /** Rng déterministe par table + actionCount (reproductibilité). */
+  private rng(room: Room): Rng {
+    return createSeededRng(hashSeed(room.code + ':' + String(room.state?.actionCount ?? 0)));
+  }
+
+  private clearTapWindow(room: Room): void {
     if (room.tapWindowTimer) {
       clearTimeout(room.tapWindowTimer);
       room.tapWindowTimer = null;
     }
+    room.tapWindowOpenAt = null;
+    room.tapDeadline = null;
+    if (room.arbitrationTimer) {
+      clearTimeout(room.arbitrationTimer);
+      room.arbitrationTimer = null;
+    }
+    // Des taps restés en file ne seront jamais arbitrés : on libère leurs
+    // accusés, sinon le client attend une réponse qui ne viendra pas.
+    if (room.pendingTaps.length > 0) {
+      for (const tap of room.pendingTaps) tap.ack?.({ ok: true });
+      room.pendingTaps = [];
+    }
+  }
+
+  private clearTurnTimer(room: Room): void {
     if (room.turnTimer) {
       clearTimeout(room.turnTimer);
       room.turnTimer = null;
     }
+    room.turnDeadline = null;
+    room.turnSeat = null;
+  }
+
+  private clearDefiTimer(room: Room): void {
     if (room.defiTimer) {
       clearTimeout(room.defiTimer);
       room.defiTimer = null;
     }
+    room.defiDeadline = null;
+    room.defiAnchor = null;
+  }
+
+  /** Arrête toutes les minuteries d'une table (y compris celles des sièges). */
+  private clearTimers(room: Room): void {
+    this.clearTapWindow(room);
+    this.clearTurnTimer(room);
+    this.clearDefiTimer(room);
+    for (const entry of room.seats) {
+      if (entry) this.clearSeatTimers(entry);
+    }
+  }
+
+  private clearSeatTimers(entry: RoomSeat): void {
+    if (entry.graceTimer) clearTimeout(entry.graceTimer);
+    entry.graceTimer = null;
+    if (entry.botTimer) clearTimeout(entry.botTimer);
+    entry.botTimer = null;
+  }
+
+  /**
+   * Recyclage d'une table sans personne.
+   *
+   * On ne supprime pas dès la dernière déconnexion : ce serait annuler le
+   * délai de reprise au moment précis où il sert. On attend qu'il ait expiré.
+   */
+  private scheduleEmptyCheck(room: Room): void {
+    this.cancelEmptyTimer(room);
+    if (room.connectedCount > 0) return;
+    room.emptyTimer = later(() => {
+      if (room.connectedCount > 0) return;
+      this.clearTimers(room);
+      this.rooms.delete(room.code);
+    }, RECONNECT_GRACE_MS);
+  }
+
+  private cancelEmptyTimer(room: Room): void {
+    if (room.emptyTimer) clearTimeout(room.emptyTimer);
+    room.emptyTimer = null;
   }
 }
 

@@ -104,9 +104,12 @@ opaques, face cachée, et n'influencent aucun déclencheur.
 
 ## 4. Tap — arbitrage et pénalités
 
-- **R19** — **Arbitrage** : c'est l'horodatage serveur qui fait foi — le premier
-  tap reçu gagne. Le **retard** de chaque tappeur est affiché en millisecondes
-  (`0` pour le gagnant, `> 0` pour les retardataires).
+- **R19** — **Arbitrage** : c'est l'horodatage serveur qui fait foi. Le serveur
+  collecte les taps pendant une courte **fenêtre de grâce d'arbitrage**
+  (`TAP_ARBITRATION_MS = 100 ms`, R33), puis désigne le gagnant au **plus petit
+  horodatage serveur**. Le **retard** de chaque tappeur est son **écart réel au
+  gagnant**, en millisecondes (`0` pour le gagnant, `> 0` pour les autres) —
+  jamais son temps de réaction.
 - **R20** — **Trop tard** : taper après qu'un déclencheur a déjà été résolu
   (quelqu'un a gagné le tas) **n'est pas une faute** — le retard est enregistré
   mais **aucune carte n'est brûlée**. La main du tappeur reste intacte (D6).
@@ -184,3 +187,40 @@ manquantes prennent leur défaut.
 - **R32** — Les 8 options ci-dessus sont les seules variantes cochables. La paire
   (R7) n'est **pas** une option : elle est toujours active, quelles que soient
   les options choisies.
+
+---
+
+## 9. Temps réel, présence et robots
+
+Ces règles n'appartiennent pas au moteur (pur et sans horloge) mais au serveur,
+seul arbitre temporel. Elles sont portées par le protocole
+(`packages/engine/src/protocol.ts`) et vérifiées par les tests du serveur.
+
+- **R33** — **Fenêtre de grâce d'arbitrage** : `TAP_ARBITRATION_MS = 100 ms`.
+  Le premier tap *reçu* n'est pas le premier tap *parti* : arbitrer au paquet
+  arrivé reviendrait à arbitrer sur la latence. Le serveur attend ce délai
+  après le premier tap d'une fenêtre, puis tranche (R19). L'accusé du tap est
+  retenu d'autant, et publie ce temps d'attente (`waitedMs`) pour que le client
+  ne l'impute pas au réseau.
+- **R34** — **Horloge publiée** : toute charge utile d'état porte `serverNow` et
+  l'**échéance armée** (`deadline`) — fin de fenêtre de tap (R30), pose d'office
+  (R28) ou défi (R31) — exprimée dans l'horloge du serveur. Le client compare à
+  `serverNow`, jamais à l'horloge de sa machine.
+- **R35** — **Reprise de siège** : chaque joueur reçoit au `room:join` un
+  **jeton secret**. Une coupure marque le siège **absent** (jamais libéré) et le
+  rend réclamable par ce jeton pendant `RECONNECT_GRACE_MS = 60 000 ms`. Au
+  salon, où personne n'a rien engagé, la place est rendue tout de suite. Un
+  départ **volontaire** renonce au siège : le jeton est renouvelé.
+- **R36** — **Suppléance** : passé le délai de reprise, un robot tient la place
+  jusqu'à la fin de la partie — une table de huit ne s'arrête pas parce qu'un
+  joueur a fermé son ordinateur. L'occupation par siège publie `standIn`, pour
+  que ce soit dit et non subi.
+- **R37** — **Robots serveur** : un robot est un siège de la table, pas un
+  onglet. Il lit la même vue que tout le monde (`chooseAction`) et son tap passe
+  par le même arbitrage (R19) : aucun passe-droit. Son délai de réflexion suit
+  son niveau (`debonnaire` 480 ms, `correct` 320 ms, `sale` 210 ms, bruit de
+  ±22 %) et se règle par la variable d'environnement
+  `BATAILLOTOM_BOT_DELAY_MS`.
+- **R38** — **Tempo par joueur** : le tempo minimum (R29) se compte **par
+  joueur**. Une pose avalée par le tempo est **dite** au joueur concerné
+  (`notice`), jamais silencieuse.

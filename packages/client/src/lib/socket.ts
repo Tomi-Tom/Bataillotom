@@ -151,7 +151,12 @@ export function emitSlap(
 
   const sentAt = performance.now();
   emit('game:slap', {}, (result) => {
-    const rttMs = performance.now() - sentAt;
+    // Le serveur retient cet accusé pendant sa fenêtre d'arbitrage, le temps de
+    // départager les taps. Compter cette attente comme du réseau donnerait une
+    // latence fausse de cent millisecondes, et un ping affiché qui ment est
+    // pire qu'un ping absent.
+    const waited = 'waitedMs' in result && typeof result.waitedMs === 'number' ? result.waitedMs : 0;
+    const rttMs = Math.max(0, performance.now() - sentAt - waited);
     if (!result.ok) {
       onAck(null, rttMs);
       return;

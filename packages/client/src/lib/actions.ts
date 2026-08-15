@@ -14,7 +14,7 @@ import type { RoomOptions } from '@bataillotom/engine';
 import { detectTriggers } from '@bataillotom/engine';
 
 import { play } from '../anim/sound.js';
-import { forgetToken, recordReaction, saveName, saveToken } from './identity.js';
+import { forgetToken, loadToken, recordReaction, saveName, saveToken } from './identity.js';
 import { goHome, goToTable } from './router.js';
 import { emitSlap, request, send } from './socket.js';
 import { useStore } from './store.js';
@@ -75,9 +75,9 @@ export async function createTable(
   if (acked === undefined) return undefined;
   useStore.getState().recordRtt(acked.rttMs);
   const { code, seat, view } = acked.result;
-  // Le jeton de reprise n'existe pas encore dans le protocole ; on mémorise le
-  // code pour au moins pouvoir reproposer le lien après un rechargement.
-  saveToken(code, code);
+  // Le jeton secret rendu par le serveur : c'est lui qui rouvre la place après
+  // un rechargement, pendant le délai de reprise.
+  saveToken(code, acked.result.token ?? code);
   useStore.getState().setSeat(seat, code);
   useStore.getState().applyTruth(view);
   goToTable(code);
@@ -93,10 +93,16 @@ export async function joinTable(code: string, name: string): Promise<string | un
   saveName(name);
   useStore.getState().setMyName(name.trim());
   try {
-    const acked = await request('room:join', { roomCode: normalized });
+    // Le jeton connu pour cette table est présenté d'emblée : c'est la seule
+    // porte ouverte quand la partie a déjà commencé.
+    const acked = await request('room:join', {
+      roomCode: normalized,
+      name: name.trim(),
+      token: loadToken(normalized),
+    });
     useStore.getState().recordRtt(acked.rttMs);
     const { code: confirmed, seat, view } = acked.result;
-    saveToken(confirmed, confirmed);
+    saveToken(confirmed, acked.result.token ?? confirmed);
     useStore.getState().setSeat(seat, confirmed);
     useStore.getState().applyTruth(view);
     goToTable(confirmed);
