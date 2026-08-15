@@ -8,20 +8,17 @@
  * la paire qui l'a déclenché et le ramassage dans la même image.
  *
  * Trois choses vivent ici parce qu'elles sont des propriétés du client et non
- * d'un écran : l'unique région vive, les messages éphémères, et les deux
- * rattrapages rendus nécessaires par des bugs de diffusion côté serveur (voir
- * `actions.resync`).
+ * d'un écran : l'unique région vive, les messages éphémères et le son.
  */
 
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 
-import type { GameEvent, GameView } from '@bataillotom/engine';
+import type { GameEvent, GameView, SeatInfo } from '@bataillotom/engine';
 
 import { NOTICE_MS, SPRING, currentTempo } from './anim/tokens.js';
 import { setSoundEnabled } from './anim/sound.js';
-import { joinTable, resync } from './lib/actions.js';
-import { closeBots } from './lib/bot.js';
+import { joinTable } from './lib/actions.js';
 import { loadName, loadSound, saveSound } from './lib/identity.js';
 import { createDisplayQueue } from './lib/queue.js';
 import { useRoute } from './lib/router.js';
@@ -31,16 +28,12 @@ import { Home } from './screens/Home.js';
 import { Lobby } from './screens/Lobby.js';
 import { Table } from './screens/Table.js';
 
-/** Cadence des rattrapages d'état. Voir `actions.resync` pour le pourquoi. */
-const RESYNC_MS = 900;
-
 export default function App() {
   const route = useRoute();
   const connected = useStore((state) => state.connected);
   const view = useStore((state) => state.view);
   const seat = useStore((state) => state.seat);
   const kickedReason = useStore((state) => state.kickedReason);
-  const readyStates = useStore((state) => state.readyStates);
 
   /**
    * Une seule file pour toute la vie de l'application.
@@ -70,11 +63,13 @@ export default function App() {
       code: string;
       view: GameView;
       ready: boolean[];
+      seats?: readonly SeatInfo[];
       seat?: number;
     }) => {
       // `room:state` porte l'état du salon et une vue de repos : elle n'a rien
       // à raconter, elle se pose directement.
       store.setReadyStates(payload.ready);
+      if (payload.seats !== undefined) store.setSeats(payload.seats);
       // Le siège vient d'ici et non de l'accusé d'entrée : le serveur recale
       // les places au salon, donc quelqu'un qui part avant le début décale tout
       // le monde. Se fier au siège reçu à l'arrivée, c'est jouer la main d'un
@@ -142,9 +137,6 @@ export default function App() {
     setSoundEnabled(on);
   }, []);
 
-  /** Les robots de cet onglet meurent avec lui. */
-  useEffect(() => () => closeBots(), []);
-
   /**
    * Reprise automatique au chargement d'un lien de table.
    *
@@ -159,40 +151,6 @@ export default function App() {
     if (name === '') return;
     void joinTable(code, name);
   }, [connected, code, seat, epoch]);
-
-  /**
-   * Rattrapage n° 1 — le démarrage.
-   *
-   * `broadcastStep(room, { events: [] })` n'émet rien : la diffusion vit dans
-   * `for (const event of step.events)`. Tant que la partie est lancée sans que
-   * personne n'ait reçu sa main, on redemande l'état. Sans ça, la table restait
-   * huit secondes sur « la partie va démarrer… » puis apparaissait en plein
-   * défi, première carte déjà posée d'office.
-   */
-  const waitingStart =
-    seat !== null &&
-    view !== null &&
-    view.handCounts.length === 0 &&
-    readyStates.filter(Boolean).length >= 2;
-
-  useEffect(() => {
-    if (!waitingStart) return;
-    const timer = setInterval(resync, RESYNC_MS);
-    return () => clearInterval(timer);
-  }, [waitingStart]);
-
-  /**
-   * Rattrapage n° 2 — la revanche.
-   *
-   * Seul le demandeur reçoit la nouvelle vue, par son accusé ; les autres
-   * restent sur l'écran de fin. Tant qu'on y est, on redemande l'état.
-   */
-  const over = view !== null && view.phase === 'over';
-  useEffect(() => {
-    if (!over) return;
-    const timer = setInterval(resync, RESYNC_MS * 2);
-    return () => clearInterval(timer);
-  }, [over]);
 
   const screen =
     seat === null || view === null ? (

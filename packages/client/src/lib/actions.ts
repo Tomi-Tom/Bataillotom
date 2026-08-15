@@ -9,7 +9,7 @@
  * chemin, plus court, décrit plus bas.
  */
 
-import type { RoomOptions } from '@bataillotom/engine';
+import type { RoomOptions, BotLevel } from '@bataillotom/engine';
 
 import { detectTriggers } from '@bataillotom/engine';
 
@@ -121,36 +121,26 @@ export function setReady(ready: boolean): void {
   send('room:ready', { ready });
 }
 
-/**
- * Redemander l'état au serveur.
- *
- * Le protocole n'a **aucun évènement de resynchronisation**. Le seul message
- * client qui provoque un `room:state` est `room:ready` — on s'en sert donc
- * comme d'un ping d'état. Deux bugs serveur le rendent indispensable :
- *
- *  1. au démarrage, `broadcastStep(room, { events: [] })` n'émet rien, parce
- *     que la diffusion vit dans `for (const event of step.events)` : personne
- *     ne reçoit sa main, et la table restait figée sur « la partie va
- *     démarrer… » jusqu'à ce qu'un minuteur pose une carte d'office ;
- *  2. après une revanche, seul le demandeur reçoit la nouvelle vue (par son
- *     accusé) ; les autres restent sur l'écran de fin.
- *
- * Ce rappel est sans effet de bord : `setReady` repose un booléen déjà posé,
- * et `startIfReady` rend `null` dès que la partie a commencé. Il n'est envoyé
- * que si le joueur s'est **déjà** déclaré prêt, pour ne jamais lancer une
- * partie à sa place.
- *
- * Le correctif propre est d'une ligne côté serveur : émettre la vue même quand
- * la liste d'évènements est vide.
- */
-export function resync(): void {
-  const state = useStore.getState();
-  const seat = state.seat;
-  if (seat === null) return;
-  const alreadyReady = state.readyStates[seat] === true;
-  const playing = state.view !== null && state.view.handCounts.length > 0;
-  if (!alreadyReady && !playing) return;
-  send('room:ready', { ready: true });
+/** Installe un robot au premier siège libre. Le serveur le tient, pas nous. */
+export async function addBot(level: BotLevel): Promise<number | undefined> {
+  try {
+    const acked = await request('room:add-bot', { level });
+    return acked.result.seat;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Robot refusé';
+    useStore.getState().pushNotice(message, 'error');
+    return undefined;
+  }
+}
+
+/** Retire un robot. Sans effet sur un siège humain : le serveur refuse. */
+export async function removeBot(seat: number): Promise<void> {
+  try {
+    await request('room:remove-bot', { seat });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Retrait refusé';
+    useStore.getState().pushNotice(message, 'error');
+  }
 }
 
 export function pose(): void {

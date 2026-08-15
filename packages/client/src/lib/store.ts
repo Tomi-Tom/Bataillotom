@@ -15,7 +15,7 @@
 
 import { create } from 'zustand';
 
-import type { GameEvent, GameView } from '@bataillotom/engine';
+import type { GameEvent, GameView, SeatInfo } from '@bataillotom/engine';
 
 import { NOTICE_MS } from '../anim/tokens.js';
 import {
@@ -97,8 +97,8 @@ export interface StoreState {
   seat: number | null;
   roomCode: string | null;
   readyStates: boolean[];
-  /** Sièges tenus par un robot ouvert depuis cet onglet. */
-  botSeats: number[];
+  /** Occupation par siège, telle que le serveur la publie. */
+  seats: readonly SeatInfo[];
   /** Mon pseudo, mémorisé localement. Le protocole n'en transporte pas. */
   myName: string;
 
@@ -131,7 +131,7 @@ export interface StoreState {
   setLagging: (lagging: boolean) => void;
   setSeat: (seat: number, code: string) => void;
   setReadyStates: (ready: boolean[]) => void;
-  setBotSeats: (seats: number[]) => void;
+  setSeats: (seats: readonly SeatInfo[]) => void;
   setMyName: (name: string) => void;
   setSoundOn: (on: boolean) => void;
   setJoinError: (message: string | null) => void;
@@ -161,7 +161,7 @@ export const useStore = create<StoreState>((set, get) => ({
   seat: null,
   roomCode: null,
   readyStates: [],
-  botSeats: [],
+  seats: [],
   myName: '',
 
   view: null,
@@ -187,7 +187,7 @@ export const useStore = create<StoreState>((set, get) => ({
   setLagging: (lagging) => set({ lagging }),
   setSeat: (seat, roomCode) => set({ seat, roomCode, joinError: null }),
   setReadyStates: (readyStates) => set({ readyStates }),
-  setBotSeats: (botSeats) => set({ botSeats }),
+  setSeats: (seats) => set({ seats }),
   setMyName: (myName) => set({ myName }),
   setSoundOn: (soundOn) => set({ soundOn }),
   setJoinError: (joinError) => set({ joinError }),
@@ -326,7 +326,7 @@ export const useStore = create<StoreState>((set, get) => ({
       seat: null,
       roomCode: null,
       readyStates: [],
-      botSeats: [],
+      seats: [],
       view: null,
       stage: EMPTY_STAGE,
       verdict: null,
@@ -344,17 +344,15 @@ export const useStore = create<StoreState>((set, get) => ({
 /**
  * Comment on appelle un siège.
  *
- * Le protocole de Bataillotom ne transporte **aucun pseudo** : `room:join`
- * n'accepte qu'un code et des options. On ne peut donc nommer que soi-même —
- * mémorisé localement — et les robots ouverts depuis cet onglet. Les autres
- * gardent leur numéro de siège, doublé partout d'une couleur, d'une initiale
- * et d'un motif, ce qui reste identifiable à huit autour d'un tas.
- *
- * Le correctif complet tient en un champ `name` dans `room:join`.
+ * Les pseudos viennent du serveur, par l'occupation de `room:state`. Un siège
+ * sans nom garde son numéro, doublé partout d'une couleur, d'une initiale et
+ * d'un motif, ce qui reste identifiable à huit autour d'un tas.
  */
 export function nameOfSeat(state: StoreState, seat: number): string {
   if (seat === state.seat) return state.myName.length > 0 ? state.myName : 'Vous';
-  if (state.botSeats.includes(seat)) return `Robot ${String(seat + 1)}`;
+  const info = state.seats[seat];
+  if (info !== undefined && info.name.length > 0) return info.name;
+  if (info?.isBot === true) return `Robot ${String(seat + 1)}`;
   return `Joueur ${String(seat + 1)}`;
 }
 

@@ -40,21 +40,10 @@ function options(): Partial<ManagerOptions & SocketOptions> {
 /** Socket singleton : une seule connexion pour toute la vie de l'app. */
 export const socket: GameSocket = io(options());
 
-/**
- * Fabrique un socket neuf.
- *
- * Sert aux robots de salon (`lib/bot.ts`), qui sont de vrais clients : le
- * serveur de Bataillotom n'a pas de robot à lui, un siège de robot est donc
- * une connexion de plus, ouverte depuis cet onglet.
- */
-export function createSocket(): GameSocket {
-  return io({ ...options(), forceNew: true });
-}
-
 type Events = ClientToServerEvents;
 
 /** Les évènements qui portent un accusé de réception. */
-type AckEvent = 'room:join' | 'game:slap' | 'room:rematch';
+type AckEvent = 'room:join' | 'game:slap' | 'room:rematch' | 'room:add-bot' | 'room:remove-bot';
 
 /** Le résultat que le serveur renvoie dans l'accusé de `E`. */
 type AckResult<E extends AckEvent> = Parameters<Parameters<Events[E]>[1]>[0];

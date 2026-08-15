@@ -3,29 +3,32 @@
  *
  * Trois choses y manquaient, et elles se voient toutes les trois au premier
  * coup d'œil : un lien d'invitation (on dictait le code à l'oral), un moyen de
- * jouer quand personne n'est là (les robots du moteur n'étaient branchés nulle
- * part), et une sortie vers le hub.
+ * jouer quand personne n'est là, et une sortie vers le hub.
  *
  * Une quatrième était un mensonge : seul à la table, le salon affichait
  * « Joueur 2 — EN ATTENTE » et faisait attendre un invité qui n'existait pas.
- * Le serveur publie `playerCount = Math.max(2, activeCount)` et **aucune
- * occupation par siège** ; on ne dessine donc comme occupés que les sièges
- * qu'on peut prouver — le mien, ceux qui se sont déclarés prêts, et ceux de
- * mes robots — et les autres disent « Place libre ». Le correctif propre est
- * un champ d'occupation dans `room:state`.
+ * Le siège se lit désormais dans l'occupation publiée par le serveur, qui dit
+ * pour chaque place si elle est prise, par qui, et si c'est un robot. Plus rien
+ * n'est déduit ici.
  */
 
 import { useState } from 'react';
 
-import type { GameView } from '@bataillotom/engine';
+import type { BotLevel, GameView } from '@bataillotom/engine';
 
 import { seatOf } from '../anim/tokens.js';
 import { BackToHub } from '../components/BackToHub.js';
 import { OptionsSummary } from '../components/Options.js';
-import { leaveTable, setReady } from '../lib/actions.js';
-import { BOT_LEVEL_LABEL, addBot, type BotLevel } from '../lib/bot.js';
+import { addBot, leaveTable, removeBot, setReady } from '../lib/actions.js';
 import { invitationLink } from '../lib/router.js';
 import { useStore } from '../lib/store.js';
+
+/** Ce qu'on met sur les trois niveaux du serveur, côté écran. */
+const BOT_LEVEL_LABEL: Record<BotLevel, string> = {
+  debonnaire: 'Débonnaire',
+  correct: 'Correct',
+  sale: 'Sale bête',
+};
 
 interface LobbyProps {
   view: GameView;
@@ -35,8 +38,7 @@ interface LobbyProps {
 export function Lobby({ view, seat }: LobbyProps) {
   const roomCode = useStore((state) => state.roomCode);
   const readyStates = useStore((state) => state.readyStates);
-  const botSeats = useStore((state) => state.botSeats);
-  const setBotSeats = useStore((state) => state.setBotSeats);
+  const seats = useStore((state) => state.seats);
   const pushNotice = useStore((state) => state.pushNotice);
   const nameOf = useStore((state) => state.myName);
 
@@ -46,17 +48,10 @@ export function Lobby({ view, seat }: LobbyProps) {
   const myReady = readyStates[seat] === true;
   const readyCount = readyStates.filter(Boolean).length;
 
-  // Ce qu'on peut prouver : les sièges qu'on a vus vivre.
-  const known = new Set<number>([seat, ...botSeats]);
-  readyStates.forEach((ready, index) => {
-    if (ready) known.add(index);
-  });
-  // Au-delà de deux, `playerCount` vaut exactement le nombre de sièges occupés
-  // (le `Math.max(2, …)` du serveur ne ment que sur le cas « tout seul »).
-  const highestKnown = Math.max(...known) + 1;
-  const rows = Math.min(8, Math.max(view.playerCount, highestKnown, 2));
-  const seats = Array.from({ length: rows }, (_, index) => index);
-  const certainCount = view.playerCount > 2 ? view.playerCount : 0;
+  // Autant de lignes que de sièges publiés, deux au minimum tant que le
+  // serveur n'a pas encore parlé.
+  const rows = Math.max(seats.length, 2);
+  const free = seats.some((info) => !info.occupied);
 
   const link = roomCode === null ? null : invitationLink(roomCode, location.origin);
 
@@ -71,14 +66,11 @@ export function Lobby({ view, seat }: LobbyProps) {
   };
 
   const install = async (): Promise<void> => {
-    if (roomCode === null || adding) return;
+    if (adding) return;
     setAdding(true);
-    const result = await addBot(roomCode, level, setBotSeats);
+    const result = await addBot(level);
     setAdding(false);
-    if (result === undefined) {
-      pushNotice('Le serveur a refusé le robot (table pleine ou partie commencée).', 'error');
-      return;
-    }
+    if (result === undefined) return;
     pushNotice(`Robot installé au siège ${String(result + 1)}.`);
   };
 
@@ -109,19 +101,23 @@ export function Lobby({ view, seat }: LobbyProps) {
             À table
           </h2>
           <ul className="lobby__seats">
-            {seats.map((index) => {
+            {Array.from({ length: rows }, (_, index) => index).map((index) => {
               const identity = seatOf(index);
+              const info = seats[index];
               const isMe = index === seat;
-              const isBot = botSeats.includes(index);
-              const ready = readyStates[index] === true;
-              const occupied = known.has(index) || index < certainCount;
+              const isBot = info?.isBot === true;
+              const occupied = info?.occupied === true;
+              const ready = info?.ready === true || readyStates[index] === true;
+              const away = occupied && info?.connected === false;
               const label = isMe
                 ? `${nameOf.length > 0 ? nameOf : 'Vous'} (vous)`
-                : isBot
-                  ? `Robot · ${BOT_LEVEL_LABEL[level]}`
-                  : occupied
-                    ? `Joueur ${String(index + 1)}`
-                    : 'Place libre';
+                : !occupied
+                  ? 'Place libre'
+                  : info !== undefined && info.name.length > 0
+                    ? info.name
+                    : isBot
+                      ? `Robot ${String(index + 1)}`
+                      : `Joueur ${String(index + 1)}`;
               return (
                 <li
                   key={index}
@@ -133,8 +129,18 @@ export function Lobby({ view, seat }: LobbyProps) {
                   </span>
                   <span className="lobby__seat-name">{label}</span>
                   {index === 0 && <span className="lobby__host">hôte</span>}
+                  {isBot && (
+                    <button
+                      type="button"
+                      className="lobby__seat-drop"
+                      onClick={() => void removeBot(index)}
+                      aria-label={`Retirer le robot du siège ${String(index + 1)}`}
+                    >
+                      retirer
+                    </button>
+                  )}
                   <span className="lobby__seat-state">
-                    {!occupied ? '—' : ready ? 'prêt' : 'pas prêt'}
+                    {!occupied ? '—' : away ? 'absent' : ready ? 'prêt' : 'pas prêt'}
                   </span>
                 </li>
               );
@@ -165,14 +171,15 @@ export function Lobby({ view, seat }: LobbyProps) {
               type="button"
               className="button button--ghost"
               onClick={() => void install()}
-              disabled={adding || roomCode === null}
+              disabled={adding || roomCode === null || !free}
             >
               {adding ? 'Installation…' : '+ Ajouter un robot'}
             </button>
           </div>
           <p className="lobby__note">
-            Le serveur n’a pas de siège automatique : un robot est un client
-            ouvert depuis cet onglet, et il s’en va si vous le fermez.
+            {free
+              ? 'Le robot vit sur le serveur : il continue de jouer même si vous fermez cet onglet.'
+              : 'La table est complète.'}
           </p>
         </section>
 
