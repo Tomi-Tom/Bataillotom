@@ -152,18 +152,39 @@ export default function App() {
     void joinTable(code, name);
   }, [connected, code, seat, epoch]);
 
-  const screen =
-    seat === null || view === null ? (
-      <Home initialCode={code} />
-    ) : view.handCounts.length === 0 ? (
-      <Lobby view={view} seat={seat} />
-    ) : (
-      <Table view={view} seat={seat} />
-    );
+  let screen: React.ReactNode;
+  let screenKey: string;
+  if (seat === null || view === null) {
+    screen = <Home initialCode={code} />;
+    screenKey = 'home';
+  } else if (view.handCounts.length === 0) {
+    screen = <Lobby view={view} seat={seat} />;
+    screenKey = 'lobby';
+  } else {
+    screen = <Table view={view} seat={seat} />;
+    screenKey = 'table';
+  }
 
   return (
     <div className="app">
-      {screen}
+      {/*
+        Les écrans se remplacent en fondu, jamais en coup sec. Le `mode="wait"`
+        ferme le sortant avant d'ouvrir l'entrant : sans lui, deux écrans
+        coexistent un instant et le feutre clignote. La transition est courte —
+        200 ms — pour ne pas retarder la table, où chaque milliseconde compte.
+      */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={screenKey}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
+          className="app__screen"
+        >
+          {screen}
+        </motion.div>
+      </AnimatePresence>
 
       <LiveRegion />
       <Notices />
@@ -289,7 +310,19 @@ function SoundToggle() {
       }}
       title={on ? 'Couper le son' : 'Activer le son'}
     >
-      <span aria-hidden="true">{on ? '♪' : '♪̸'}</span>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span
+          key={on ? 'on' : 'off'}
+          aria-hidden="true"
+          initial={{ scale: 0.6, opacity: 0, rotate: -25 }}
+          animate={{ scale: 1, opacity: 1, rotate: 0 }}
+          exit={{ scale: 0.6, opacity: 0, rotate: 25 }}
+          transition={SPRING.badge}
+          style={{ gridArea: '1 / 1' }}
+        >
+          {on ? '♪' : '♪̸'}
+        </motion.span>
+      </AnimatePresence>
       <span className="sr-only">{on ? 'Couper le son' : 'Activer le son'}</span>
     </button>
   );

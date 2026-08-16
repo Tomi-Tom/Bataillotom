@@ -138,6 +138,19 @@ button:disabled {
   height: 100%;
 }
 
+/*
+ * Le conteneur de transition d'écran : il occupe toute la place et laisse le
+ * feutre remplir. L'opacité seule est animée — jamais la taille, jamais la
+ * position, pour ne pas perturber la mise en page pendant le fondu.
+ */
+.app__screen {
+  position: absolute;
+  inset: 0;
+}
+.app__screen > * {
+  min-height: 100%;
+}
+
 /* ------------------------------------------------------------------ */
 /* Le feutre                                                          */
 /* ------------------------------------------------------------------ */

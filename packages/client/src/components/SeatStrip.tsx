@@ -17,7 +17,7 @@ import { motion } from 'motion/react';
 
 import type { GameView } from '@bataillotom/engine';
 
-import { ELIMINATED_MS, SLAP_IN_MS, seatOf } from '../anim/tokens.js';
+import { ELIMINATED_MS, SLAP_IN_MS, SPRING, seatOf } from '../anim/tokens.js';
 import { TURN_URGENT_MS, useRemaining } from '../lib/clock.js';
 import type { Stage } from '../lib/queue.js';
 import { cardsWord, gaugeRatio } from '../lib/table.js';
@@ -147,9 +147,16 @@ function SeatCard({
       </span>
 
       {lastWinner && (
-        <span className="seat__crown" aria-hidden="true" title="Dernier gagnant">
+        <motion.span
+          className="seat__crown"
+          aria-hidden="true"
+          title="Dernier gagnant"
+          initial={{ scale: 0, opacity: 0, rotate: -30 }}
+          animate={{ scale: 1, opacity: 1, rotate: 0 }}
+          transition={SPRING.badge}
+        >
           ★
-        </span>
+        </motion.span>
       )}
       {eliminated && <span className="seat__out" aria-hidden="true">hors jeu</span>}
       {seat === mySeat && <span className="seat__me" aria-hidden="true">vous</span>}

@@ -17,6 +17,7 @@ import { create } from 'zustand';
 
 import type { GameEvent, GameView, SeatInfo } from '@bataillotom/engine';
 
+import { haptic } from '../anim/haptics.js';
 import { NOTICE_MS } from '../anim/tokens.js';
 import {
   DEFI_TIMEOUT_MS,
@@ -271,6 +272,16 @@ export const useStore = create<StoreState>((set, get) => ({
       }
       if (beat.event.type === 'pile-won' && beat.event.winner === state.seat) {
         patch.tally = { ...state.tally, pilesWon: state.tally.pilesWon + 1 };
+        // Le tas qu'on raflé : plus long et plus grave que le `win` du tap. Le
+        // tap disait « j'ai gagné le duel », celui-ci dit « les cartes sont à
+        // moi » — deux moments, deux vibrations.
+        haptic('gain');
+      }
+      if (beat.event.type === 'trigger-revealed') {
+        // Le déclencheur est à l'écran avant que le joueur ne décide de taper :
+        // l'alerte vibre avant le geste, pas après. Sur mobile, c'est l'avance
+        // qui rend le jeu jouable au pouce.
+        haptic('alert');
       }
     }
 

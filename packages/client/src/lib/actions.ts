@@ -13,6 +13,7 @@ import type { RoomOptions, BotLevel } from '@bataillotom/engine';
 
 import { detectTriggers } from '@bataillotom/engine';
 
+import { haptic } from '../anim/haptics.js';
 import { play } from '../anim/sound.js';
 import { forgetToken, loadToken, recordReaction, saveName, saveToken } from './identity.js';
 import { goHome, goToTable } from './router.js';
@@ -208,9 +209,9 @@ export function slap(): void {
 
   state.markPress();
   play('tap');
-  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-    navigator.vibrate(12);
-  }
+  // Le geste part : la vibration est neutre, elle ne juge pas. Le verdict, lui,
+  // aura sa propre secousse — c'est elle qui dit gagné ou faux tap.
+  haptic('tap');
 }
 
 /** Ce que le joueur voyait au moment du dernier tap, en attente de l'accusé. */
@@ -232,7 +233,9 @@ function onSlapAck(res: { won: boolean; retard: number } | null, rttMs: number):
   if (verdict.outcome === 'gagne') {
     play('win');
     if (verdict.reactionMs !== null) recordReaction(verdict.reactionMs);
+    haptic('win');
   } else if (verdict.burns) {
     play('burn');
+    haptic('false');
   }
 }
