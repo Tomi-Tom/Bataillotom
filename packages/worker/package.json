@@ -1,0 +1,15 @@
+{
+  "name": "@bataillotom/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Le salon de Bataillotom dans un Durable Object — sans plafond de durée",
+  "scripts": { "dev": "wrangler dev", "deploy": "wrangler deploy", "typecheck": "tsc --noEmit" },
+  "dependencies": { "@bataillotom/engine": "*", "@bataillotom/server": "*" },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250204.0",
+    "@types/node": "^22.13.1",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.0.0"
+  }
+}

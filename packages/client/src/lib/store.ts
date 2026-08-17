@@ -96,6 +96,19 @@ export interface StoreState {
   lagging: boolean;
 
   seat: number | null;
+  /**
+   * Le siège est-il tenu par la connexion **en cours** ?
+   *
+   * `seat` dit « j'ai une place à cette table » et sert à dessiner l'écran ;
+   * celui-ci dit « le serveur sait encore que cette place est la mienne ». Les
+   * deux se séparent à chaque coupure : le serveur indexe les sièges par
+   * connexion, donc une socket neuve ne me reconnaît pas tant que je n'ai pas
+   * représenté mon jeton. Confondre les deux, c'était exactement le bug — le
+   * garde de reprise voyait un `seat` non nul, en concluait « déjà assis » et
+   * ne redemandait jamais la place. Le joueur restait devant une table figée
+   * jusqu'à ce qu'un robot la lui prenne, au bout du délai de grâce.
+   */
+  seatLive: boolean;
   roomCode: string | null;
   readyStates: boolean[];
   /** Occupation par siège, telle que le serveur la publie. */
@@ -160,6 +173,7 @@ export const useStore = create<StoreState>((set, get) => ({
   lagging: false,
 
   seat: null,
+  seatLive: false,
   roomCode: null,
   readyStates: [],
   seats: [],
@@ -184,9 +198,21 @@ export const useStore = create<StoreState>((set, get) => ({
   tally: EMPTY_TALLY,
   soundOn: false,
 
-  setConnected: (connected) => set({ connected }),
+  /**
+   * La coupure défait la tenue du siège, et elle seule peut le faire.
+   *
+   * L'invariant est accroché ici plutôt qu'au gestionnaire d'évènement du
+   * client : tant qu'il n'existe qu'un seul chemin pour passer hors ligne, il
+   * n'y a qu'un seul endroit où l'on puisse oublier de le défaire. On garde
+   * `seat` en revanche — la table doit rester à l'écran pendant les quelques
+   * centaines de millisecondes d'une reconnexion, sinon le moindre soubresaut
+   * de réseau renverrait le joueur à l'accueil.
+   */
+  setConnected: (connected) => set(connected ? { connected } : { connected, seatLive: false }),
   setLagging: (lagging) => set({ lagging }),
-  setSeat: (seat, roomCode) => set({ seat, roomCode, joinError: null }),
+  // Le serveur vient de confirmer la place sur cette connexion-ci : c'est le
+  // seul évènement qui ait le droit de la déclarer tenue.
+  setSeat: (seat, roomCode) => set({ seat, roomCode, seatLive: true, joinError: null }),
   setReadyStates: (readyStates) => set({ readyStates }),
   setSeats: (seats) => set({ seats }),
   setMyName: (myName) => set({ myName }),
@@ -335,6 +361,10 @@ export const useStore = create<StoreState>((set, get) => ({
   reset: () =>
     set({
       seat: null,
+      // On quitte volontairement : plus de place, et surtout aucune reprise à
+      // tenter — sans quoi le garde nous rassiérait à la table qu'on vient de
+      // quitter, à la première reconnexion.
+      seatLive: false,
       roomCode: null,
       readyStates: [],
       seats: [],
@@ -347,6 +377,46 @@ export const useStore = create<StoreState>((set, get) => ({
       live: null,
     }),
 }));
+
+/* ------------------------------------------------------------------ */
+/* La reprise de siège                                                 */
+/* ------------------------------------------------------------------ */
+
+/** Ce qu'il faut savoir pour décider d'une reprise. */
+export interface ResumeInput {
+  /** Le canal est ouvert : sans lui, il n'y a personne à qui demander. */
+  readonly connected: boolean;
+  /** Le siège est déjà tenu par cette connexion-ci. */
+  readonly seatLive: boolean;
+  /** Le code lu dans l'adresse. Vide hors d'un lien de table. */
+  readonly code: string;
+  /** Le pseudo mémorisé. Vide, on n'en invente pas un. */
+  readonly name: string;
+}
+
+/**
+ * Faut-il redemander sa place au serveur ?
+ *
+ * Le garde ne regarde **pas** si l'on a un siège, mais si ce siège est encore
+ * reconnu par la connexion en cours. C'est toute la correction : le serveur
+ * indexe les places par connexion et ne fait qu'y marquer l'absence, jeton en
+ * main, pendant le délai de grâce du protocole (`RECONNECT_GRACE_MS`, une
+ * minute) — après quoi un robot s'y assied.
+ * Un client qui se contentait de constater « j'ai un siège » laissait donc
+ * filer ce délai sans rien tenter : table figée à l'écran, puis main perdue.
+ *
+ * Pure, et c'est délibéré : la décision est la partie qui se trompe, la
+ * plomberie React autour ne l'est pas.
+ */
+export function shouldResumeSeat(input: ResumeInput): boolean {
+  if (!input.connected) return false;
+  // Hors d'un lien de table, il n'y a aucune place à réclamer.
+  if (input.code === '') return false;
+  if (input.seatLive) return false;
+  // Sans pseudo, on montre l'accueil avec le code prérempli plutôt que
+  // d'entrer sous un nom inventé.
+  return input.name !== '';
+}
 
 /* ------------------------------------------------------------------ */
 /* Nommer les joueurs                                                  */

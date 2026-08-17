@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bataillotom-salon",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-08-01",
+  // `randomUUID` (jetons de reprise) et les minuteries viennent de là.
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "SALON", "class_name": "Salon" }] },
+  // Classes adossées à SQLite : c'est la seule forme de Durable Object offerte
+  // par le palier gratuit. Le salon n'écrit rien — tout vit en mémoire, le
+  // temps de la partie — mais la classe doit être déclarée ainsi pour exister.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Salon"] }],
+  "observability": { "enabled": true }
+}

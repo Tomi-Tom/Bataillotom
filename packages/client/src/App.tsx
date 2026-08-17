@@ -23,7 +23,7 @@ import { loadName, loadSound, saveSound } from './lib/identity.js';
 import { createDisplayQueue } from './lib/queue.js';
 import { useRoute } from './lib/router.js';
 import { socket } from './lib/socket.js';
-import { useStore, type Notice } from './lib/store.js';
+import { shouldResumeSeat, useStore, type Notice } from './lib/store.js';
 import { Home } from './screens/Home.js';
 import { Lobby } from './screens/Lobby.js';
 import { Table } from './screens/Table.js';
@@ -33,6 +33,7 @@ export default function App() {
   const connected = useStore((state) => state.connected);
   const view = useStore((state) => state.view);
   const seat = useStore((state) => state.seat);
+  const seatLive = useStore((state) => state.seatLive);
   const kickedReason = useStore((state) => state.kickedReason);
 
   /**
@@ -138,19 +139,29 @@ export default function App() {
   }, []);
 
   /**
-   * Reprise automatique au chargement d'un lien de table.
+   * Reprise automatique — au chargement d'un lien de table, et après coupure.
    *
-   * On ne tente que si l'on connaît déjà un pseudo : sans lui, on montre
-   * l'accueil avec le code prérempli plutôt que d'inventer un nom. Le serveur
-   * refusera si la partie a commencé — et ce refus s'affiche désormais.
+   * Les deux cas sont le même geste, et c'est pour cela qu'ils partagent ce
+   * code : dans les deux, le serveur ne sait plus que cette place est la
+   * mienne, et seul un `room:join` muni du jeton le lui réapprend. Le garde
+   * interroge donc `seatLive` — « le siège est-il tenu par la connexion en
+   * cours ? » — et non `seat`, qui reste renseigné pendant toute la coupure
+   * pour garder la table à l'écran. Les confondre laissait passer la
+   * reconnexion sans rien redemander : la table restait figée et, au bout du
+   * délai de grâce, un robot prenait la main du joueur.
+   *
+   * `epoch` est incrémenté à chaque `connect` : il redéclenche l'effet même
+   * quand rien d'autre n'a bougé, par exemple deux coupures de suite.
+   *
+   * Le serveur refuse toujours si la partie a commencé sans nous et que le
+   * jeton n'ouvre plus rien — et ce refus s'affiche.
    */
   const code = route.name === 'table' ? route.code : '';
   useEffect(() => {
-    if (!connected || code === '' || seat !== null) return;
     const name = loadName();
-    if (name === '') return;
+    if (!shouldResumeSeat({ connected, seatLive, code, name })) return;
     void joinTable(code, name);
-  }, [connected, code, seat, epoch]);
+  }, [connected, code, seatLive, epoch]);
 
   let screen: React.ReactNode;
   let screenKey: string;

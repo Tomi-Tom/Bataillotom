@@ -5,7 +5,10 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
 import type { ClientToServerEvents, ServerToClientEvents } from '@bataillotom/engine';
-import { attachGame } from './app.js';
+import { socketPathFor } from '@bataillotom/engine';
+import { attachGame, type MinimalIO } from './app.js';
+import { ChannelIO } from './channel-io.js';
+import { mountChannel } from './ws-node.js';
 
 /**
  * Fabrique le serveur Bataillotom standalone (HTTP + Socket.IO) selon spec 5.1 :
@@ -26,8 +29,9 @@ export function createBataillotomServer(): HttpServer {
   const httpServer = createServer(app);
   // Sur Vercel, la fonction vit à /api/socket et le client vise ce préfixe ;
   // en standalone, le canal par défaut est /socket.io. SOCKET_PATH reste un
-  // échappatoire explicite pour forcer l'un ou l'autre.
-  const socketPath = process.env.SOCKET_PATH ?? (process.env.VERCEL ? '/api/socket' : '/socket.io');
+  // échappatoire explicite pour forcer l'un ou l'autre — et ne concerne que
+  // Socket.IO : le canal natif a son chemin à lui, hors de portée des réglages.
+  const socketPath = socketPathFor(process.env);
   const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     cors: { origin: process.env.CLIENT_ORIGIN ?? '*', methods: ['GET', 'POST'] },
     // Garde spec 5.1 : limite la taille des messages Socket.IO à 16 Ko.
@@ -38,6 +42,16 @@ export function createBataillotomServer(): HttpServer {
     addTrailingSlash: false,
   });
   attachGame(io);
+
+  // Le canal natif, à côté de Socket.IO et non à sa place, et **éteint par
+  // défaut**. Les deux transports ont chacun leur gestionnaire, donc leurs
+  // tables : une table ouverte sur l'un est invisible depuis l'autre. Tant que
+  // la bascule n'est pas faite en production, on ne l'allume que sur demande.
+  if (process.env.BATAILLOTOM_NATIVE_CHANNEL === '1') {
+    const channel = new ChannelIO();
+    attachGame(channel as unknown as MinimalIO);
+    mountChannel(httpServer, channel);
+  }
 
   // Sert le client buildé en standalone (si le dossier dist existe).
   const clientDist = findClientDist();

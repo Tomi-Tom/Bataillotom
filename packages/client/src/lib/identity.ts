@@ -5,22 +5,21 @@
  * coupure, et il ne quitte jamais cette machine autrement que vers le serveur
  * qui l'a émis.
  *
- * ATTENTION — état de la reprise de siège. Le serveur de Bataillotom indexe
- * les sièges par `socket.id` et les libère au `disconnect` ; `joinRoom` refuse
- * toute entrée dès que `room.state !== null` (« Partie déjà commencée »). Un
- * F5 en pleine partie est donc, à ce jour, définitivement perdant, et aucune
- * ligne de client ne peut le rattraper. Ce module fait tout ce qui est faisable
- * de ce côté-ci du fil :
+ * La reprise de siège **existe des deux côtés du fil**. Le serveur ne libère
+ * plus la place au `disconnect` : il la marque « absent », en garde l'état de
+ * jeu intact, et la rend réclamable sur présentation du jeton pendant le délai
+ * de grâce (`RECONNECT_GRACE_MS`, une minute) ; passé ce délai seulement, un
+ * robot suppléant s'y assied pour que la table reparte. Ce module tient donc
+ * le bout qui lui revient :
  *
- *  - il retient le pseudo et un identifiant stable, pour que le jour où le
- *    protocole portera un `token`, il n'y ait qu'à le brancher ;
- *  - il retient le code de la dernière table, pour reproposer le lien ;
- *  - il permet à `App.tsx` de retenter le join automatiquement au chargement
- *    d'un lien `#/t/CODE`, et surtout d'AFFICHER le refus au lieu de laisser
- *    l'écran muet, ce qui était le vrai scandale.
+ *  - le pseudo et un identifiant stable, pour ne pas redemander son nom ;
+ *  - un jeton par table, rendu par `room:join` et représenté à la reprise :
+ *    c'est la seule porte ouverte quand la partie a déjà commencé ;
+ *  - le code de la dernière table, pour reproposer le lien.
  *
- * Le correctif complet est côté serveur : marquer le siège « absent » plutôt
- * que `null`, et le rendre réclamable par jeton pendant un délai de grâce.
+ * Le geste, lui, est déclenché par `App.tsx` — au chargement d'un lien
+ * `#/t/CODE` comme au retour d'une coupure, qui sont le même cas. Un refus s'y
+ * affiche au lieu de laisser l'écran muet.
  */
 
 const NAME_KEY = 'bataillotom.name';
@@ -64,9 +63,10 @@ export function saveName(name: string): void {
 /**
  * Identifiant stable de cette machine.
  *
- * Fabriqué une fois et gardé : c'est ce qui permettra un jour au serveur de
- * reconnaître « c'est le même joueur » à travers un socket neuf. Tant que le
- * protocole ne le transporte pas, il ne sert qu'à préfixer les jetons locaux.
+ * Il ne participe **pas** à la reprise de siège : c'est le jeton propre à
+ * chaque table qui reconnaît « le même joueur » à travers une connexion neuve,
+ * et c'est le seul secret que le protocole transporte. Celui-ci reste une ancre
+ * purement locale, fabriquée une fois et gardée.
  */
 export function playerId(): string {
   const existing = read<unknown>(PLAYER_KEY, '');

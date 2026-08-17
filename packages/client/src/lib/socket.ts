@@ -1,12 +1,22 @@
 /**
- * Connexion Socket.IO typée, avec accusés de réception promisifiés.
+ * La connexion, et le seul endroit du client qui parle au serveur.
+ *
+ * Deux transports, une seule surface. Socket.IO reste en place tant que rien ne
+ * le remplace ; renseignez {@link CHANNEL_URL} et le socket vise un Durable
+ * Object — une seule instance pour tout le monde, et **aucune connexion bornée
+ * dans le temps**. Une fonction plafonne une invocation à trois cents secondes,
+ * et la connexion vit dedans : une partie longue s'y faisait couper net.
  *
  * En développement, Vite relaie `/socket.io` vers le serveur local (3005). En
- * production sur Vercel, le canal vit sous la route de la fonction
- * `/api/socket`, d'où `VITE_SOCKET_PATH` injecté au build. Sans barre finale,
- * l'adresse reste exactement celle de la route hébergée ; et `websocket` seul,
- * car le repli en long-polling ne survit pas à un hébergement sans état
- * partagé entre deux requêtes.
+ * production sur Vercel, le canal Socket.IO vit sous la route de la fonction,
+ * d'où `VITE_SOCKET_PATH` injecté au build. Sans barre finale, l'adresse reste
+ * exactement celle de la route hébergée ; et `websocket` seul, car le repli en
+ * long-polling ne survit pas à un hébergement sans état partagé entre deux
+ * requêtes.
+ *
+ * Un piège déjà payé, et qu'on ne repaie pas : `socket.emit` détaché de sa
+ * socket échoue silencieusement à chaque appel, parce qu'il lit `this._opts`.
+ * On le lie donc systématiquement.
  */
 
 import {
@@ -16,12 +26,53 @@ import {
   type SocketOptions,
 } from 'socket.io-client';
 
-import type {
-  ClientToServerEvents,
-  ServerToClientEvents,
+import {
+  Channel,
+  channelUrlFrom,
+  type ChannelAck,
+  type ClientToServerEvents,
+  type ServerToClientEvents,
+  type SocketLike,
 } from '@bataillotom/engine';
 
 export type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+/**
+ * L'adresse du canal WebSocket natif, s'il doit remplacer Socket.IO.
+ *
+ * Vide, rien ne change. Renseignée, c'est une **adresse séparée**, et cela
+ * suffit à décider : canal natif, et son chemin est le sien. Aucun réglage ne
+ * peut l'écraser — {@link channelUrlFrom} jette tout chemin qu'on lui donnerait,
+ * parce qu'une variable d'environnement avait un jour écrasé celui de Socket.IO
+ * et fait tomber la production.
+ */
+const CHANNEL_URL = (import.meta.env.VITE_CHANNEL_URL ?? '') as string;
+
+/** Adapte le `WebSocket` du navigateur à ce que le canal attend. */
+function adapt(url: string): SocketLike {
+  const raw = new WebSocket(url);
+  const like: SocketLike = {
+    send: (data) => {
+      raw.send(data);
+    },
+    close: () => {
+      raw.close();
+    },
+    onopen: null,
+    onclose: null,
+    onmessage: null,
+    onerror: null,
+  };
+  raw.onopen = () => like.onopen?.();
+  raw.onclose = () => like.onclose?.();
+  raw.onerror = () => like.onerror?.();
+  raw.onmessage = (event: MessageEvent) => {
+    like.onmessage?.({ data: String(event.data) });
+  };
+  return like;
+}
+
+const native = CHANNEL_URL === '' ? null : new Channel(() => adapt(channelUrlFrom(CHANNEL_URL)));
 
 function socketPath(): string {
   const configured: unknown = import.meta.env.VITE_SOCKET_PATH;
@@ -37,8 +88,16 @@ function options(): Partial<ManagerOptions & SocketOptions> {
   };
 }
 
-/** Socket singleton : une seule connexion pour toute la vie de l'app. */
-export const socket: GameSocket = io(options());
+/** Socket.IO, tant qu'il sert. Muet dès que le canal natif prend la main. */
+const legacy: GameSocket | null = native === null ? io(options()) : null;
+
+/**
+ * La connexion, quel que soit le transport.
+ *
+ * Les deux offrent la même surface à l'application — `on`, `off`, `connected` —
+ * et c'est ce qui permet de basculer sans toucher un seul écran.
+ */
+export const socket = (native ?? legacy) as unknown as GameSocket;
 
 type Events = ClientToServerEvents;
 
@@ -72,8 +131,16 @@ export function request<E extends AckEvent>(
   event: E,
   payload: Parameters<Events[E]>[0],
 ): Promise<Acked<AckOk<E>>> {
+  const sentAt = performance.now();
+
+  if (native !== null) {
+    // Le canal tient déjà l'expiration et le refus : il ne reste qu'à mesurer.
+    return native
+      .request<AckOk<E>>(event, payload)
+      .then((result) => ({ result, rttMs: performance.now() - sentAt }));
+  }
+
   return new Promise((resolve, reject) => {
-    const sentAt = performance.now();
     const timer = setTimeout(
       () => reject(new Error('Le serveur ne répond pas')),
       ACK_TIMEOUT_MS,
@@ -81,9 +148,9 @@ export function request<E extends AckEvent>(
 
     // La liaison au receveur est indispensable : `emit` lit `this._opts`, et
     // une méthode détachée de sa socket échoue sur chaque appel —
-    // silencieusement, ce qui est le pire des deux mondes. Piège déjà payé
-    // ailleurs ; on ne le repaie pas ici.
-    const emit = socket.emit.bind(socket) as (
+    // silencieusement, ce qui est le pire des deux mondes.
+    const wire = legacy as GameSocket;
+    const emit = wire.emit.bind(wire) as (
       name: E,
       data: unknown,
       ack: (result: AckResult<E>) => void,
@@ -101,16 +168,22 @@ export function request<E extends AckEvent>(
 /**
  * Émet sans attendre d'accusé.
  *
- * Deux évènements du protocole n'en ont pas : `room:ready` et `room:leave`. Un
- * troisième, `game:pose`, n'en a pas non plus — son résultat arrive par
- * `game:event`. On les isole ici pour qu'aucun `socket.emit` brut ne subsiste
- * ailleurs dans le client.
+ * Trois évènements du protocole n'en ont pas : `room:ready`, `room:leave` et
+ * `game:pose`, dont le résultat arrive par `game:event`. On les isole ici pour
+ * qu'aucun `socket.emit` brut ne subsiste ailleurs dans le client.
  */
 export function send<E extends 'room:ready' | 'room:leave' | 'game:pose'>(
   event: E,
   ...args: Parameters<Events[E]>
 ): void {
-  const emit = socket.emit.bind(socket) as (name: E, ...rest: unknown[]) => void;
+  if (native !== null) {
+    // Le canal les marque du numéro réservé : le serveur sait alors qu'il n'a
+    // rien à répondre, et le client n'ouvre aucune attente à refermer.
+    native.notify(event, args[0]);
+    return;
+  }
+  const wire = legacy as GameSocket;
+  const emit = wire.emit.bind(wire) as (name: E, ...rest: unknown[]) => void;
   emit(event, ...args);
 }
 
@@ -121,7 +194,8 @@ export function send<E extends 'room:ready' | 'room:leave' | 'game:pose'>(
  * allocations et une micro-tâche de moins entre l'intention du joueur et le
  * paquet qui part. `game:slap` est le seul évènement du jeu qui mérite ce
  * traitement, et c'est aussi le seul dont l'accusé porte une information de
- * temps qu'on a le devoir d'afficher.
+ * temps qu'on a le devoir d'afficher. Les deux transports lui offrent le même
+ * chemin court : `Channel.ask` existe pour cela et pour rien d'autre.
  *
  * Un accusé perdu ne rejette pas : il ne se passe simplement rien de plus que
  * le retour local, déjà parti. Un tap qui n'a pas d'écho n'a pas besoin d'un
@@ -132,25 +206,40 @@ export function send<E extends 'room:ready' | 'room:leave' | 'game:pose'>(
 export function emitSlap(
   onAck: (res: { won: boolean; retard: number } | null, rttMs: number) => void,
 ): number {
-  const emit = socket.emit.bind(socket) as (
-    name: 'game:slap',
-    data: unknown,
-    ack: (result: AckResult<'game:slap'>) => void,
-  ) => void;
-
   const sentAt = performance.now();
-  emit('game:slap', {}, (result) => {
+
+  const settle = (result: AckResult<'game:slap'> | ChannelAck): void => {
     // Le serveur retient cet accusé pendant sa fenêtre d'arbitrage, le temps de
     // départager les taps. Compter cette attente comme du réseau donnerait une
     // latence fausse de cent millisecondes, et un ping affiché qui ment est
     // pire qu'un ping absent.
-    const waited = 'waitedMs' in result && typeof result.waitedMs === 'number' ? result.waitedMs : 0;
+    const waited =
+      'waitedMs' in result && typeof result.waitedMs === 'number' ? result.waitedMs : 0;
     const rttMs = Math.max(0, performance.now() - sentAt - waited);
     if (!result.ok) {
       onAck(null, rttMs);
       return;
     }
-    onAck('won' in result ? { won: result.won, retard: result.retard } : null, rttMs);
-  });
+    onAck(
+      'won' in result
+        ? { won: Boolean(result.won), retard: Number(result.retard ?? 0) }
+        : null,
+      rttMs,
+    );
+  };
+
+  if (native !== null) {
+    native.ask('game:slap', {}, settle);
+    return sentAt;
+  }
+
+  const wire = legacy as GameSocket;
+  const emit = wire.emit.bind(wire) as (
+    name: 'game:slap',
+    data: unknown,
+    ack: (result: AckResult<'game:slap'>) => void,
+  ) => void;
+
+  emit('game:slap', {}, settle);
   return sentAt;
 }

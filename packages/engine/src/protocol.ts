@@ -33,6 +33,86 @@ import type { GameView } from './views.js';
  */
 
 /* ------------------------------------------------------------------ */
+/* Les chemins du fil                                                  */
+/* ------------------------------------------------------------------ */
+
+/** Chemin du canal Socket.IO en hébergement classique. */
+export const SOCKET_PATH_STANDALONE = '/socket.io';
+
+/**
+ * Chemin du canal Socket.IO en hébergement par fonctions (Vercel).
+ *
+ * La plateforme ne route vers la fonction que les requêtes adressées à sa
+ * propre route : le canal doit vivre dessous, sinon rien n'arrive. La valeur
+ * est imposée par l'emplacement du fichier `api/socket.ts`.
+ */
+export const SOCKET_PATH_FUNCTIONS = '/api/socket';
+
+/**
+ * Chemin du canal WebSocket natif.
+ *
+ * Une constante, et jamais une variable d'environnement : le chemin de ce
+ * canal a déjà été écrasé une fois par un réglage de `vercel.json`, et la
+ * production est tombée. La règle qui en sort tient en une phrase — **une
+ * adresse séparée signifie canal natif, et son chemin est le sien**. Distinct
+ * de celui de Socket.IO pour que les deux transports cohabitent le temps de la
+ * bascule.
+ */
+export const CHANNEL_PATH = '/ws';
+
+/**
+ * Chemin effectif du canal Socket.IO, déduit de l'environnement.
+ *
+ * `SOCKET_PATH` reste un échappatoire explicite, mais il ne concerne que
+ * Socket.IO : il n'a aucune prise sur {@link CHANNEL_PATH}.
+ */
+export function socketPathFor(env: {
+  SOCKET_PATH?: string | undefined;
+  VERCEL?: string | undefined;
+}): string {
+  const forced = env.SOCKET_PATH;
+  if (typeof forced === 'string' && forced.length > 0) return forced;
+  return env.VERCEL ? SOCKET_PATH_FUNCTIONS : SOCKET_PATH_STANDALONE;
+}
+
+/**
+ * L'adresse WebSocket d'un salon natif, chemin compris.
+ *
+ * Le navigateur exige un schéma WebSocket : `https` devient `wss`. Et le
+ * chemin est **réécrit**, jamais concaténé — ce qu'on donne en réglage est un
+ * hôte, pas une route, et l'y laisser choisir son chemin est exactement ce qui
+ * avait cassé la production.
+ */
+export function channelUrlFrom(base: string): string {
+  const trimmed = base.trim();
+  const split = trimmed.indexOf('://');
+  const scheme = split === -1 ? '' : trimmed.slice(0, split).toLowerCase();
+  const rest = split === -1 ? trimmed : trimmed.slice(split + 3);
+
+  // Tout ce qui suit l'hôte est jeté : c'est le cœur de la garde. On ne
+  // concatène pas, on **remplace** — laisser le réglage choisir sa route est
+  // exactement ce qui avait cassé la production.
+  const host = rest.split(/[/?#]/)[0] ?? '';
+
+  // On ne rétrograde jamais : une adresse déjà chiffrée le reste. Ne tester
+  // que `https` ferait tomber un `wss://` en clair, et un jeu qui se joue au
+  // doigt n'a aucune raison de laisser ses taps à découvert.
+  const secure = scheme === 'https' || scheme === 'wss';
+  return `${secure ? 'wss' : 'ws'}://${host}${CHANNEL_PATH}`;
+}
+
+/**
+ * Réponse d'un accusé, telle qu'elle traverse le canal natif.
+ *
+ * Les accusés de ce jeu portent leurs champs à plat : `game:slap` rend `won`,
+ * `retard` et `waitedMs`, `room:join` rend `code`, `seat`, `view` et `token`.
+ * Le cadrage n'a donc à connaître que le discriminant et le motif d'un refus.
+ */
+export type ChannelAck =
+  | ({ readonly ok: true } & Record<string, unknown>)
+  | { readonly ok: false; readonly error: string };
+
+/* ------------------------------------------------------------------ */
 /* Constantes partagées                                                */
 /* ------------------------------------------------------------------ */
 

@@ -11,6 +11,18 @@ import { viewFor } from '@bataillotom/engine';
 import { RoomManager, Room } from './rooms.js';
 
 /**
+ * Le serveur, tel que ce câblage le voit.
+ *
+ * On garde les types de Socket.IO, en **import de type seulement** : ils sont
+ * effacés à la compilation, donc rien de Socket.IO n'atteint le Worker et son
+ * poids ne s'y invite pas. La façade posée sur le canal natif se présente sous
+ * ce type par un cast — elle en implémente la petite part réellement utilisée :
+ * `on('connection')`, `to(cible).emit(…)`, et sur la socket `on`, `emit`,
+ * `join`, `leave`, `data`.
+ */
+export type MinimalIO = Server<ClientToServerEvents, ServerToClientEvents>;
+
+/**
  * Branche le RoomManager sur Socket.IO et diffuse les vues + events aux clients.
  *
  * Le serveur est l'autorité : il reçoit les actions, arbitre, et pousse l'état.

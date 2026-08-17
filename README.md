@@ -29,11 +29,14 @@ l'horloge : tout le timing est de la responsabilité du serveur.
 api/socket.ts                point d'entrée temps réel pour Vercel Serverless
 packages/
   engine/   moteur de bataille corse (paquet, déclencheurs, défi, machine à états)
-  server/   rooms, protocole Socket.IO, arbitrage du tap, timers, factory serveur
+            + le cadrage et le canal du transport natif (transport.ts, channel.ts)
+  server/   rooms, arbitrage du tap, timers, factory serveur
+            + la façade compatible Socket.IO posée sur le canal natif (channel-io.ts)
   client/   interface de jeu React (Pile, Main, Tap, RetardBadge, Défi)
+  worker/   le salon dans un Durable Object Cloudflare — sans plafond de durée
 docs/
   RULES.md      les règles numérotées R1 à R32. Les tests les citent.
-  DECISIONS.md  les arbitrages (D1..D21, H1..H6) et ce qui est hors périmètre.
+  DECISIONS.md  les arbitrages (D1..D21, H1..H7) et ce qui est hors périmètre.
 ```
 
 ## Démarrage
@@ -53,9 +56,23 @@ room affiché à l'écran du lobby.
 | --- | --- |
 | `npm run dev` | build moteur + serveur et client en parallèle, rechargement à chaud |
 | `npm run build` | build de production : moteur (`tsc`) puis client (`vite build`) |
-| `npm test` | tests du moteur de règles (91 tests) |
-| `npm run test -w @bataillotom/server` | tests du serveur (18 tests) |
-| `npm run typecheck` | vérification TypeScript des trois paquets |
+| `npm test` | tous les tests : moteur, serveur, client (306 tests) |
+| `npm run test -w @bataillotom/server` | tests du serveur et de la façade de canal |
+| `npm run typecheck` | vérification TypeScript des quatre paquets |
+| `npm run smoke:ws` | sonde de bout en bout **et d'endurance** sur le canal natif |
+| `npm run dev -w @bataillotom/worker` | le salon en Durable Object local, sur `:8787` |
+
+La sonde d'endurance est la preuve que la coupure a disparu : elle joue une
+partie puis veille plus de 300 secondes — le plafond d'une invocation de
+fonction, et donc celui d'une connexion qui vit dedans. Elle échoue si la veille
+est trop courte pour prouver quoi que ce soit.
+
+```bash
+npm run smoke:ws                                          # serveur Node local
+BATAILLOTOM_CHANNEL_URL=http://localhost:8787 \
+  npm run smoke:ws -w @bataillotom/server                 # Durable Object
+BATAILLOTOM_ENDURANCE_S=600 npm run smoke:ws              # veille plus longue
+```
 
 ## Comment c'est tenu
 

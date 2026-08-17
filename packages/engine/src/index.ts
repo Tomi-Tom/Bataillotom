@@ -7,3 +7,5 @@ export * from './game.js';
 export * from './views.js';
 export * from './bot.js';
 export * from './protocol.js';
+export * from './transport.js';
+export * from './channel.js';

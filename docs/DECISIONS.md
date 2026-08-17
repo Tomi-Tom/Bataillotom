@@ -325,3 +325,58 @@ partie) pointe vers `https://arcade.tombp.fr`.
 Un jeu qui ne se quitte pas est un cul-de-sac — une fois la partie finie, on doit
 pouvoir repartir choisir autre chose sans passer par la barre d'adresse. Le lien
 est volontairement discret pour ne pas concurrencer les actions de jeu.
+
+### H7 — Le salon dans un Durable Object Cloudflare
+
+Le temps réel quitte Socket.IO pour un **WebSocket natif**, et la fonction
+Vercel pour un **Durable Object** unique (`bataillotom-salon`, classe `Salon`,
+adossée à SQLite — la seule forme offerte par le palier gratuit). La bascule est
+commandée par une seule variable au build du client, `VITE_CHANNEL_URL` : vide,
+rien ne change et Socket.IO continue de servir ; renseignée, le client vise le
+Durable Object.
+
+**Pourquoi.** Une fonction Vercel plafonne une invocation à 300 secondes, et une
+connexion WebSocket vit *dans* l'invocation : une partie longue se faisait
+couper net. Un Durable Object n'a pas ce plafond. Mesuré par la sonde
+d'endurance (`npm run smoke:ws`) contre le Durable Object local :
+**390,4 secondes tenues, zéro coupure**, contre 300 auparavant — 208 évènements
+de jeu reçus pendant la veille, le plus long silence étant de 8 secondes, et le
+canal répondait encore à une demande à l'arrivée. Un canal ouvert mais muet ne
+prouverait rien : la sonde échoue aussi sur ce cas-là.
+
+Bataillotom y gagne deux fois. C'est le seul jeu du rack où l'on frappe l'écran :
+l'arbitre horodate les taps à la réception et publie des écarts réels (R19). Une
+fonction se duplique à la demande et éparpille les tables entre des processus qui
+ne se voient pas — ce qui rendrait ces écarts faux ; un objet nommé est unique et
+monofilaire, donc aucun arbitrage ne s'y croise.
+
+**Ce qui n'a pas été réécrit.** `attachGame` et `RoomManager` n'ont pas bougé
+d'une ligne. Une **façade compatible Socket.IO** (`channel-io.ts`) imite la
+petite part réellement utilisée — `io.on('connection')`, `socket.on(event,
+(payload, ack) => …)`, `io.to(cible).emit(…)`, `join`/`leave`, et le sac
+`socket.data`. Réécrire l'aiguillage aurait été autant d'occasions de se tromper
+sur un siège ou un accusé, dans le jeu qui pardonne le moins.
+
+**Trois gardes, chacune payée ailleurs avant d'être posée ici.**
+
+1. Le chemin du canal natif (`CHANNEL_PATH = '/ws'`) est une **constante
+   partagée**, jamais un réglage. `SOCKET_PATH` ne concerne que Socket.IO.
+   `channelUrlFrom()` jette tout chemin qu'on lui donnerait : une adresse
+   séparée signifie canal natif, et son chemin est le sien. Une variable
+   d'environnement avait un jour écrasé celui de Socket.IO et fait tomber la
+   production.
+2. `.unref()` n'existe pas dans un Worker : tous les appels sont optionnels
+   (`timer.unref?.()`), sans quoi la première minuterie armée lèverait.
+3. Les types de `socket.io` s'importent en `import type` **seulement** : ils
+   sont effacés à la compilation, et le paquet ne part donc pas dans le Worker.
+
+**Hibernation : non.** Les minuteries de tour, de défi et de fenêtre de tap
+vivent en mémoire ; une table endormie au milieu d'une fenêtre se réveillerait
+avec un arbitrage à rendre. Le palier gratuit offre ~28 h d'objet éveillé par
+jour, très au-delà du trafic actuel.
+
+**Reste à faire pour déployer.** `npm run deploy -w @bataillotom/worker`, puis
+poser `VITE_CHANNEL_URL` dans le projet Vercel et reconstruire le client. Tant
+que la variable est absente, la production reste sur Socket.IO — les deux
+transports ont chacun leur gestionnaire, donc leurs tables, et une table ouverte
+sur l'un est invisible depuis l'autre : la bascule se fait d'un bloc.
