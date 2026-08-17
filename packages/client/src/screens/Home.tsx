@@ -17,6 +17,7 @@ import { DEFAULT_OPTIONS, type RoomOptions } from '@bataillotom/engine';
 
 import { BackToHub } from '../components/BackToHub.js';
 import { Options } from '../components/Options.js';
+import { Signature } from '../components/Signature.js';
 import { createTable, joinTable } from '../lib/actions.js';
 import { MAX_NAME_LENGTH, loadName } from '../lib/identity.js';
 import { CODE_LENGTH } from '../lib/router.js';
@@ -149,6 +150,8 @@ export function Home({ initialCode = '' }: { initialCode?: string }) {
           )}
         </form>
       </main>
+
+      <Signature />
     </div>
   );
 }

@@ -372,10 +372,62 @@ button:disabled {
 /* Accueil                                                             */
 /* ------------------------------------------------------------------ */
 
+/* Le panneau et sa signature forment un seul bloc centré : sans
+   `align-content`, les deux rangées se partagent la hauteur et le nom se
+   retrouve seul en bas de l'écran. */
 .home {
   display: grid;
-  place-items: center;
+  align-content: center;
+  justify-items: center;
+  gap: 1.1rem;
   padding: 1.25rem;
+}
+
+/**
+ * La signature de l'auteur, posée sur le feutre sous le panneau.
+ *
+ * Au survol, un trait d'or se pose sous le nom, de la gauche vers la droite,
+ * comme une carte qu'on glisse sur la table. C'est le seul geste que s'autorise
+ * cet écran : il se contente d'un `transform`, ne déplace pas la ligne de texte
+ * et ne redessine rien autour. Sur mobile où le survol n'existe pas, il ne
+ * manque rien — le nom se lit et se touche pareil.
+ */
+.sign {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  color: var(--color-ink-lo);
+}
+
+.sign__name {
+  position: relative;
+  font-weight: 700;
+  color: var(--color-ink-mid);
+  text-decoration: none;
+  transition: color 180ms ease;
+}
+
+.sign__name::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -3px;
+  left: 0;
+  height: 1px;
+  background: var(--color-gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 280ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.sign__name:hover,
+.sign__name:focus-visible {
+  color: var(--color-gold-hi);
+}
+
+.sign__name:hover::after,
+.sign__name:focus-visible::after {
+  transform: scaleX(1);
 }
 
 .home__panel {
@@ -1767,6 +1819,12 @@ button:disabled {
   .pile,
   .mine__surface,
   .button {
+    transition: none;
+  }
+
+  /* Le trait de la signature se pose d'un coup : la couleur suffit à dire
+     « c'est un lien », le glissement n'était que du plaisir. */
+  .sign__name::after {
     transition: none;
   }
 }
