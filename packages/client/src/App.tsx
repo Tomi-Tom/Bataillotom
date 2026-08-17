@@ -188,7 +188,8 @@ export default function App() {
 
       <LiveRegion />
       <Notices />
-      <SoundToggle />
+      {/* En partie, le bouton du son quitte le bas de l'écran : voir `.sound`. */}
+      <SoundToggle onTable={screenKey === 'table'} />
 
       <AnimatePresence>
         {!connected && (
@@ -293,12 +294,12 @@ function NoticeCard({ notice }: { notice: Notice }) {
 }
 
 /** Le son se coupe d'un bouton, et le réglage est mémorisé. */
-function SoundToggle() {
+function SoundToggle({ onTable }: { onTable: boolean }) {
   const on = useStore((state) => state.soundOn);
   return (
     <button
       type="button"
-      className={`sound${on ? ' sound--on' : ''}`}
+      className={`sound${on ? ' sound--on' : ''}${onTable ? ' sound--table' : ''}`}
       aria-pressed={on}
       onClick={() => {
         const next = !on;

@@ -2,7 +2,14 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      `viewport-fit=cover` : le feutre va d'un bord à l'autre, encoche comprise.
+      C'est un contrat, pas une option — il oblige la feuille de style à écarter
+      elle-même tout ce qui se touche, avec `env(safe-area-inset-*)`. Sans lui,
+      le navigateur borde la page de noir et le tapis s'arrête à mi-chemin.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#08180e" />
     <title>Bataillotom — bataille corse en ligne</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>

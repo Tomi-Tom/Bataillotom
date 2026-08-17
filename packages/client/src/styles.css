@@ -91,6 +91,15 @@ body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  /*
+   * `manipulation` : le navigateur cesse d'attendre un second tap pour décider
+   * s'il doit zoomer. Ce jeu demande littéralement de frapper l'écran vite et
+   * deux fois de suite — sans cette ligne, une paire suivie d'une autre paire
+   * agrandit la page en pleine manche, et le tas sort du champ. C'était posé
+   * sur le seul tas ; ça doit l'être partout, puisque tout le feutre tape.
+   */
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
 }
 
 input,
@@ -135,7 +144,16 @@ button:disabled {
 
 .app {
   position: relative;
+  /* Répété ici : certains navigateurs ignorent `touch-action` posé sur `body`. */
+  touch-action: manipulation;
   height: 100%;
+  /*
+   * La barre d'adresse d'un téléphone se rétracte et revient. `100%` se règle
+   * sur la fenêtre au chargement, pas sur celle du moment : la bande du bas —
+   * celle qui pose la carte — finissait derrière la barre du navigateur.
+   * `dvh` suit le mouvement ; `100%` reste en repli.
+   */
+  height: 100dvh;
 }
 
 /*
@@ -209,10 +227,12 @@ button:disabled {
   color: var(--color-ink-lo);
 }
 
+/* Tout bouton fait au moins une pulpe de pouce de haut. */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 44px;
   gap: 0.4rem;
   padding: 0.7rem 1.15rem;
   font-size: 0.9rem;
@@ -285,6 +305,7 @@ button:disabled {
 }
 
 .tab {
+  min-height: 44px;
   flex: 1;
   padding: 0.55rem;
   font-size: 0.84rem;
@@ -301,8 +322,11 @@ button:disabled {
 .hub {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  /* Un lien qui sort du jeu se touche comme un bouton, pas comme une note. */
+  min-height: 44px;
   gap: 0.45rem;
-  padding: 0.4rem 0.85rem;
+  padding: 0.4rem 0.95rem;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -380,7 +404,8 @@ button:disabled {
   align-content: center;
   justify-items: center;
   gap: 1.1rem;
-  padding: 1.25rem;
+  padding: calc(1.25rem + env(safe-area-inset-top)) calc(1.25rem + env(safe-area-inset-right))
+    calc(1.25rem + env(safe-area-inset-bottom)) calc(1.25rem + env(safe-area-inset-left));
 }
 
 /**
@@ -581,7 +606,8 @@ button:disabled {
 /* ------------------------------------------------------------------ */
 
 .lobby {
-  padding: 1.1rem;
+  padding: calc(1.1rem + env(safe-area-inset-top)) calc(1.1rem + env(safe-area-inset-right))
+    calc(1.1rem + env(safe-area-inset-bottom)) calc(1.1rem + env(safe-area-inset-left));
   overflow-y: auto;
 }
 
@@ -738,11 +764,20 @@ button:disabled {
 /* La table : quatre bandes sur un axe vertical unique                 */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Les quatre bandes s'écartent des bords physiques de l'appareil.
+ *
+ * En bas, la barre de gestes n'est pas une décoration : c'est une zone où un
+ * balayage vers le haut quitte l'application. La bande de pose y touchait à
+ * onze pixels près — soit un jeu où poser une carte un peu vivement renvoie à
+ * l'écran d'accueil. En haut, l'encoche mangeait le premier siège en paysage.
+ */
 .table {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
-  padding: 0.7rem 0.7rem 0.9rem;
+  padding: calc(0.7rem + env(safe-area-inset-top)) calc(0.7rem + env(safe-area-inset-right))
+    calc(0.9rem + env(safe-area-inset-bottom)) calc(0.7rem + env(safe-area-inset-left));
   gap: 0.5rem;
 }
 
@@ -751,7 +786,8 @@ button:disabled {
 .seats {
   display: flex;
   gap: 0.4rem;
-  padding: 0;
+  /* La place du bouton du son, qui flotte au-dessus de cette rangée. */
+  padding: 0 2.9rem 0 0;
   margin: 0;
   list-style: none;
   overflow-x: auto;
@@ -1575,7 +1611,8 @@ button:disabled {
   z-index: 90;
   display: grid;
   place-items: center;
-  padding: 1.2rem;
+  padding: calc(1.2rem + env(safe-area-inset-top)) calc(1.2rem + env(safe-area-inset-right))
+    calc(1.2rem + env(safe-area-inset-bottom)) calc(1.2rem + env(safe-area-inset-left));
   background: rgb(4 10 7 / 0.82);
   backdrop-filter: blur(6px);
 }
@@ -1661,7 +1698,7 @@ button:disabled {
 
 .notices {
   position: fixed;
-  inset: auto 0 1rem;
+  inset: auto 0 calc(1rem + env(safe-area-inset-bottom));
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -1695,7 +1732,7 @@ button:disabled {
   position: fixed;
   inset: 0 0 auto;
   z-index: 120;
-  padding: 0.35rem;
+  padding: calc(0.35rem + env(safe-area-inset-top)) 0.35rem 0.35rem;
   margin: 0;
   font-family: var(--font-mono);
   font-size: 0.72rem;
@@ -1711,7 +1748,8 @@ button:disabled {
   z-index: 130;
   display: grid;
   place-items: center;
-  padding: 1.2rem;
+  padding: calc(1.2rem + env(safe-area-inset-top)) calc(1.2rem + env(safe-area-inset-right))
+    calc(1.2rem + env(safe-area-inset-bottom)) calc(1.2rem + env(safe-area-inset-left));
   background: rgb(4 10 7 / 0.88);
 }
 
@@ -1735,20 +1773,38 @@ button:disabled {
   color: var(--color-ink-mid);
 }
 
+/**
+ * Le bouton du son : quarante-quatre pixels, et hors du trajet du pouce.
+ *
+ * Il faisait trente-deux pixels, posé à onze pixels du bord bas — donc à la
+ * fois trop petit pour être visé et à cheval sur la barre de gestes du
+ * système. Sur un écran de 390 px il **recouvrait le compteur de latence**,
+ * qui est la seule chose que ce jeu promet de ne jamais cacher.
+ *
+ * Sur la table, il remonte en haut à droite. Le bas de l'écran appartient
+ * entièrement au geste : c'est là que le pouce frappe, et un réglage qu'on
+ * touche une fois par partie n'a rien à faire sur ce trajet. En haut, il ne
+ * gêne rien — c'est le seul endroit qu'aucun doigt ne vise en jouant.
+ */
 .sound {
   position: fixed;
-  right: 0.7rem;
-  bottom: 0.7rem;
+  right: calc(0.5rem + env(safe-area-inset-right));
+  bottom: calc(0.7rem + env(safe-area-inset-bottom));
   z-index: 80;
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
-  font-size: 0.85rem;
+  width: 44px;
+  height: 44px;
+  font-size: 1rem;
   color: var(--color-ink-lo);
-  background: rgb(6 16 10 / 0.7);
+  background: rgb(6 16 10 / 0.72);
   border: 1px solid var(--border-subtle);
   border-radius: 999px;
+}
+
+.sound--table {
+  top: calc(0.5rem + env(safe-area-inset-top));
+  bottom: auto;
 }
 
 .sound--on {
@@ -1768,7 +1824,8 @@ button:disabled {
 
   .table {
     grid-template-rows: auto minmax(0, 1fr) auto;
-    padding: 0.5rem 0.5rem 0.7rem;
+    padding: calc(0.5rem + env(safe-area-inset-top)) calc(0.5rem + env(safe-area-inset-right))
+      calc(0.7rem + env(safe-area-inset-bottom)) calc(0.5rem + env(safe-area-inset-left));
   }
 
   /*
