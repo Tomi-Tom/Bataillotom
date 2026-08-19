@@ -445,6 +445,22 @@ button:disabled {
   transition: transform 280ms cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 
+/*
+ * La zone du doigt, portée par `::before` — `::after` est déjà pris par le
+ * filet qui se déroule au survol.
+ *
+ * Quinze pixels de haut : ce jeu est la référence tactile de la maison, et
+ * c'est le seul objet de son accueil qui n'avait pas son carré de pouce. Il y
+ * échappait pour la raison que le document donne — il ne ressemble pas à une
+ * commande. Le mot garde son échelle, qui est voulue : il ne doit rien
+ * disputer au panneau.
+ */
+.sign__name::before {
+  content: '';
+  position: absolute;
+  inset: -0.95rem -0.6rem;
+}
+
 .sign__name:hover,
 .sign__name:focus-visible {
   color: var(--color-gold-hi);
