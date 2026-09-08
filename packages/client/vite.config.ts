@@ -16,12 +16,16 @@ export default defineConfig({
       '@': resolve('./src'),
     },
   },
-  // Les tests ne touchent que des modules purs — file d'affichage, horloge,
-  // routage, calculs de table. Aucun n'a besoin d'un navigateur, ce qui est
-  // exactement pourquoi ils ont été extraits là.
+  // La majorité des tests ne touchent que des modules purs — file
+  // d'affichage, horloge, routage, calculs de table — et n'ont besoin d'aucun
+  // navigateur : `environment` reste `node` par défaut. Les rares tests qui
+  // montent un composant (`*.render.test.tsx`, ou tout `.test.tsx`) basculent
+  // eux-mêmes en jsdom via le pragma `// @vitest-environment jsdom` en tête
+  // de fichier — pas besoin d'imposer jsdom aux 300+ tests purs pour les 5 %
+  // qui en ont besoin.
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
   },
   server: {
     // Écoute sur toutes les interfaces : en développement, on veut pouvoir
