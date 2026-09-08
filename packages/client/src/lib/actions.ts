@@ -71,7 +71,7 @@ export async function createTable(
   saveName(name);
   useStore.getState().setMyName(name.trim());
   const acked = await runOnce(() =>
-    request('room:join', { roomCode: '', options }),
+    request('room:join', { roomCode: '', name: name.trim(), options }),
   );
   if (acked === undefined) return undefined;
   useStore.getState().recordRtt(acked.rttMs);

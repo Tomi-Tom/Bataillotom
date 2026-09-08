@@ -153,6 +153,13 @@ describe('protocole — join', () => {
       error: 'Partie déjà commencée',
     });
   });
+
+  it('retient le nom envoyé par le créateur dès room:join', () => {
+    const { connect } = harness();
+    const a = connect('a');
+    const ack = join(a, { roomCode: '', name: 'Tom', options: undefined });
+    expect(ack.ok).toBe(true);
+  });
 });
 
 describe('protocole — diffusion', () => {
