@@ -9,6 +9,7 @@ import {
   cardsWord,
   gaugeRatio,
   isRedSuit,
+  mineCallLabel,
   opponentOrder,
   rankLabel,
   tapVerdict,
@@ -250,5 +251,43 @@ const SAMPLE: readonly Card[] = ['7S', '7H', '8D'];
 describe('cohérence de type', () => {
   it('lit un tas du moteur', () => {
     expect(SAMPLE.map(rankLabel)).toEqual(['7', '7', '8']);
+  });
+});
+
+describe('ce que dit la bande basse', () => {
+  const view = (patch: Record<string, unknown>) =>
+    ({
+      phase: 'pose',
+      turn: 0,
+      defiSeat: null,
+      myHand: ['7S'],
+      eliminated: [false, false],
+      options: { slapIn: true },
+      ...patch,
+    } as unknown as Parameters<typeof mineCallLabel>[0]);
+
+  it('dit TAPEZ pendant la fenêtre de tap, même hors tour', () => {
+    expect(mineCallLabel(view({ phase: 'tap-window', turn: 1 }), 0)).toEqual({
+      text: 'Tapez !',
+      variant: 'tap',
+    });
+  });
+
+  it('dit Posez à son tour', () => {
+    expect(mineCallLabel(view({}), 0).text).toBe('Posez');
+  });
+
+  it('dit attendez hors tour et hors fenêtre', () => {
+    expect(mineCallLabel(view({ turn: 1 }), 0).text).toBe('attendez');
+  });
+
+  it('propose de revenir en tapant si éliminé et slapIn actif', () => {
+    const eliminated = view({ turn: 1, eliminated: [true, false] });
+    expect(mineCallLabel(eliminated, 0).text).toBe('Tapez pour revenir');
+  });
+
+  it('dit hors jeu si éliminé sans slapIn', () => {
+    const out = view({ turn: 1, eliminated: [true, false], options: { slapIn: false } });
+    expect(mineCallLabel(out, 0).text).toBe('hors jeu');
   });
 });

@@ -21,7 +21,7 @@ import type { GameView } from '@bataillotom/engine';
 
 import { SPRING, seatOf } from '../anim/tokens.js';
 import { pingTone } from '../lib/clock.js';
-import { cardsWord, gaugeRatio } from '../lib/table.js';
+import { cardsWord, gaugeRatio, mineCallLabel } from '../lib/table.js';
 import { CardBack } from './CardFace.js';
 import { CountRoll } from './CountRoll.js';
 
@@ -62,6 +62,7 @@ export function MyBand({
     (view.phase === 'defi' && view.defiSeat === seat);
   const canPose = myTurn && count > 0 && !eliminated;
   const tone = pingTone(rttMs);
+  const call = mineCallLabel(view, seat);
 
   return (
     <section
@@ -120,20 +121,9 @@ export function MyBand({
           tapant » (R24), un tas gagné le remet en jeu. Lui dire « hors jeu »
           serait lui faire quitter la table pour rien.
         */}
-        <span className="mine__call" aria-hidden="true">
-          {canPose ? (
-            <>
-              Posez<span className="mine__key"> — espace</span>
-            </>
-          ) : eliminated ? (
-            view.options.slapIn ? (
-              'Tapez pour revenir'
-            ) : (
-              'hors jeu'
-            )
-          ) : (
-            'attendez'
-          )}
+        <span className={`mine__call mine__call--${call.variant}`} aria-hidden="true">
+          {call.text}
+          {call.variant === 'pose' && <span className="mine__key"> — espace</span>}
         </span>
       </button>
 

@@ -391,3 +391,37 @@ export function phaseSentence(
       return view.winner === seat ? 'Vous gagnez la partie.' : `${nameOf(view.winner ?? 0)} gagne la partie.`;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* La bande basse : quoi dire, quoi faire                              */
+/* ------------------------------------------------------------------ */
+
+export interface MineCall {
+  readonly text: string;
+  readonly variant: 'pose' | 'tap' | 'wait' | 'out';
+}
+
+/**
+ * Ce que dit la bande basse, pour le siège qui la regarde.
+ *
+ * Le bug d'origine (P1-1) tenait à trois branches qui ne couvraient pas la
+ * fenêtre de tap : elle retombait dans « sinon attendre ». Ici chaque phase
+ * où il y a un geste à faire porte son mot ; « attendez » ne reste que pour
+ * les phases où il n'y a réellement rien à faire.
+ */
+export function mineCallLabel(view: GameView, seat: number): MineCall {
+  const eliminated = view.eliminated[seat] ?? false;
+  const myTurn =
+    (view.phase === 'pose' && view.turn === seat) ||
+    (view.phase === 'defi' && view.defiSeat === seat);
+  const canPose = myTurn && view.myHand.length > 0 && !eliminated;
+
+  if (canPose) return { text: 'Posez', variant: 'pose' };
+  if (eliminated) {
+    return view.options.slapIn
+      ? { text: 'Tapez pour revenir', variant: 'tap' }
+      : { text: 'hors jeu', variant: 'out' };
+  }
+  if (view.phase === 'tap-window') return { text: 'Tapez !', variant: 'tap' };
+  return { text: 'attendez', variant: 'wait' };
+}
