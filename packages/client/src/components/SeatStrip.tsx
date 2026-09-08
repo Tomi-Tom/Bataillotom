@@ -15,12 +15,12 @@
 
 import { motion } from 'motion/react';
 
-import type { GameView } from '@bataillotom/engine';
+import type { GameView, SeatInfo } from '@bataillotom/engine';
 
 import { ELIMINATED_MS, SLAP_IN_MS, SPRING, seatOf } from '../anim/tokens.js';
 import { TURN_URGENT_MS, useRemaining } from '../lib/clock.js';
 import type { Stage } from '../lib/queue.js';
-import { cardsWord, gaugeRatio } from '../lib/table.js';
+import { cardsWord, gaugeRatio, seatStatusLabel } from '../lib/table.js';
 import { CountRoll } from './CountRoll.js';
 
 interface SeatStripProps {
@@ -33,6 +33,8 @@ interface SeatStripProps {
   /** Échéance du tour courant, ou `null` hors phase de pose. */
   turnDeadline: number | null;
   clockOffset: number | null;
+  /** L'occupation publiée par le serveur, par siège (absence, suppléance). */
+  seatsInfo: readonly SeatInfo[];
   /** Enregistre le nœud d'un siège, pour que le tas sache où voler. */
   register: (seat: number, node: HTMLElement | null) => void;
 }
@@ -46,6 +48,7 @@ export function SeatStrip({
   nameOf,
   turnDeadline,
   clockOffset,
+  seatsInfo,
   register,
 }: SeatStripProps) {
   return (
@@ -61,6 +64,7 @@ export function SeatStrip({
           name={nameOf(seat)}
           turnDeadline={turnDeadline}
           clockOffset={clockOffset}
+          seatsInfo={seatsInfo}
           register={register}
         />
       ))}
@@ -77,6 +81,7 @@ function SeatCard({
   name,
   turnDeadline,
   clockOffset,
+  seatsInfo,
   register,
 }: {
   seat: number;
@@ -87,6 +92,7 @@ function SeatCard({
   name: string;
   turnDeadline: number | null;
   clockOffset: number | null;
+  seatsInfo: readonly SeatInfo[];
   register: (seat: number, node: HTMLElement | null) => void;
 }) {
   const identity = seatOf(seat);
@@ -100,6 +106,7 @@ function SeatCard({
         : view.turn === seat && view.phase === 'pose';
   const lastWinner = stage.lastWinner === seat;
   const ratio = gaugeRatio(count, totalCards);
+  const status = seatStatusLabel(seatsInfo[seat]);
 
   // `turn-urgent` : rien pendant les six premières secondes. L'alerte n'a de
   // sens que sur les deux dernières — un liseré qui se vide pendant huit
@@ -125,7 +132,7 @@ function SeatCard({
         scale: eliminated ? 0.96 : 1,
       }}
       transition={{ duration: (stage.slapIn?.seat === seat ? SLAP_IN_MS : ELIMINATED_MS) / 1000 }}
-      aria-label={`${name}, ${identity.name}, ${state}${lastWinner ? ', dernier gagnant' : ''}`}
+      aria-label={`${name}, ${identity.name}, ${state}${status !== null ? `, ${status}` : ''}${lastWinner ? ', dernier gagnant' : ''}`}
     >
       <span className={`chip motif-${identity.motif}`} aria-hidden="true">
         <span className="chip__mark">{identity.mark}</span>
@@ -158,6 +165,7 @@ function SeatCard({
           ★
         </motion.span>
       )}
+      {status !== null && <span className="seat__status" aria-hidden="true">{status}</span>}
       {eliminated && <span className="seat__out" aria-hidden="true">hors jeu</span>}
       {seat === mySeat && <span className="seat__me" aria-hidden="true">vous</span>}
     </motion.li>

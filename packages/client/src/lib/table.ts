@@ -22,6 +22,7 @@ import {
   type GameView,
   type Phase,
   type Rank,
+  type SeatInfo,
   type Suit,
   type TriggerKind,
 } from '@bataillotom/engine';
@@ -424,4 +425,21 @@ export function mineCallLabel(view: GameView, seat: number): MineCall {
   }
   if (view.phase === 'tap-window') return { text: 'Tapez !', variant: 'tap' };
   return { text: 'attendez', variant: 'wait' };
+}
+
+/* ------------------------------------------------------------------ */
+/* Le statut d'un siège : absent, remplacé, ou rien à dire             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Ce que dit un siège de sa propre occupation, quand ce n'est pas « présent
+ * et humain ». `standIn` — publié par le serveur (R36), jamais lu côté
+ * client avant cette fonction (P1-4) — passe avant `connected` : un robot
+ * qui tient la place n'est pas « absent », il est là, et il faut le dire.
+ */
+export function seatStatusLabel(info: SeatInfo | undefined): string | null {
+  if (info === undefined || !info.occupied) return null;
+  if (info.standIn) return 'remplacé par un robot';
+  if (!info.connected) return 'absent';
+  return null;
 }

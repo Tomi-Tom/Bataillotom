@@ -21,6 +21,7 @@ import { BackToHub } from '../components/BackToHub.js';
 import { OptionsSummary } from '../components/Options.js';
 import { addBot, leaveTable, removeBot, setReady } from '../lib/actions.js';
 import { invitationLink } from '../lib/router.js';
+import { seatStatusLabel } from '../lib/table.js';
 import { useStore } from '../lib/store.js';
 
 /** Ce qu'on met sur les trois niveaux du serveur, côté écran. */
@@ -108,7 +109,7 @@ export function Lobby({ view, seat }: LobbyProps) {
               const isBot = info?.isBot === true;
               const occupied = info?.occupied === true;
               const ready = info?.ready === true || readyStates[index] === true;
-              const away = occupied && info?.connected === false;
+              const status = occupied ? seatStatusLabel(info) : null;
               const label = isMe
                 ? `${nameOf.length > 0 ? nameOf : 'Vous'} (vous)`
                 : !occupied
@@ -140,7 +141,7 @@ export function Lobby({ view, seat }: LobbyProps) {
                     </button>
                   )}
                   <span className="lobby__seat-state">
-                    {!occupied ? '—' : away ? 'absent' : ready ? 'prêt' : 'pas prêt'}
+                    {!occupied ? '—' : (status ?? (ready ? 'prêt' : 'pas prêt'))}
                   </span>
                 </li>
               );

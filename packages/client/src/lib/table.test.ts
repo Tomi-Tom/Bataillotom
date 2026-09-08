@@ -12,6 +12,7 @@ import {
   mineCallLabel,
   opponentOrder,
   rankLabel,
+  seatStatusLabel,
   tapVerdict,
   triggerIndices,
   triggerLabel,
@@ -289,5 +290,29 @@ describe('ce que dit la bande basse', () => {
   it('dit hors jeu si éliminé sans slapIn', () => {
     const out = view({ turn: 1, eliminated: [true, false], options: { slapIn: false } });
     expect(mineCallLabel(out, 0).text).toBe('hors jeu');
+  });
+});
+
+describe('le statut d’un siège (suppléance, P1-4)', () => {
+  it('dit qu’un robot a pris la place, avant tout le reste', () => {
+    expect(
+      seatStatusLabel({ occupied: true, connected: false, standIn: true } as any),
+    ).toBe('remplacé par un robot');
+  });
+
+  it('dit absent pour une coupure sans suppléance', () => {
+    expect(
+      seatStatusLabel({ occupied: true, connected: false, standIn: false } as any),
+    ).toBe('absent');
+  });
+
+  it('ne dit rien pour un siège présent', () => {
+    expect(
+      seatStatusLabel({ occupied: true, connected: true, standIn: false } as any),
+    ).toBeNull();
+  });
+
+  it('ne dit rien pour un siège vide ou inconnu', () => {
+    expect(seatStatusLabel(undefined)).toBeNull();
   });
 });

@@ -49,6 +49,7 @@ export function Table({ view, seat }: TableProps) {
   const shakeKey = useStore((state) => state.shakeKey);
   const rttSamples = useStore((state) => state.rttSamples);
   const tally = useStore((state) => state.tally);
+  const seatsInfo = useStore((state) => state.seats);
 
   const rtt = medianRtt(rttSamples);
   const gameOver = view.phase === 'over';
@@ -158,6 +159,7 @@ export function Table({ view, seat }: TableProps) {
         nameOf={nameOf}
         turnDeadline={deadline?.kind === 'turn' ? deadline.at : null}
         clockOffset={clockOffset}
+        seatsInfo={seatsInfo}
         register={register}
       />
 

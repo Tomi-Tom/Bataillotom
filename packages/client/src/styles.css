@@ -919,7 +919,8 @@ button:disabled {
 }
 
 .seat__out,
-.seat__me {
+.seat__me,
+.seat__status {
   font-size: 0.58rem;
   font-weight: 800;
   letter-spacing: 0.1em;
