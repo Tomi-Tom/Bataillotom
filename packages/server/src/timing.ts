@@ -19,6 +19,19 @@ export const TEMPO_MIN_MS = 400;
 export const TAP_WINDOW_MS = 1500;
 export const DEFI_TIMEOUT_MS = 8000;
 
+/**
+ * Ping Socket.IO : fréquence et délai avant de déclarer une connexion morte.
+ *
+ * Les valeurs par défaut du transport (25 000 / 20 000 ms) laissaient un
+ * joueur taper dans le vide jusqu'à 40 s avant que la bannière « Liaison
+ * perdue » apparaisse (P1-3), alors que le client mesure déjà un aller-retour
+ * à chaque tap (R33) — la détection était à portée de main. 2 s + 5 s détecte
+ * une vraie coupure sous 7 s sans faire clignoter la bannière au moindre
+ * blip de réseau mobile.
+ */
+export const PING_INTERVAL_MS = 2000;
+export const PING_TIMEOUT_MS = 5000;
+
 /** Horloge serveur — wrapper isolé pour pouvoir le mocker dans les tests. */
 export function now(): number {
   return Date.now();

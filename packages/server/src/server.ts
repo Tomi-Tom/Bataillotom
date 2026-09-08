@@ -7,6 +7,7 @@ import { Server } from 'socket.io';
 import type { ClientToServerEvents, ServerToClientEvents } from '@bataillotom/engine';
 import { socketPathFor } from '@bataillotom/engine';
 import { attachGame, type MinimalIO } from './app.js';
+import { PING_INTERVAL_MS, PING_TIMEOUT_MS } from './timing.js';
 import { ChannelIO } from './channel-io.js';
 import { mountChannel } from './ws-node.js';
 
@@ -40,6 +41,8 @@ export function createBataillotomServer(): HttpServer {
     // Vercel arrive en trailing slash par défaut ; on l'ôte pour coller au
     // path exact et éviter un 404 sur le handshake polling.
     addTrailingSlash: false,
+    pingInterval: PING_INTERVAL_MS,
+    pingTimeout: PING_TIMEOUT_MS,
   });
   attachGame(io);
 
