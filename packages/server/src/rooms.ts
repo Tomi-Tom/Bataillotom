@@ -88,6 +88,8 @@ export interface RoomSeat {
   botTimer: NodeJS.Timeout | null;
   /** Dernière pose de CE joueur : le tempo R29 est par joueur, pas par table. */
   lastPoseAt: number;
+  /** Dernier tap de CE joueur hors fenêtre : le tempo R29/R38 s'étend au tap. */
+  lastTapAt: number;
 }
 
 /** Tap en attente d'arbitrage (horodaté serveur à la réception). */
@@ -454,6 +456,17 @@ export class RoomManager {
       return null;
     }
 
+    // Hors fenêtre, un tap répété est un faux tap répété (R21) : sans garde,
+    // une main crispée de quinze taps en 700 ms brûle quinze cartes (P1-5).
+    // Le tempo est celui de la pose (R29/R38), par joueur, jamais par table.
+    const entry = room.seats[seat];
+    if (entry && receivedAt - entry.lastTapAt < TEMPO_MIN_MS) {
+      this.onNotice?.(room, seat, 'Trop vite — un faux tap suffit.', 'error');
+      ack?.({ ok: true });
+      return null;
+    }
+    if (entry) entry.lastTapAt = receivedAt;
+
     // Hors fenêtre : l'écart se mesure sur le tap gagnant de la fenêtre
     // précédente, ce qui rend un « trop tard » chiffré et honnête (R20).
     const retard = this.lateRetard(room, seat, receivedAt);
@@ -766,6 +779,7 @@ export class RoomManager {
       graceTimer: null,
       botTimer: null,
       lastPoseAt: 0,
+      lastTapAt: 0,
     };
   }
 
@@ -803,7 +817,10 @@ export class RoomManager {
     room.tapDeadline = null;
     room.lastResolvedAt = null;
     for (const entry of room.seats) {
-      if (entry) entry.lastPoseAt = 0;
+      if (entry) {
+        entry.lastPoseAt = 0;
+        entry.lastTapAt = 0;
+      }
     }
   }
 

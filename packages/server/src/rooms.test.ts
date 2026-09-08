@@ -434,6 +434,38 @@ describe('RoomManager — arbitrage du tap', () => {
   });
 });
 
+describe('RoomManager — tempo du tap hors fenêtre (P1-5)', () => {
+  it('n’avale qu’UNE carte pour une salve de taps hors fenêtre', () => {
+    const { mgr, room, s1 } = startedTable();
+    // Phase 'pose', aucune fenêtre ouverte : chaque tap est un faux tap (R21).
+    const before = room.state!.burned.length;
+    mgr.handleSlap(s1);
+    mgr.handleSlap(s1);
+    mgr.handleSlap(s1);
+    mgr.handleSlap(s1);
+    // Une salve de 4 taps en 0 ms ne doit brûler qu'une carte, pas quatre.
+    expect(room.state!.burned.length).toBe(before + 1);
+  });
+
+  it('autorise un nouveau faux tap une fois le tempo écoulé', () => {
+    const { mgr, room, s1 } = startedTable();
+    const before = room.state!.burned.length;
+    mgr.handleSlap(s1);
+    vi.advanceTimersByTime(TEMPO_MIN_MS + 10);
+    mgr.handleSlap(s1);
+    expect(room.state!.burned.length).toBe(before + 2);
+  });
+
+  it('le dit au joueur plutôt que de rester muet', () => {
+    const { mgr, room, s1 } = startedTable();
+    const notices: { seat: number | null; message: string }[] = [];
+    mgr.onNotice = (_room, seat, message) => notices.push({ seat, message });
+    mgr.handleSlap(s1);
+    mgr.handleSlap(s1);
+    expect(notices.some((n) => n.message.includes('vite'))).toBe(true);
+  });
+});
+
 /* ------------------------------------------------------------------ */
 /* Tempo par joueur (défaut n° 9)                                      */
 /* ------------------------------------------------------------------ */
