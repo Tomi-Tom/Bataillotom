@@ -1609,32 +1609,26 @@ button:disabled {
   position: fixed;
   inset: 0;
   z-index: 90;
-  display: grid;
-  place-items: center;
-  padding: calc(1.2rem + env(safe-area-inset-top)) calc(1.2rem + env(safe-area-inset-right))
-    calc(1.2rem + env(safe-area-inset-bottom)) calc(1.2rem + env(safe-area-inset-left));
+  overflow-y: auto;
   background: rgb(4 10 7 / 0.82);
   backdrop-filter: blur(6px);
 }
 
-.over__card {
-  width: min(30rem, 100%);
-  padding: 1.7rem;
-  background: var(--glass);
-  border: 1px solid var(--border-subtle);
-  border-radius: 22px;
-  box-shadow: var(--shadow-panel);
+/* Le gabarit commun (`.arcade-fin`) veut la hauteur entière : il tient lui-même
+   son centrage, ses marges de sécurité et son échelle de caractères. Cette
+   couche-ci ne fait donc que porter le mouvement d'entrée. La carte vitrée
+   d'avant a disparu avec le titre et les boutons qu'elle encadrait — le cadre
+   commun en a. */
+.over__scene {
+  min-height: 100%;
 }
 
-.over__title {
-  margin: 0 0 1.1rem;
-  font-size: 1.8rem;
-  font-weight: 800;
-  text-align: center;
-}
-
-.over__title--won {
-  color: var(--color-gold-hi);
+/* Quand la partie est perdue, le verdict dit PERDU et cette ligne dit par qui.
+   Deux informations, deux tailles : le mot d'abord, le nom ensuite. */
+.over__winner {
+  margin: 0 0 1rem;
+  font-size: 0.95rem;
+  color: var(--color-ink-mid);
 }
 
 .over__figures {
@@ -1684,12 +1678,14 @@ button:disabled {
   text-align: center;
 }
 
-.over__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  justify-content: center;
+/* Le décompte de la revanche. Il vivait dans le libellé du bouton REJOUER ;
+   ce libellé appartient maintenant au cadre commun, et un bouton dont le texte
+   change tous les quarts de seconde se vise mal de toute façon. */
+.over__countdown {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--color-ink-mid);
+  text-align: center;
 }
 
 /* ------------------------------------------------------------------ */

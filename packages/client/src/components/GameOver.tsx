@@ -7,18 +7,27 @@
  * pour gagner une fois de plus — or le seul chiffre que le jeu produisait, le
  * temps de réaction, était jeté à la seconde suivante.
  *
+ * Le gabarit vient désormais du cadre commun (`<EcranFin>`) : verdict, chiffre,
+ * trois lignes, puis REJOUER · ARCADE · PARTAGER, dans cet ordre-là dans les
+ * onze jeux. Le bilan gardait six chiffres d'égale importance ; l'audit les
+ * loue, on les garde tous les six — mais le meilleur temps de réaction, seule
+ * vraie raison de refaire le geste, prend la place du chiffre, trois autres
+ * remplissent les trois lignes, et les deux qui restent descendent dans le
+ * contenu libre que le gabarit réserve au jeu.
+ *
  * Le bilan ne contient que des mesures réelles, prises sur cette machine, tap
  * après tap. Rien n'est estimé, rien n'est arrondi vers le haut.
  *
  * Le décompte automatique retourne la charge de la décision : ne rien faire
  * relance la partie, il faut agir pour partir. C'est ce détail qui transforme
- * une partie en soirée.
+ * une partie en soirée. Le libellé de REJOUER appartenant au cadre commun, le
+ * décompte s'affiche au-dessus des actions plutôt que dans le bouton.
  */
 
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 
-import { LienArcade } from '@tombp/arcade';
+import { EcranFin, type ActionFin } from '@tombp/arcade';
 
 import { GAME_OVER_MS, GAME_OVER_STAGGER_MS, SPRING } from '../anim/tokens.js';
 import { loadBestReaction } from '../lib/identity.js';
@@ -67,13 +76,21 @@ export function GameOver({
       : Math.round(tally.reactions.reduce((sum, value) => sum + value, 0) / tally.reactions.length);
   const allTime = loadBestReaction();
 
-  const figures: { label: string; value: number | null; unit?: string }[] = [
-    { label: 'Meilleure réaction', value: best, unit: 'ms' },
+  /** Les deux chiffres qui ne tiennent pas dans les trois lignes du gabarit. */
+  const restants: { label: string; value: number | null; unit?: string }[] = [
     { label: 'Réaction moyenne', value: mean, unit: 'ms' },
-    { label: 'Tas raflés', value: tally.pilesWon },
     { label: 'Fois doublé', value: tally.pilesDoubled },
-    { label: 'Faux taps', value: tally.falseTaps },
-    { label: 'Cartes brûlées', value: tally.cardsBurned },
+  ];
+
+  /**
+   * Les actions propres au jeu, après les trois du cadre.
+   *
+   * « Attendre » désarme le décompte : elle n'existe donc que tant qu'il
+   * tourne, et elle disparaît dès qu'on l'a pressée.
+   */
+  const actions: ActionFin[] = [
+    ...(armed ? [{ libelle: 'ATTENDRE', surClic: () => setArmed(false) }] : []),
+    { libelle: 'QUITTER LA TABLE', surClic: onLeave },
   ];
 
   return (
@@ -87,63 +104,63 @@ export function GameOver({
       aria-label="Fin de partie"
     >
       <motion.div
-        className="over__card"
+        className="over__scene"
         initial={{ y: 40, scale: 0.95 }}
         animate={{ y: 0, scale: 1 }}
         transition={{ ...SPRING.panel, duration: GAME_OVER_MS / 1000 }}
       >
-        <p className={`over__title${youWon ? ' over__title--won' : ''}`}>
-          {youWon ? 'Vous gagnez' : `${winnerName} gagne`}
-        </p>
+        <EcranFin
+          id="TBP-005"
+          verdict={youWon ? 'GAGNÉ' : 'PERDU'}
+          chiffre={best === null ? '—' : `${String(best)} ms`}
+          lignes={[
+            `${String(tally.pilesWon)} tas raflés`,
+            `${String(tally.falseTaps)} faux taps`,
+            `${String(tally.cardsBurned)} cartes brûlées`,
+          ]}
+          surRejouer={onRematch}
+          actions={actions}
+        >
+          {!youWon && <p className="over__winner">{winnerName} gagne</p>}
 
-        <dl className="over__figures">
-          {figures.map((figure, index) => (
-            <motion.div
-              key={figure.label}
-              className="over__figure"
-              initial={{ y: 10, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              transition={{ delay: (index * GAME_OVER_STAGGER_MS) / 1000, ...SPRING.badge }}
-            >
-              <dt className="over__figure-label">{figure.label}</dt>
-              <dd className="over__figure-value">
-                {figure.value === null ? (
-                  <span className="over__figure-empty">—</span>
-                ) : (
-                  <>
-                    <CountRoll value={figure.value} />
-                    {figure.unit !== undefined && <span className="over__unit">{figure.unit}</span>}
-                  </>
-                )}
-              </dd>
-            </motion.div>
-          ))}
-        </dl>
+          <dl className="over__figures">
+            {restants.map((figure, index) => (
+              <motion.div
+                key={figure.label}
+                className="over__figure"
+                initial={{ y: 10, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ delay: (index * GAME_OVER_STAGGER_MS) / 1000, ...SPRING.badge }}
+              >
+                <dt className="over__figure-label">{figure.label}</dt>
+                <dd className="over__figure-value">
+                  {figure.value === null ? (
+                    <span className="over__figure-empty">—</span>
+                  ) : (
+                    <>
+                      <CountRoll value={figure.value} />
+                      {figure.unit !== undefined && (
+                        <span className="over__unit">{figure.unit}</span>
+                      )}
+                    </>
+                  )}
+                </dd>
+              </motion.div>
+            ))}
+          </dl>
 
-        {allTime !== null && (
-          <p className="over__record">
-            Meilleur temps gardé sur cette machine : <strong className="tnum">{allTime}</strong> ms
-          </p>
-        )}
-
-        <div className="over__actions">
-          <button type="button" onClick={onRematch} className="button button--primary">
-            Rejouer{armed && left > 0 ? ` (${String(left)})` : ''}
-          </button>
-          {armed && (
-            <button
-              type="button"
-              onClick={() => setArmed(false)}
-              className="button button--ghost"
-            >
-              Attendre
-            </button>
+          {allTime !== null && (
+            <p className="over__record">
+              Meilleur temps gardé sur cette machine : <strong className="tnum">{allTime}</strong> ms
+            </p>
           )}
-          <button type="button" onClick={onLeave} className="button button--ghost">
-            Quitter la table
-          </button>
-          <LienArcade id="TBP-005" />
-        </div>
+
+          {armed && left > 0 && (
+            <p className="over__countdown" role="status">
+              Revanche automatique dans <strong className="tnum">{left}</strong>…
+            </p>
+          )}
+        </EcranFin>
       </motion.div>
     </motion.div>
   );
