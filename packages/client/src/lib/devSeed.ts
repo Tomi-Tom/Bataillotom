@@ -13,7 +13,7 @@
  * table qui n'existe pas côté serveur.
  */
 
-import { DEFAULT_OPTIONS, type GameView } from '@bataillotom/engine';
+import { DEFAULT_OPTIONS, type Card, type GameView } from '@bataillotom/engine';
 
 import { useStore } from './store.js';
 
@@ -45,10 +45,22 @@ const FIXTURE_VIEW: GameView = {
   actionCount: 12,
 };
 
+/** Le tas de la fixture, allongé à la demande : `?tas=18` pour le pire cas. */
+function pileDe(taille: number): readonly Card[] {
+  const roue: Card[] = ['8S', '9H', '10D', 'JC', 'QS', 'KH', 'AD', '7C'];
+  const cartes: Card[] = [];
+  for (let i = 0; i < Math.max(0, taille - 2); i += 1) cartes.push(roue[i % roue.length]!);
+  // Les deux dernières font la paire : c'est elle qui ouvre la fenêtre de tap.
+  return [...cartes, '7H', '7D'];
+}
+
 export function seedFromQuery(search: string): void {
   if (!import.meta.env.DEV) return;
   const params = new URLSearchParams(search);
   if (params.get('audit-table') !== '1') return;
+  const tas = Number.parseInt(params.get('tas') ?? '', 10);
+  const view: GameView =
+    Number.isFinite(tas) && tas > 2 ? { ...FIXTURE_VIEW, pile: pileDe(tas) } : FIXTURE_VIEW;
   useStore.setState({
     seat: 0,
     seatLive: true,
@@ -56,5 +68,5 @@ export function seedFromQuery(search: string): void {
     myName: 'Tom',
     seats: [],
   });
-  useStore.getState().applyTruth(FIXTURE_VIEW);
+  useStore.getState().applyTruth(view);
 }

@@ -1013,11 +1013,22 @@ button:disabled {
   justify-content: center;
 }
 
+/**
+ * La place de la tranche, réservée une fois pour toutes.
+ *
+ * La tranche du tas (`.slab`) flottait sous le tas, hors de la boîte : à
+ * dix-huit cartes elle mesure 54 px et venait rayer le texte de la légende
+ * (P2-1, mesuré à 390×844 : tranche [366, 419], légende [406, 425]). Elle
+ * rentre dans la boîte, et la boîte lui garde 62 px — dix-huit couches de
+ * 3 px plus une marge. La réserve est en pixels et non en proportion de la
+ * carte, parce que la tranche, elle, ne grandit pas avec la carte.
+ */
 .stage__inner {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding-bottom: 62px;
 }
 
 .stage__caption {
@@ -1288,7 +1299,7 @@ button:disabled {
 
 .slab {
   position: absolute;
-  bottom: calc(var(--card-h) * -0.16);
+  bottom: 4px;
   left: 50%;
   display: flex;
   flex-direction: column-reverse;
@@ -1980,7 +1991,7 @@ button:disabled {
        250 px à elles deux : ce qui reste se partage entre la carte et son
        ratio (1,42). Le plafond en pixels évite qu'un écran de 1440 px de haut
        ne fabrique une carte à jouer de la taille d'une affiche. */
-    --card-w: min(calc((100vh - 250px) / 1.42), 520px);
+    --card-w: min(calc((100vh - 278px) / 1.42), 520px);
   }
 
   .seats {
@@ -2004,7 +2015,15 @@ button:disabled {
      qu'on venait de donner au tas. Il se fige, parce qu'on ne le lit pas — on
      vérifie du coin de l'œil qu'il reste des cartes. */
   .mine__stack {
-    width: 76px;
-    height: 108px;
+    width: 64px;
+    height: 90px;
+  }
+
+  /* Chaque pixel repris aux bandes revient à la carte, qui est la seule chose
+     qu'on regarde vraiment. */
+  .table {
+    gap: 0.35rem;
+    padding: calc(0.4rem + env(safe-area-inset-top)) calc(0.7rem + env(safe-area-inset-right))
+      calc(0.4rem + env(safe-area-inset-bottom)) calc(0.7rem + env(safe-area-inset-left));
   }
 }
