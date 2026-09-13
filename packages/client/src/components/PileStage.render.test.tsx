@@ -93,6 +93,38 @@ describe('PileStage — les gestes du tas', () => {
     expect(apres).toEqual(avant);
   });
 
+  it('éparpille les dos du tas en éventail plutôt qu’en ligne (geste 4)', () => {
+    const { container } = monter(
+      fixtureStage({ capture: { winner: 0, count: 6, key: 1 } }),
+    );
+
+    const angles = [...container.querySelectorAll('.capture__card')].map((el) =>
+      (el as HTMLElement).style.getPropertyValue('--fan-angle'),
+    );
+    expect(angles.length).toBeGreaterThan(1);
+    expect(new Set(angles).size).toBeGreaterThan(1);
+  });
+
+  it('empile les brûlées en biais, pas en barre alignée (geste 5)', () => {
+    const { container } = monter(fixtureStage({ burnedCount: 4 }));
+
+    const rotations = [...container.querySelectorAll('.burned__card')].map((el) =>
+      (el as HTMLElement).style.getPropertyValue('--corner-tilt'),
+    );
+    expect(rotations.length).toBeGreaterThan(1);
+    expect(rotations.every((r) => r !== '')).toBe(true);
+  });
+
+  it('pose les pastilles du défi hors du disque de rang (geste 6, P2-2)', () => {
+    const { container } = monter(
+      fixtureStage(),
+      fixtureView({ phase: 'defi', defiSeat: 1, defiTriesLeft: 2, defiRank: 'K' }),
+    );
+
+    const pips = container.querySelector('.defi__pips');
+    expect(pips?.className).toContain('defi__pips--outside');
+  });
+
   it('allume le néon du bar quand une fenêtre de tap est ouverte (geste 2)', () => {
     const { container } = render(<Table view={fixtureView()} seat={0} />);
     expect(container.querySelector('.zinc--neon')).not.toBeNull();

@@ -403,12 +403,19 @@ function CaptureFlight({
 
   return (
     <div className={`capture${mine ? ' capture--mine' : ''}`} aria-hidden="true">
-      {Array.from({ length: backs }, (_, index) => (
+      {Array.from({ length: backs }, (_, index) => {
+        // Un tas qui change de main se déverse, il ne défile pas : les dos
+        // s'ouvrent en éventail de part et d'autre du trajet. Le budget de
+        // durée ne bouge pas d'une milliseconde — c'est la forme qui change,
+        // pas le temps.
+        const spread = (index - (backs - 1) / 2) * 6;
+        return (
         <motion.div
           key={index}
           className="capture__card"
-          initial={{ x: 0, y: 0, scale: 1, opacity: 1 }}
-          animate={{ x: to.x, y: to.y, scale: 0.62, opacity: 0 }}
+          style={{ '--fan-angle': `${String(spread)}deg` } as React.CSSProperties}
+          initial={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }}
+          animate={{ x: to.x, y: to.y, rotate: spread, scale: 0.62, opacity: 0 }}
           transition={{
             duration: reduced ? 0.06 : (CAPTURE_CRUSH_MS + CAPTURE_MS) / 1000,
             delay: reduced ? 0 : (index * CAPTURE_STAGGER_MS) / 1000,
@@ -417,7 +424,8 @@ function CaptureFlight({
         >
           <CardBack />
         </motion.div>
-      ))}
+        );
+      })}
     </div>
   );
 }
