@@ -452,18 +452,26 @@ function BurnedStack({ count }: { count: number }) {
   const shown = Math.min(count, MAX_BURNED);
   return (
     <div className="burned" aria-hidden="true">
-      {Array.from({ length: shown }, (_, index) => (
-        <motion.div
-          key={index}
-          className="burned__card"
-          style={{ '--i': index } as React.CSSProperties}
-          initial={{ y: -12, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.2 }}
-        >
-          <CardBack muted />
-        </motion.div>
-      ))}
+      {Array.from({ length: shown }, (_, index) => {
+        // Une carte brûlée n'est pas rangée : elle tombe par terre. Chacune
+        // part un peu plus de travers que la précédente, et le tas penche du
+        // même côté — c'est ce qui le distingue d'une réserve.
+        const tilt = -8 - index * 3;
+        return (
+          <motion.div
+            key={index}
+            className="burned__card"
+            style={
+              { '--i': index, '--corner-tilt': `${String(tilt)}deg` } as React.CSSProperties
+            }
+            initial={{ y: -12, opacity: 0, rotate: 0 }}
+            animate={{ y: 0, opacity: 1, rotate: tilt }}
+            transition={{ duration: 0.2 }}
+          >
+            <CardBack muted />
+          </motion.div>
+        );
+      })}
       <span className="burned__count tnum">{count}</span>
     </div>
   );

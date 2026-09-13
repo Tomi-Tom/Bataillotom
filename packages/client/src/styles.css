@@ -1343,12 +1343,14 @@ button:disabled {
   border-radius: 999px;
 }
 
+/* Le cimetière des brûlées : par terre, dans le coin, pas rangé en barre
+   verticale au bord du tas. Une carte perdue tombe — on la laisse où elle est
+   tombée, et le petit tas penche. */
 .burned {
   position: absolute;
-  top: 50%;
-  left: calc(var(--card-w) * -1.35);
+  bottom: calc(var(--card-h) * -0.1);
+  left: calc(var(--card-w) * -1.1);
   display: grid;
-  transform: translateY(-50%);
   pointer-events: none;
 }
 
@@ -1356,7 +1358,7 @@ button:disabled {
   grid-area: 1 / 1;
   width: calc(var(--card-w) * 0.45);
   height: calc(var(--card-h) * 0.45);
-  transform: translate(calc(var(--i) * 3px), calc(var(--i) * -3px)) rotate(-6deg);
+  transform: translate(calc(var(--i) * 4px), calc(var(--i) * 2px));
 }
 
 .burned__card .card {
