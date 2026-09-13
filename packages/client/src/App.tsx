@@ -15,7 +15,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { GameEvent, GameView, SeatInfo } from '@bataillotom/engine';
-import { BoutonSon, useVolume } from '@tombp/arcade';
+import { BoutonSon, Rideau, useVolume } from '@tombp/arcade';
 
 import { NOTICE_MS, SPRING, currentTempo } from './anim/tokens.js';
 import { setSoundEnabled } from './anim/sound.js';
@@ -172,6 +172,17 @@ export default function App() {
 
   return (
     <div className="app">
+      {/*
+        L'arrivée depuis le hub, en miroir de son départ.
+
+        Le hub finit sur l'écrasement du tube — l'écran se réduit à une ligne,
+        puis à un point. On rouvre ce point ici, même durée et même courbe. Le
+        rideau se retire seul au bout de 320 ms : il n'est monté qu'une fois,
+        à la racine, parce que c'est l'arrivée dans le jeu qu'il raconte, pas
+        le passage d'un écran à l'autre (ce dernier, c'est le fondu ci-dessous).
+      */}
+      <Rideau sens="ouverture" />
+
       {/*
         Les écrans se remplacent en fondu, jamais en coup sec. Le `mode="wait"`
         ferme le sortant avant d'ouvrir l'entrant : sans lui, deux écrans
