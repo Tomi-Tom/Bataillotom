@@ -42,27 +42,41 @@ interface OptionsProps {
   disabled?: boolean;
 }
 
+/**
+ * Le panneau, replié.
+ *
+ * Les huit variantes et leurs huit phrases d'explication déroulaient 600 px
+ * sous le champ du pseudo : sur un écran de 844, le bouton « Créer la table »
+ * tombait à 1066 px, c'est-à-dire hors de vue (P1-6). Elles sont à un geste,
+ * et le résumé dit combien sont actives pour que le repli ne cache rien.
+ */
 export function Options({ options, onChange, disabled = false }: OptionsProps) {
+  const active = OPTION_IDS.filter((id) => options[id]).length;
   return (
-    <fieldset className="options" disabled={disabled}>
-      <legend className="options__legend">Variantes</legend>
-      <div className="options__grid">
-        {OPTION_IDS.map((id) => (
-          <label key={id} className={`option${options[id] ? ' option--on' : ''}`}>
-            <input
-              type="checkbox"
-              checked={options[id]}
-              onChange={(event) => onChange?.({ ...options, [id]: event.target.checked })}
-              className="option__box"
-            />
-            <span className="option__body">
-              <span className="option__label">{OPTION_LABELS[id]}</span>
-              <span className="option__hint">{OPTION_HINTS[id]}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
+    <details className="options-disclosure">
+      <summary className="options-disclosure__summary">
+        Variantes ({active} active{active > 1 ? 's' : ''})
+      </summary>
+      <fieldset className="options" disabled={disabled}>
+        <legend className="sr-only">Variantes</legend>
+        <div className="options__grid">
+          {OPTION_IDS.map((id) => (
+            <label key={id} className={`option${options[id] ? ' option--on' : ''}`}>
+              <input
+                type="checkbox"
+                checked={options[id]}
+                onChange={(event) => onChange?.({ ...options, [id]: event.target.checked })}
+                className="option__box"
+              />
+              <span className="option__body">
+                <span className="option__label">{OPTION_LABELS[id]}</span>
+                <span className="option__hint">{OPTION_HINTS[id]}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </details>
   );
 }
 

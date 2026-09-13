@@ -170,6 +170,17 @@ export default function App() {
     screenKey = 'table';
   }
 
+  /**
+   * Le défilement revient en haut à chaque changement d'écran.
+   *
+   * Sans cela, quelqu'un qui avait déroulé les variantes de l'accueil arrivait
+   * au salon en plein milieu de la page — l'écran change, la barre de
+   * défilement non.
+   */
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [screenKey]);
+
   return (
     <div className="app">
       {/*
