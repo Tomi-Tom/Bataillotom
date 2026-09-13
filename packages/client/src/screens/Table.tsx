@@ -122,22 +122,22 @@ export function Table({ view, seat }: TableProps) {
   }, [view.phase, myTurn, gameOver]);
 
   /* --- La secousse : le seul évènement du jeu qui y a droit --- */
-  const feltRef = useRef<HTMLDivElement | null>(null);
+  const zincRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (shakeKey === 0) return;
-    const node = feltRef.current;
+    const node = zincRef.current;
     if (node === null) return;
-    node.classList.remove('felt--shake');
+    node.classList.remove('zinc--shake');
     // Reflow forcé : sans lui, retirer puis remettre la classe dans la même
     // image ne rejoue pas l'animation.
     void node.offsetWidth;
-    node.classList.add('felt--shake');
-    const timer = setTimeout(() => node.classList.remove('felt--shake'), SHAKE_MS + 40);
+    node.classList.add('zinc--shake');
+    const timer = setTimeout(() => node.classList.remove('zinc--shake'), SHAKE_MS + 40);
     return () => clearTimeout(timer);
   }, [shakeKey]);
 
   return (
-    <div ref={feltRef} className="felt table">
+    <div ref={zincRef} className="zinc table">
       {/*
         Le seul geste du jeu doit s'énoncer. Il était injouable au clavier :
         bouton focalisé, Entrée pressée, rien ne se passait — et rien nulle

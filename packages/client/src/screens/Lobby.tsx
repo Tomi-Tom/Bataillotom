@@ -76,7 +76,7 @@ export function Lobby({ view, seat }: LobbyProps) {
   };
 
   return (
-    <div className="felt lobby">
+    <div className="zinc lobby">
       <main className="panel lobby__panel">
         <header className="lobby__head">
           <div className="lobby__bar">

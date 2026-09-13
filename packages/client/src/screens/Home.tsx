@@ -65,7 +65,7 @@ export function Home({ initialCode = '' }: { initialCode?: string }) {
   };
 
   return (
-    <div className="felt home">
+    <div className="zinc home">
       <main className="panel home__panel">
         <div className="home__bar">
           <LienArcade id={FICHE.id} />
