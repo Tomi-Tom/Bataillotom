@@ -20,6 +20,7 @@ import { BoutonSon, Rideau, useVolume } from '@tombp/arcade';
 import { NOTICE_MS, SPRING, currentTempo } from './anim/tokens.js';
 import { setSoundEnabled } from './anim/sound.js';
 import { joinTable } from './lib/actions.js';
+import { seedFromQuery } from './lib/devSeed.js';
 import { loadName } from './lib/identity.js';
 import { createDisplayQueue } from './lib/queue.js';
 import { useRoute } from './lib/router.js';
@@ -57,6 +58,17 @@ export default function App() {
   }, []);
 
   const [epoch, setEpoch] = useState(0);
+
+  /**
+   * La graine d'audit, en développement seulement.
+   *
+   * Elle pose une table complète sans second joueur ni réseau, pour que
+   * l'automate et les captures puissent mesurer l'écran qui compte. Le code
+   * disparaît du bundle de production.
+   */
+  useEffect(() => {
+    seedFromQuery(window.location.search);
+  }, []);
 
   useEffect(() => {
     const store = useStore.getState();
