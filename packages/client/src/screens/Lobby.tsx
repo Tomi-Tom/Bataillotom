@@ -88,7 +88,7 @@ export function Lobby({ view, seat }: LobbyProps) {
           <div>
             <p className="lobby__label">Lien d’invitation</p>
             <button type="button" className="lobby__link" onClick={() => void copy()}>
-              <span className="lobby__code tnum">{roomCode ?? '····'}</span>
+              <span className="lobby__code lobby__code--big tnum">{roomCode ?? '····'}</span>
               <span className="lobby__url">{link ?? 'en attente du serveur…'}</span>
               <span className="lobby__copy" aria-hidden="true">
                 copier
@@ -101,7 +101,7 @@ export function Lobby({ view, seat }: LobbyProps) {
           <h2 id="lobby-seats" className="section-title">
             À table
           </h2>
-          <ul className="lobby__seats">
+          <ul className="lobby__seats lobby__seats--compact">
             {Array.from({ length: rows }, (_, index) => index).map((index) => {
               const identity = seatOf(index);
               const info = seats[index];

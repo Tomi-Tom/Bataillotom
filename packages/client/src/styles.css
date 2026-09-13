@@ -707,6 +707,17 @@ button:disabled {
   color: var(--color-neon-hi);
 }
 
+/* Quatre lettres, et c'est tout ce qu'un salon a à faire : les porter jusqu'à
+   quelqu'un qui n'est pas là. Elles se dictent au téléphone à cette taille-là,
+   pas à 1,7 rem sous un libellé. L'enseigne, parce que c'est un panneau. */
+.lobby__code--big {
+  font-family: var(--font-display);
+  font-size: clamp(2.4rem, 13vw, 3.4rem);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.16em;
+}
+
 .lobby__url {
   max-width: 22rem;
   overflow: hidden;
@@ -731,6 +742,31 @@ button:disabled {
   padding: 0;
   margin: 0;
   list-style: none;
+}
+
+/* Huit sièges empilés faisaient 51 px chacun, soit 408 px : le code passait
+   sous la ligne de flottaison dès la quatrième place. En grille, les mêmes
+   huit tiennent en quatre rangs, et chaque siège garde ses 44 px de cible. */
+.lobby__seats--compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.4rem;
+}
+
+.lobby__seats--compact .lobby__seat {
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  min-height: 44px;
+  padding: 0.4rem 0.5rem;
+}
+
+.lobby__seats--compact .lobby__seat-name {
+  flex: 1 1 100%;
+  font-size: 0.78rem;
+}
+
+.lobby__seats--compact .lobby__seat-state {
+  font-size: 0.6rem;
 }
 
 .lobby__seat {
