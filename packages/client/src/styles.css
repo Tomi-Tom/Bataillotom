@@ -1998,6 +1998,20 @@ button:disabled {
   }
 }
 
+/* L'empreinte de paume : la trace de la main abattue, sur son propre tas
+   raflé. Un disque clair qui s'élargit et s'efface — pas une lueur de
+   victoire, une marque laissée sur le zinc. */
+.palm {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 60%;
+  aspect-ratio: 1;
+  background: radial-gradient(circle, rgb(237 228 211 / 0.35), transparent 70%);
+  border-radius: 999px;
+  pointer-events: none;
+}
+
 /* ------------------------------------------------------------------ */
 /* Bureau : la table n'est plus une page mobile étirée.                */
 /* ------------------------------------------------------------------ */

@@ -132,3 +132,38 @@ describe('la tenue du siège au fil de la connexion', () => {
     expect(state.roomCode).toBe(null);
   });
 });
+
+/**
+ * La secousse sert d'abord la victoire (geste 3).
+ *
+ * L'écran ne tremblait que sur un faux tap : le seul moment où le jeu secouait
+ * la table était une punition. Rafler un tas — le geste que tout le jeu
+ * cherche — ne produisait rien de physique. La secousse se donne donc aux
+ * deux, et la victoire la reçoit en premier.
+ */
+describe('la secousse (geste 3)', () => {
+  beforeEach(() => {
+    useStore.getState().reset();
+    useStore.setState({ seat: 0 });
+  });
+
+  it('secoue l’écran sur un tas gagné, pas seulement sur un faux tap', () => {
+    const before = useStore.getState().shakeKey;
+    useStore.getState().playBeat({
+      event: { type: 'pile-won', winner: 0, count: 4, trigger: 'paire' } as never,
+      patch: {},
+      hold: 0,
+    });
+    expect(useStore.getState().shakeKey).toBe(before + 1);
+  });
+
+  it('ne secoue pas quand c’est le voisin qui rafle', () => {
+    const before = useStore.getState().shakeKey;
+    useStore.getState().playBeat({
+      event: { type: 'pile-won', winner: 1, count: 4, trigger: 'paire' } as never,
+      patch: {},
+      hold: 0,
+    });
+    expect(useStore.getState().shakeKey).toBe(before);
+  });
+});

@@ -33,6 +33,7 @@ import {
   CAPTURE_MAX_BACKS,
   CAPTURE_MS,
   CAPTURE_STAGGER_MS,
+  PALM_MS,
   PILE_SETTLE_MS,
   RING_CLOSE_MS,
   SPRING,
@@ -195,6 +196,21 @@ export function PileStage({
                 count={stage.capture.count}
                 target={captureTarget}
                 mine={stage.capture.winner === seat}
+              />
+            )}
+          </AnimatePresence>
+
+          {/* L'empreinte de la paume, sur son propre tas raflé seulement : la
+              trace de la main qu'on vient d'abattre sur le comptoir. */}
+          <AnimatePresence>
+            {stage.capture !== null && stage.capture.winner === seat && (
+              <motion.span
+                key={stage.capture.key}
+                className="palm"
+                initial={{ opacity: 0.5, scale: 0.7 }}
+                animate={{ opacity: 0, scale: 1.15 }}
+                transition={{ duration: PALM_MS / 1000, ease: 'easeOut' }}
+                aria-hidden="true"
               />
             )}
           </AnimatePresence>

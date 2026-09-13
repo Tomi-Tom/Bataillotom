@@ -294,6 +294,11 @@ export const useStore = create<StoreState>((set, get) => ({
       }
       if (beat.event.type === 'pile-won' && beat.event.winner === state.seat) {
         patch.tally = { ...state.tally, pilesWon: state.tally.pilesWon + 1 };
+        // La secousse ne servait que la punition : l'écran ne tremblait que
+        // sur un faux tap. Rafler un tas — le geste que tout le jeu cherche —
+        // ne produisait rien de physique. La main qui s'abat secoue la table
+        // des deux côtés, et la victoire la reçoit en premier.
+        patch.shakeKey = state.shakeKey + 1;
         // Le tas qu'on raflé : plus long et plus grave que le `win` du tap. Le
         // tap disait « j'ai gagné le duel », celui-ci dit « les cartes sont à
         // moi » — deux moments, deux vibrations.

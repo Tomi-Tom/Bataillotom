@@ -87,6 +87,15 @@ export const RETARD_OUT_MS = 200;
 export const BURN_MS = 300;
 /** `false-tap-burn` : la secousse d'écran. Le SEUL évènement qui y a droit. */
 export const SHAKE_MS = 90;
+
+/**
+ * `palm` — l'empreinte de paume, 400 ms.
+ *
+ * Elle ne s'affiche que sur son propre tas raflé : c'est la trace de la main
+ * qu'on vient d'abattre, et elle disparaît en s'élargissant. Plus longue que
+ * la secousse, parce qu'elle la prolonge au lieu de la doubler.
+ */
+export const PALM_MS = 400;
 /** `too-late-ghost` : pastille grise, volontairement fade (R20 ne punit rien). */
 export const GHOST_IN_MS = 180;
 export const GHOST_HOLD_MS = 400;
