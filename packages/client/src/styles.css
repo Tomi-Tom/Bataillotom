@@ -1957,3 +1957,54 @@ button:disabled {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* Bureau : la table n'est plus une page mobile étirée.                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * À 1280×800, le tas occupait 5,9 % de l'écran (P1-8). Le jeu tient en une
+ * seule règle de composition — « le tas est le centre optique » — et un centre
+ * optique de six pour cent n'en est pas un : à un mètre de l'écran, on ne
+ * distingue plus un 8 d'un 9, et c'est exactement ce que ce jeu demande de
+ * faire en trois cents millisecondes.
+ *
+ * La carte grandit, et rien d'autre ne bouge : les deux bandes se recentrent
+ * sur 720 px pour que l'œil n'ait pas à traverser 1280 px entre le siège d'un
+ * adversaire et sa propre main. La hauteur reste le facteur limitant (`vh`),
+ * avec un plafond en pixels pour les très grands écrans.
+ */
+@media (min-width: 900px) {
+  :root {
+    /* La hauteur commande. Les bandes du haut et du bas prennent environ
+       250 px à elles deux : ce qui reste se partage entre la carte et son
+       ratio (1,42). Le plafond en pixels évite qu'un écran de 1440 px de haut
+       ne fabrique une carte à jouer de la taille d'une affiche. */
+    --card-w: min(calc((100vh - 250px) / 1.42), 520px);
+  }
+
+  .seats {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    /* Le bouton du son flotte en haut à droite de la fenêtre, plus au-dessus
+       de cette rangée qui ne va plus jusqu'au bord : la réserve n'a plus lieu
+       d'être. */
+    padding-right: 0;
+  }
+
+  .mine {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  /* L'aperçu de sa propre main suivait la taille des cartes du tas : en la
+     suivant jusqu'à 380 px, il reprenait à lui seul les 250 px de hauteur
+     qu'on venait de donner au tas. Il se fige, parce qu'on ne le lit pas — on
+     vérifie du coin de l'œil qu'il reste des cartes. */
+  .mine__stack {
+    width: 76px;
+    height: 108px;
+  }
+}
