@@ -1,8 +1,13 @@
 @import 'tailwindcss';
 
-@import '@fontsource-variable/outfit';
-@import '@fontsource/jetbrains-mono/400.css';
-@import '@fontsource/jetbrains-mono/700.css';
+/* Quatre familles, une voix. Bebas Neue est l'enseigne au néon : condensée,
+   capitales seulement, elle ne sert qu'aux quatre endroits où le jeu hausse la
+   voix. Inter Tight parle. Space Mono compte — les chiffres de ce jeu sont des
+   millisecondes, ils doivent s'aligner. Playfair Display porte le rang des
+   cartes, et c'est sa seule raison d'être ici : un roi de pique gravé, pas un
+   caractère d'interface. `display=swap` pour que le texte existe avant la
+   police. */
+@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter+Tight:wght@400;600;700&family=Space+Mono:wght@400;700&family=Playfair+Display:wght@700&display=swap');
 
 /**
  * Bataillotom — direction artistique.
@@ -22,8 +27,10 @@
  */
 
 @theme {
-  --font-sans: 'Outfit Variable', ui-rounded, 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-display: 'Bebas Neue', 'Impact', sans-serif;
+  --font-sans: 'Inter Tight', ui-rounded, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-card: 'Playfair Display', Georgia, serif;
 
   /* Le zinc du comptoir, dans l'ombre. Fini le feutre vert : il disait « jeu
      de cartes » en général, jamais celui-ci. Le vert reste, mais comme accent
@@ -474,9 +481,11 @@ button:disabled {
 
 .home__title {
   margin: 0.4rem 0 0.35rem;
-  font-size: 2.4rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: 3.2rem;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: 0.95;
 }
 
 .home__title-accent {
@@ -954,6 +963,7 @@ button:disabled {
 }
 
 .stage__caption-armed {
+  font-family: var(--font-display);
   color: var(--color-neon-hi);
   text-transform: uppercase;
   letter-spacing: 0.16em;
@@ -1070,10 +1080,11 @@ button:disabled {
 /* L'index de rang : plus de 46 % de la hauteur de la carte. C'est la seule
    information qui compte — les enseignes ne déclenchent jamais rien. */
 .card__index {
+  font-family: var(--font-card);
   font-size: calc(var(--card-h) * 0.52);
-  font-weight: 800;
+  font-weight: 700;
   line-height: 0.86;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1331,9 +1342,10 @@ button:disabled {
 }
 
 .verdict__head {
-  font-size: 0.92rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 400;
+  letter-spacing: 0.1em;
 }
 
 .verdict--gagne {
@@ -1631,6 +1643,14 @@ button:disabled {
 
 /* Quand la partie est perdue, le verdict dit PERDU et cette ligne dit par qui.
    Deux informations, deux tailles : le mot d'abord, le nom ensuite. */
+/* Le verdict du cadre commun prend l'enseigne, comme le titre de l'accueil :
+   ce sont les deux seuls mots du jeu qui ont le droit d'être criés. */
+.over .arcade-fin-verdict {
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+}
+
 .over__winner {
   margin: 0 0 1rem;
   font-size: 0.95rem;

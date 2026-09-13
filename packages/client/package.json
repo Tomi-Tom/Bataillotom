@@ -13,8 +13,6 @@
   },
   "dependencies": {
     "@bataillotom/engine": "*",
-    "@fontsource-variable/outfit": "^5.3.0",
-    "@fontsource/jetbrains-mono": "^5.3.0",
     "@tombp/arcade": "file:../../vendor/tombp-arcade-0.1.0.tgz",
     "motion": "^12.0.6",
     "react": "^19.0.0",
