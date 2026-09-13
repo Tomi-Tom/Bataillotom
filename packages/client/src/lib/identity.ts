@@ -25,7 +25,6 @@
 const NAME_KEY = 'bataillotom.name';
 const PLAYER_KEY = 'bataillotom.playerId';
 const TOKENS_KEY = 'bataillotom.tokens';
-const SOUND_KEY = 'bataillotom.sound';
 const BEST_KEY = 'bataillotom.bestReaction';
 
 /** Longueur maximale d'un pseudo. Au-delà, un panneau de siège déborde. */
@@ -106,20 +105,10 @@ export function forgetToken(code: string): void {
   write(TOKENS_KEY, all);
 }
 
-/**
- * Le son est coupé par défaut au premier chargement.
- *
- * Pas par prudence sonore : parce que la plupart des navigateurs refusent
- * l'audio avant un geste de l'utilisateur, et qu'un bouton « son » qui ne
- * produit rien au premier clic est pire qu'un bouton éteint.
- */
-export function loadSound(): boolean {
-  return read<unknown>(SOUND_KEY, false) === true;
-}
-
-export function saveSound(value: boolean): void {
-  write(SOUND_KEY, value);
-}
+/* Le réglage du son ne vit plus ici : il appartient à la collection entière,
+   sous la clé `tombp.volume` que `useVolume()` du paquet `@tombp/arcade` lit
+   et écrit. Une préférence à deux endroits est une préférence qui se
+   contredit. */
 
 /** Meilleur temps de réaction gardé sur cette machine, en millisecondes. */
 export function loadBestReaction(): number | null {

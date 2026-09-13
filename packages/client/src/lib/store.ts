@@ -138,7 +138,6 @@ export interface StoreState {
   joinError: string | null;
 
   tally: Tally;
-  soundOn: boolean;
 
   // --- Mutateurs ---
   setConnected: (connected: boolean) => void;
@@ -147,7 +146,6 @@ export interface StoreState {
   setReadyStates: (ready: boolean[]) => void;
   setSeats: (seats: readonly SeatInfo[]) => void;
   setMyName: (name: string) => void;
-  setSoundOn: (on: boolean) => void;
   setJoinError: (message: string | null) => void;
 
   /** Canal vérité : appelé dès la réception, hors de tout minutage. */
@@ -196,7 +194,6 @@ export const useStore = create<StoreState>((set, get) => ({
   joinError: null,
 
   tally: EMPTY_TALLY,
-  soundOn: false,
 
   /**
    * La coupure défait la tenue du siège, et elle seule peut le faire.
@@ -216,7 +213,6 @@ export const useStore = create<StoreState>((set, get) => ({
   setReadyStates: (readyStates) => set({ readyStates }),
   setSeats: (seats) => set({ seats }),
   setMyName: (myName) => set({ myName }),
-  setSoundOn: (soundOn) => set({ soundOn }),
   setJoinError: (joinError) => set({ joinError }),
 
   /**

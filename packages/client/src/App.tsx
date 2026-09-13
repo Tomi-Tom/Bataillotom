@@ -15,11 +15,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useMemo, useState } from 'react';
 
 import type { GameEvent, GameView, SeatInfo } from '@bataillotom/engine';
+import { BoutonSon, useVolume } from '@tombp/arcade';
 
 import { NOTICE_MS, SPRING, currentTempo } from './anim/tokens.js';
 import { setSoundEnabled } from './anim/sound.js';
 import { joinTable } from './lib/actions.js';
-import { loadName, loadSound, saveSound } from './lib/identity.js';
+import { loadName } from './lib/identity.js';
 import { createDisplayQueue } from './lib/queue.js';
 import { useRoute } from './lib/router.js';
 import { socket } from './lib/socket.js';
@@ -131,13 +132,6 @@ export default function App() {
     };
   }, [queue]);
 
-  /** Le son, restauré au chargement, allumé seulement sur geste. */
-  useEffect(() => {
-    const on = loadSound();
-    useStore.setState({ soundOn: on });
-    setSoundEnabled(on);
-  }, []);
-
   /**
    * Reprise automatique — au chargement d'un lien de table, et après coupure.
    *
@@ -199,8 +193,8 @@ export default function App() {
 
       <LiveRegion />
       <Notices />
-      {/* En partie, le bouton du son quitte le bas de l'écran : voir `.sound`. */}
-      <SoundToggle onTable={screenKey === 'table'} />
+      {/* Le bouton vient du paquet : en haut à droite, partout, toujours. */}
+      <SoundToggle />
 
       <AnimatePresence>
         {!connected && (
@@ -304,38 +298,29 @@ function NoticeCard({ notice }: { notice: Notice }) {
   );
 }
 
-/** Le son se coupe d'un bouton, et le réglage est mémorisé. */
-function SoundToggle({ onTable }: { onTable: boolean }) {
-  const on = useStore((state) => state.soundOn);
-  return (
-    <button
-      type="button"
-      className={`sound${on ? ' sound--on' : ''}${onTable ? ' sound--table' : ''}`}
-      aria-pressed={on}
-      onClick={() => {
-        const next = !on;
-        useStore.getState().setSoundOn(next);
-        saveSound(next);
-        // Allumé depuis un geste : sans quoi le navigateur refuse le contexte
-        // audio et le premier clic ne produirait rien.
-        setSoundEnabled(next);
-      }}
-      title={on ? 'Couper le son' : 'Activer le son'}
-    >
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span
-          key={on ? 'on' : 'off'}
-          aria-hidden="true"
-          initial={{ scale: 0.6, opacity: 0, rotate: -25 }}
-          animate={{ scale: 1, opacity: 1, rotate: 0 }}
-          exit={{ scale: 0.6, opacity: 0, rotate: 25 }}
-          transition={SPRING.badge}
-          style={{ gridArea: '1 / 1' }}
-        >
-          {on ? '♪' : '♪̸'}
-        </motion.span>
-      </AnimatePresence>
-      <span className="sr-only">{on ? 'Couper le son' : 'Activer le son'}</span>
-    </button>
-  );
+/**
+ * Le son de l'application, branché sur le réglage de la collection.
+ *
+ * Le jeu portait sa propre clé — `bataillotom.sound`, un booléen — et son
+ * propre bouton : couper le son ici ne coupait rien ailleurs, et revenir du
+ * hub rallumait ce qu'on venait d'éteindre. Le bouton vient désormais du
+ * paquet commun. Il est **autonome** : il lit et écrit `tombp.volume`, et il
+ * pose lui-même l'amorce audio sur le premier geste de l'utilisateur.
+ *
+ * Il ne reste au jeu qu'une chose à faire : faire suivre ses propres
+ * bruitages synthétisés, qui vivent sur leur propre contexte audio.
+ * `volume > 0` est la seule question qu'ils sachent poser — zéro veut dire
+ * coupé, c'est la convention du paquet.
+ */
+function SoundToggle() {
+  const { volume } = useVolume();
+
+  useEffect(() => {
+    setSoundEnabled(volume > 0);
+  }, [volume]);
+
+  // La classe ne fait que placer : le paquet tient la taille (44 px), la
+  // forme et l'état coupé, et c'est ce qui rend le bouton identique aux onze
+  // autres jeux.
+  return <BoutonSon className="sound" />;
 }

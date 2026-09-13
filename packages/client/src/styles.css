@@ -1774,42 +1774,25 @@ button:disabled {
 }
 
 /**
- * Le bouton du son : quarante-quatre pixels, et hors du trajet du pouce.
+ * Le bouton du son : en haut à droite, partout, toujours.
  *
  * Il faisait trente-deux pixels, posé à onze pixels du bord bas — donc à la
  * fois trop petit pour être visé et à cheval sur la barre de gestes du
  * système. Sur un écran de 390 px il **recouvrait le compteur de latence**,
  * qui est la seule chose que ce jeu promet de ne jamais cacher.
  *
- * Sur la table, il remonte en haut à droite. Le bas de l'écran appartient
- * entièrement au geste : c'est là que le pouce frappe, et un réglage qu'on
- * touche une fois par partie n'a rien à faire sur ce trajet. En haut, il ne
- * gêne rien — c'est le seul endroit qu'aucun doigt ne vise en jouant.
+ * Il ne descend plus au bas de l'écran hors partie : le paquet commun place
+ * ce bouton en haut à droite dans les onze jeux, et un réglage qui change de
+ * coin d'un écran à l'autre oblige à le chercher. Le bas appartient au geste.
+ *
+ * Cette règle-ci ne fait donc plus que **placer** : la taille (44 px), la
+ * forme et le dessin de l'état coupé viennent de `.arcade-son` du paquet.
  */
 .sound {
   position: fixed;
-  right: calc(0.5rem + env(safe-area-inset-right));
-  bottom: calc(0.7rem + env(safe-area-inset-bottom));
-  z-index: 80;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  font-size: 1rem;
-  color: var(--color-ink-lo);
-  background: rgb(6 16 10 / 0.72);
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-}
-
-.sound--table {
   top: calc(0.5rem + env(safe-area-inset-top));
-  bottom: auto;
-}
-
-.sound--on {
-  color: var(--color-gold-hi);
-  border-color: rgb(217 165 60 / 0.5);
+  right: calc(0.5rem + env(safe-area-inset-right));
+  z-index: 80;
 }
 
 /* ------------------------------------------------------------------ */
