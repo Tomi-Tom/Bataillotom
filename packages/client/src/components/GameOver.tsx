@@ -18,10 +18,11 @@
 import { motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 
+import { LienArcade } from '@tombp/arcade';
+
 import { GAME_OVER_MS, GAME_OVER_STAGGER_MS, SPRING } from '../anim/tokens.js';
 import { loadBestReaction } from '../lib/identity.js';
 import type { Tally } from '../lib/store.js';
-import { BackToHub } from './BackToHub.js';
 import { CountRoll } from './CountRoll.js';
 
 /** Décompte avant la revanche automatique, comme un salon de jeu de tir. */
@@ -141,7 +142,7 @@ export function GameOver({
           <button type="button" onClick={onLeave} className="button button--ghost">
             Quitter la table
           </button>
-          <BackToHub />
+          <LienArcade id="TBP-005" />
         </div>
       </motion.div>
     </motion.div>

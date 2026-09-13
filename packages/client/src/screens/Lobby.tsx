@@ -15,9 +15,9 @@
 import { useState } from 'react';
 
 import type { BotLevel, GameView } from '@bataillotom/engine';
+import { LienArcade } from '@tombp/arcade';
 
 import { seatOf } from '../anim/tokens.js';
-import { BackToHub } from '../components/BackToHub.js';
 import { OptionsSummary } from '../components/Options.js';
 import { addBot, leaveTable, removeBot, setReady } from '../lib/actions.js';
 import { invitationLink } from '../lib/router.js';
@@ -79,6 +79,12 @@ export function Lobby({ view, seat }: LobbyProps) {
     <div className="felt lobby">
       <main className="panel lobby__panel">
         <header className="lobby__head">
+          <div className="lobby__bar">
+            <LienArcade id="TBP-005" />
+            <button type="button" onClick={leaveTable} className="button button--ghost">
+              Quitter
+            </button>
+          </div>
           <div>
             <p className="lobby__label">Lien d’invitation</p>
             <button type="button" className="lobby__link" onClick={() => void copy()}>
@@ -87,12 +93,6 @@ export function Lobby({ view, seat }: LobbyProps) {
               <span className="lobby__copy" aria-hidden="true">
                 copier
               </span>
-            </button>
-          </div>
-          <div className="lobby__head-actions">
-            <BackToHub />
-            <button type="button" onClick={leaveTable} className="button button--ghost">
-              Quitter
             </button>
           </div>
         </header>

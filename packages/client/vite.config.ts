@@ -26,6 +26,16 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    server: {
+      deps: {
+        // Le `dist/` de `@tombp/arcade` 0.1.0 importe ses modules sans
+        // extension (`./fiches`) : Vite le résout au build, mais Node — qui
+        // charge les `node_modules` externalisés des tests — ne le fait pas.
+        // On le fait donc passer par Vite ici aussi. À retirer quand le paquet
+        // publié écrira ses extensions.
+        inline: ['@tombp/arcade'],
+      },
+    },
   },
   server: {
     // Écoute sur toutes les interfaces : en développement, on veut pouvoir

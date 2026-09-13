@@ -14,14 +14,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
 
 import { DEFAULT_OPTIONS, type RoomOptions } from '@bataillotom/engine';
+import { LienArcade, fiche } from '@tombp/arcade';
 
-import { BackToHub } from '../components/BackToHub.js';
 import { Options } from '../components/Options.js';
 import { Signature } from '../components/Signature.js';
 import { createTable, joinTable } from '../lib/actions.js';
 import { MAX_NAME_LENGTH, loadName } from '../lib/identity.js';
 import { CODE_LENGTH } from '../lib/router.js';
 import { useStore } from '../lib/store.js';
+
+/** Le jeu, tel que le catalogue de la collection le décrit. Le pitch vient de là et de nulle part ailleurs. */
+const FICHE = fiche('TBP-005');
 
 export function Home({ initialCode = '' }: { initialCode?: string }) {
   const connected = useStore((state) => state.connected);
@@ -64,16 +67,14 @@ export function Home({ initialCode = '' }: { initialCode?: string }) {
   return (
     <div className="felt home">
       <main className="panel home__panel">
-        <BackToHub className="home__hub" />
+        <div className="home__bar">
+          <LienArcade id={FICHE.id} />
+        </div>
 
         <h1 className="home__title">
           Bataill<span className="home__title-accent">otom</span>
         </h1>
-        <p className="home__lead">
-          La bataille corse en ligne, de 2 à 8 joueurs. On pose à tour de rôle ;
-          dès qu’une paire, un sandwich ou une suite sort, le premier qui tape
-          rafle le tas.
-        </p>
+        <p className="home__lead">{FICHE.blurb}</p>
 
         <form onSubmit={(event) => void submit(event)} className="home__form">
           <label className="field">

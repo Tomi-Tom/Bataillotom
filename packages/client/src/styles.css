@@ -53,6 +53,15 @@
 :root {
   color-scheme: dark;
 
+  /* Le cadre commun (`@tombp/arcade`) n'écrit aucune couleur en dur : il lit
+     ces quatre variables, et c'est ainsi qu'il porte la couleur du jeu et pas
+     celle du hub. */
+  --arcade-encre: var(--color-ink-mid);
+  --arcade-fond: rgb(255 255 255 / 0.05);
+  --arcade-trait: var(--border-subtle);
+  --arcade-accent: var(--color-gold);
+  --arcade-fond-sur-accent: var(--color-felt-900);
+
   --border-subtle: rgb(255 255 255 / 0.09);
   --border-strong: rgb(255 255 255 / 0.18);
   --glass: rgb(9 20 14 / 0.78);
@@ -319,35 +328,6 @@ button:disabled {
   color: var(--color-ink-hi);
 }
 
-.hub {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  /* Un lien qui sort du jeu se touche comme un bouton, pas comme une note. */
-  min-height: 44px;
-  gap: 0.45rem;
-  padding: 0.4rem 0.95rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--color-ink-mid);
-  text-decoration: none;
-  background: rgb(255 255 255 / 0.05);
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-}
-
-.hub:hover {
-  color: var(--color-ink-hi);
-}
-
-.hub__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--color-gold);
-}
-
 /* Les pastilles de siège : couleur + initiale + motif. Trois clés, dont deux
    non chromatiques, parce que le verdict de ce jeu est rouge ou vert. */
 .chip {
@@ -476,10 +456,14 @@ button:disabled {
   padding: 1.9rem 1.7rem;
 }
 
-.home__hub {
-  position: absolute;
-  top: 1.1rem;
-  right: 1.1rem;
+/* La barre du haut : le lien de retour à gauche, comme sur les onze jeux
+   (`@tombp/arcade`, « la règle du placement »). Le composant ne se
+   positionne pas lui-même : c'est l'écran qui lui réserve sa place. */
+.home__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.6rem;
 }
 
 .home__title {
@@ -638,16 +622,15 @@ button:disabled {
 
 .lobby__head {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 0.8rem;
-  align-items: flex-start;
-  justify-content: space-between;
 }
 
-.lobby__head-actions {
+.lobby__bar {
   display: flex;
   gap: 0.5rem;
   align-items: center;
+  justify-content: space-between;
 }
 
 .lobby__label {
