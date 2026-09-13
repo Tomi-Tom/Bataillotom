@@ -51,6 +51,16 @@ export const CARD_TRAVEL_MS = 70;
 export const CARD_LAND_MS = 40;
 /** `pile-settle` : le tas encaisse la carte, 2 px vers le bas et retour. */
 export const PILE_SETTLE_MS = 40;
+
+/**
+ * `card-slam` — l'inclinaison résiduelle d'une carte posée, en degrés.
+ *
+ * Personne ne pose une carte droite sur un comptoir : on l'abat. Quatre degrés
+ * au maximum, dérivés de la carte elle-même — jamais tirés au sort à chaque
+ * rendu, sinon le tas tremble à chaque battement de la file. C'est ce qui
+ * distingue un tas de cartes d'une pile de jetons.
+ */
+export const CARD_TILT_MAX_DEG = 4;
 /** `trigger-arm` : montée du liseré sur les cartes du déclencheur. Puis TENU. */
 export const TRIGGER_ARM_MS = 70;
 /** `tap-ring` : fermeture sèche de l'anneau quand la fenêtre expire (R22). */

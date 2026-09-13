@@ -20,17 +20,20 @@
  * mesurée à l'audit, avant même le rythme.
  */
 
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useAnimationControls } from 'motion/react';
+import { useEffect } from 'react';
 
 import type { Card, GameView } from '@bataillotom/engine';
 
 import {
   CARD_LAND_MS,
+  CARD_TILT_MAX_DEG,
   CARD_TRAVEL_MS,
   CAPTURE_CRUSH_MS,
   CAPTURE_MAX_BACKS,
   CAPTURE_MS,
   CAPTURE_STAGGER_MS,
+  PILE_SETTLE_MS,
   RING_CLOSE_MS,
   SPRING,
   prefersReducedMotion,
@@ -92,6 +95,25 @@ export function PileStage({
 
   const captureTarget = stage.capture === null ? null : seatPoint(stage.capture.winner);
 
+  /**
+   * `pile-settle` — le ressaut d'un millimètre quand une carte touche le tas.
+   *
+   * Le jeton était posé dans `tokens.ts` depuis le début et n'avait jamais été
+   * branché. Il l'est par le geste de la carte qui claque : sans lui, une carte
+   * inclinée arrive sur un tas parfaitement immobile, ce qui trahit le
+   * mouvement. Piloté par `useAnimationControls` plutôt que par une `key` : une
+   * clé qui change remonterait l'éventail entier, et toutes les cartes
+   * rejoueraient leur arrivée à chaque pose.
+   */
+  const settle = useAnimationControls();
+  useEffect(() => {
+    if (cards.length === 0) return;
+    void settle.start({
+      y: [0, 1, 0],
+      transition: { duration: PILE_SETTLE_MS / 1000, times: [0, 0.4, 1], ease: 'easeOut' },
+    });
+  }, [cards.length, settle]);
+
   return (
     <div className="stage">
       <div className="stage__inner">
@@ -126,7 +148,7 @@ export function PileStage({
             locked={inDefi}
           />
 
-          <div className="pile__fan">
+          <motion.div className="pile__fan" animate={settle}>
             {buried > 0 && (
               <div className="pile__buried" aria-hidden="true">
                 {Array.from({ length: Math.min(buried, 5) }, (_, index) => (
@@ -158,7 +180,7 @@ export function PileStage({
                 <span>tas vide</span>
               </div>
             )}
-          </div>
+          </motion.div>
 
           {/* L'onde du geste : elle ne dit rien du résultat, elle dit « c'est parti ». */}
           <AnimatePresence>
@@ -191,6 +213,20 @@ export function PileStage({
 /* Les cartes du tas                                                   */
 /* ------------------------------------------------------------------ */
 
+/**
+ * L'inclinaison d'une carte, dérivée de la carte.
+ *
+ * Stable par construction : la même carte reçoit toujours le même angle, à
+ * cette table comme à la suivante. Un `Math.random()` ici ferait trembler le
+ * tas entier à chaque re-rendu — c'est-à-dire plusieurs fois par seconde
+ * pendant une fenêtre de tap, exactement là où rien n'a le droit de bouger.
+ */
+function tiltOf(card: Card): number {
+  let h = 0;
+  for (const ch of card) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  return Number(((((h % 100) / 100 - 0.5) * 2 * CARD_TILT_MAX_DEG).toFixed(2)));
+}
+
 function PileCard({
   card,
   armed,
@@ -210,21 +246,22 @@ function PileCard({
 }) {
   const reduced = prefersReducedMotion();
   const origin = fromSeat === null ? null : seatPoint(fromSeat);
+  const tilt = tiltOf(card);
 
   // `card-drop` : la carte quitte la main de son poseur et se pose. La face est
   // à opacité 1 dès la première image — on DÉPLACE, on ne révèle pas. Un fondu
   // d'entrée de 150 ms, c'est 150 ms de réflexe volés à toute la table.
   const initial =
     dropping && origin !== null && !reduced
-      ? { x: origin.x, y: origin.y, scale: 0.86, opacity: 1 }
+      ? { x: origin.x, y: origin.y, scale: 0.86, opacity: 1, rotate: tilt * 2.5 }
       : false;
 
   return (
     <motion.div
       className="pile__slot"
-      style={{ '--depth': depth } as React.CSSProperties}
+      style={{ '--depth': depth, '--tilt': `${String(tilt)}deg` } as React.CSSProperties}
       initial={initial}
-      animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+      animate={{ x: 0, y: 0, scale: 1, opacity: 1, rotate: tilt }}
       // Une durée franche, pas un ressort : le ressort mettait 250 à 300 ms à
       // se poser — soit plus du double du temps annoncé, et bien plus que le
       // `hold` de la carte posée. Une carte qui court encore quand la suivante
