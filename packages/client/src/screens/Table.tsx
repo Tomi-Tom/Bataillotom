@@ -137,7 +137,10 @@ export function Table({ view, seat }: TableProps) {
   }, [shakeKey]);
 
   return (
-    <div ref={zincRef} className="zinc table">
+    <div
+      ref={zincRef}
+      className={`zinc table${view.phase === 'tap-window' ? ' zinc--neon' : ''}`}
+    >
       {/*
         Le seul geste du jeu doit s'énoncer. Il était injouable au clavier :
         bouton focalisé, Entrée pressée, rien ne se passait — et rien nulle

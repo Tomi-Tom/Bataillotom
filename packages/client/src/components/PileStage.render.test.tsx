@@ -14,6 +14,7 @@ import { cleanup, render } from '@testing-library/react';
 import { DEFAULT_OPTIONS, type GameView } from '@bataillotom/engine';
 
 import { EMPTY_STAGE, type Stage } from '../lib/queue.js';
+import { Table } from '../screens/Table.js';
 import { PileStage } from './PileStage.js';
 
 afterEach(() => cleanup());
@@ -90,5 +91,15 @@ describe('PileStage — les gestes du tas', () => {
       (el as HTMLElement).style.getPropertyValue('--tilt'),
     );
     expect(apres).toEqual(avant);
+  });
+
+  it('allume le néon du bar quand une fenêtre de tap est ouverte (geste 2)', () => {
+    const { container } = render(<Table view={fixtureView()} seat={0} />);
+    expect(container.querySelector('.zinc--neon')).not.toBeNull();
+  });
+
+  it('éteint le néon dès que la fenêtre est refermée (geste 2)', () => {
+    const { container } = render(<Table view={fixtureView({ phase: 'pose' })} seat={0} />);
+    expect(container.querySelector('.zinc--neon')).toBeNull();
   });
 });

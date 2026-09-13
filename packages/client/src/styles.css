@@ -202,6 +202,34 @@ button:disabled {
     radial-gradient(115% 78% at 50% 40%, var(--color-zinc-500) 0%, var(--color-zinc-700) 46%, var(--color-zinc-900) 100%);
 }
 
+/**
+ * `neon-buzz` — l'enseigne du bar, qui grésille quand la fenêtre s'ouvre.
+ *
+ * Le seul évènement du jeu qui teinte l'écran entier, et il ne teinte rien
+ * d'autre : une fenêtre de tap ouverte. La lueur est orange, posée en haut
+ * comme une enseigne au-dessus du comptoir, et elle a le clignotement irrégulier
+ * d'un tube fatigué. Aucune taille, aucune position ne bouge — la règle du jeu
+ * (« rien ne change de taille ni de position pendant une fenêtre de tap ») tient :
+ * seule l'opacité d'un calque déjà présent varie.
+ */
+@keyframes neon-buzz {
+  0%, 92%, 100% { opacity: 1; }
+  94% { opacity: 0.85; }
+  96% { opacity: 1; }
+  98% { opacity: 0.9; }
+}
+
+.zinc--neon::after {
+  background-image:
+    radial-gradient(ellipse at 50% 20%, rgb(232 97 60 / 0.16), transparent 65%),
+    radial-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  /* La lueur couvre, le grain se répète : sans cette ligne, `background-size`
+     de la règle de base (4 px) carrelait aussi l'enseigne. */
+  background-size: cover, 4px 4px;
+  animation: neon-buzz 2400ms ease-in-out infinite;
+  transition: background 80ms ease-out;
+}
+
 .zinc::after {
   content: '';
   position: absolute;
@@ -1952,7 +1980,8 @@ button:disabled {
     animation-duration: 2000ms;
   }
 
-  .zinc--shake {
+  .zinc--shake,
+  .zinc--neon::after {
     animation: none;
   }
 
