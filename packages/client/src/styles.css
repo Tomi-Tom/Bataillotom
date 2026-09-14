@@ -1375,7 +1375,7 @@ button:disabled {
   color: var(--color-ink-lo);
 }
 
-/* --- Le défi, posé SUR le tas --- */
+/* --- Le défi : le disque de rang sur le tas, le compte en dessous --- */
 
 .defi {
   position: absolute;
@@ -1405,6 +1405,22 @@ button:disabled {
 .defi__pips {
   display: flex;
   gap: 0.35rem;
+}
+
+/* Le compte sort du recouvrement : il se lit sous le tas, dans la bande que
+   `.stage__inner` réserve déjà sous les cartes, et non par-dessus des cartes
+   voilées (P2-2).
+
+   L'écart est fixe, et non un multiple de `--card-h` comme le reste du tas :
+   la bande réservée mesure 62 px à toutes les tailles, alors que `--card-h`
+   suit la fenêtre — 153 px sur un téléphone, 620 px au-dessus de 900 px de
+   large. Un `-0.55 × --card-h` tomberait 240 px SOUS la légende sur un
+   écran de bureau. Mesuré aux deux tailles avant d'être figé. */
+.defi__pips--outside {
+  position: absolute;
+  bottom: -2.6rem;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .defi__pip {

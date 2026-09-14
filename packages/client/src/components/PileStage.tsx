@@ -478,11 +478,16 @@ function BurnedStack({ count }: { count: number }) {
 }
 
 /**
- * `defi-open` — les pastilles d'essai, posées SUR le tas voilé.
+ * `defi-open` — le disque de rang sur le tas, les pastilles d'essai à côté.
  *
  * Quatre pour un As, trois pour un Roi, deux pour une Dame, une pour un Valet
  * (R15). Une s'éteint à chaque carte non-figure. Le défi est la seule mécanique
  * du jeu qui demande de compter : un compte se dessine, il ne se rédige pas.
+ *
+ * Le disque de rang est la seule chose posée sur le tas ; les pastilles
+ * descendent sous lui, à hauteur de la légende (P2-2). Empilées sur le tas,
+ * elles se lisaient comme une décoration des cartes, et le chiffre qu'il faut
+ * suivre disparaissait dans le dos des cartes voilées.
  */
 function DefiPips({ view }: { view: GameView }) {
   const rank = view.defiRank;
@@ -496,7 +501,7 @@ function DefiPips({ view }: { view: GameView }) {
       <span className="defi__lock" aria-hidden="true">
         {rank === null ? '⚔' : rankLabelOf(rank)}
       </span>
-      <div className="defi__pips">
+      <div className="defi__pips defi__pips--outside">
         {Array.from({ length: total }, (_, index) => {
           const spent = index >= left;
           return (
