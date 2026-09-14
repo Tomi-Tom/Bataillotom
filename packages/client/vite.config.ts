@@ -26,6 +26,9 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    // Ce que jsdom ne sait pas faire et que l'application fait quand même :
+    // le fichier pose les doublures qui manquent, et se tait en `node`.
+    setupFiles: ['./src/test-setup.ts'],
     server: {
       deps: {
         // Le `dist/` de `@tombp/arcade` 0.1.0 importe ses modules sans
