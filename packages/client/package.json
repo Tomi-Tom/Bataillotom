@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@bataillotom/engine": "*",
-    "@tombp/arcade": "file:../../vendor/tombp-arcade-0.1.0.tgz",
+    "@tombp/arcade": "file:../../vendor/tombp-arcade-0.1.1.tgz",
     "motion": "^12.0.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
