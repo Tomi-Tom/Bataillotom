@@ -56,7 +56,7 @@ room affiché à l'écran du lobby.
 | --- | --- |
 | `npm run dev` | build moteur + serveur et client en parallèle, rechargement à chaud |
 | `npm run build` | build de production : moteur (`tsc`) puis client (`vite build`) |
-| `npm test` | tous les tests : moteur, serveur, client (306 tests) |
+| `npm test` | tous les tests : moteur, serveur, client (352 tests) |
 | `npm run test -w @bataillotom/server` | tests du serveur et de la façade de canal |
 | `npm run typecheck` | vérification TypeScript des quatre paquets |
 | `npm run smoke:ws` | sonde de bout en bout **et d'endurance** sur le canal natif |
