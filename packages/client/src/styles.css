@@ -5,9 +5,16 @@
    voix. Inter Tight parle. Space Mono compte — les chiffres de ce jeu sont des
    millisecondes, ils doivent s'aligner. Playfair Display porte le rang des
    cartes, et c'est sa seule raison d'être ici : un roi de pique gravé, pas un
-   caractère d'interface. `display=swap` pour que le texte existe avant la
-   police. */
-@import url('https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter+Tight:wght@400;600;700&family=Space+Mono:wght@400;700&family=Playfair+Display:wght@700&display=swap');
+   caractère d'interface.
+
+   Elles sont demandées depuis `index.html`, pas d'ici. Un `@import` doit
+   précéder toute règle ; `@import 'tailwindcss'` est dépilé sur place en
+   milliers de règles, donc un `@import url(…)` écrit ici se retrouve après
+   elles, et l'optimiseur le supprime sans rien casser d'autre que la
+   typographie — la feuille livrée n'a porté ni `@import` ni `@font-face`
+   pendant tout le temps où cette ligne était ici. Le `<link>` du HTML ne peut
+   ni être réordonné ni disparaître, et le navigateur le découvre avant même
+   d'avoir lu cette feuille. */
 
 /**
  * Bataillotom — direction artistique.

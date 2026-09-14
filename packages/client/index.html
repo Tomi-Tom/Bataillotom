@@ -12,6 +12,23 @@
     <meta name="theme-color" content="#08180e" />
     <title>Bataillotom — bataille corse en ligne</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+
+    <!--
+      La typographie du bar (tâche 5.2) : Bebas Neue pour l'enseigne, Inter
+      Tight pour le texte, Space Mono pour les chiffres, Playfair Display pour
+      le rang des cartes. Elle est demandée ici et non dans `styles.css` : un
+      `@import url(…)` placé après `@import 'tailwindcss'` arrive, une fois
+      Tailwind dépilé, après des milliers de règles — l'optimiseur CSS le
+      signale puis le jette, et les quatre familles retombent en silence sur
+      Impact, system-ui, monospace et Georgia. `display=swap` pour que le texte
+      existe avant la police : un jeu de réflexe ne s'ouvre pas sur du blanc.
+    -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Inter+Tight:wght@400;600;700&amp;family=Space+Mono:wght@400;700&amp;family=Playfair+Display:wght@700&amp;display=swap"
+    />
   </head>
   <body>
     <div id="root"></div>
