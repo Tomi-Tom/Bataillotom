@@ -500,7 +500,7 @@ function PileCount({ count }: { count: number }) {
       <span className="pile-count__value tnum">
         <CountRoll value={count} />
       </span>
-      <span className="pile-count__unit">{count > 1 ? 'cartes au tas' : 'carte au tas'}</span>
+      <span className="pile-count__unit">{count === 1 ? 'carte au tas' : 'cartes au tas'}</span>
     </p>
   );
 }
