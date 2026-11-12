@@ -31,7 +31,25 @@
 
 import { randomUUID } from 'node:crypto';
 
-import { decodeClientFrame, encodeFrame, isNotify, type ChannelAck } from '@bataillotom/engine';
+import {
+  decodeClientFrame,
+  encodeFrame,
+  hostTimers,
+  isNotify,
+  HEARTBEAT_TIMEOUT_MS,
+  type ChannelAck,
+  type TimerHandle,
+  type Timers,
+} from '@bataillotom/engine';
+
+/** Fréquence de la ronde qui ferme les connexions muettes. */
+const SWEEP_MS = 1_000;
+
+/** Horloge et minuteries de la façade, injectables pour les tests. */
+export interface ChannelIOOptions {
+  now?: () => number;
+  timers?: Timers;
+}
 
 /** Ce que la façade attend d'une connexion, et rien de plus. */
 export interface ChannelSocket {
@@ -73,12 +91,31 @@ interface Live {
   socket: ShimSocket;
   handlers: Map<string, Handler>;
   rooms: Set<string>;
+  /** Dernier cadre reçu de ce client. */
+  lastSeen: number;
+  /** Le client bat le cœur (`clock:sync`) : son silence veut dire coupure. */
+  beating: boolean;
 }
 
 export class ChannelIO {
   private connection: ((socket: ShimSocket) => void) | null = null;
   private readonly live = new Map<string, Live>();
   private readonly rooms = new Map<string, Set<string>>();
+  private readonly now: () => number;
+  private readonly timers: Timers;
+  private sweepTimer: TimerHandle | null = null;
+
+  /**
+   * Le canal natif n'avait ni ping ni pong : un réseau tombé sans fermeture
+   * TCP laissait un siège « présent » indéfiniment. Un client qui bat le cœur
+   * (`clock:sync` toutes les 2 s) et se tait {@link HEARTBEAT_TIMEOUT_MS} est
+   * fermé ici : le câblage le marque absent, comme pour une vraie coupure. Un
+   * ancien client, qui ne bat pas, n'est jamais fermé pour son silence.
+   */
+  constructor(options: ChannelIOOptions = {}) {
+    this.now = options.now ?? (() => Date.now());
+    this.timers = options.timers ?? hostTimers;
+  }
 
   /** Le seul évènement de serveur qu'on imite. */
   on(event: 'connection', handler: (socket: ShimSocket) => void): void {
@@ -149,7 +186,7 @@ export class ChannelIO {
       },
     };
 
-    const entry: Live = { transport, socket, handlers, rooms };
+    const entry: Live = { transport, socket, handlers, rooms, lastSeen: this.now(), beating: false };
     this.live.set(id, entry);
     this.connection?.(socket);
 
@@ -174,7 +211,12 @@ export class ChannelIO {
     const entry = this.live.get(id);
     if (!entry) return;
 
+    entry.lastSeen = this.now();
     const frame = decodeClientFrame(raw);
+    if (frame?.e === 'clock:sync' && !entry.beating) {
+      entry.beating = true;
+      this.startSweep();
+    }
     // Un cadre illisible est ignoré : couper la connexion pour un octet de
     // travers ferait boucler un client déjà en peine.
     if (!frame) return;
@@ -204,6 +246,30 @@ export class ChannelIO {
       console.error('Demande en échec', frame.e, error);
       reply({ ok: false, error: 'Une erreur inattendue est survenue' });
     }
+  }
+
+  private startSweep(): void {
+    if (this.sweepTimer !== null) return;
+    const sweep = (): void => {
+      this.sweepTimer = null;
+      const now = this.now();
+      let beating = 0;
+      for (const [id, entry] of [...this.live]) {
+        if (!entry.beating) continue;
+        if (now - entry.lastSeen > HEARTBEAT_TIMEOUT_MS) {
+          this.detach(id);
+          try {
+            entry.transport.close();
+          } catch {
+            /* déjà fermé */
+          }
+        } else {
+          beating += 1;
+        }
+      }
+      if (beating > 0) this.sweepTimer = this.timers.set(sweep, SWEEP_MS);
+    };
+    this.sweepTimer = this.timers.set(sweep, SWEEP_MS);
   }
 
   private dropFromRoom(id: string, room: string): void {

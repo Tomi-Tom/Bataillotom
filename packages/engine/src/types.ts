@@ -24,7 +24,7 @@ export function elementAt<T>(items: readonly T[], index: number, label: string):
 
 import type { Card, Rank } from './deck.js';
 
-/** Les huit variantes cochables. */
+/** Les dix variantes cochables (huit historiques, plus R18 et R22). */
 export interface RoomOptions {
   /** Pénalité figure : As=4, R=3, D=2, V=1, Joker=5. */
   figuresPaient: boolean;
@@ -42,6 +42,18 @@ export interface RoomOptions {
   slapIn: boolean;
   /** 2 paquets de 32 (64 cartes). */
   deuxJeux: boolean;
+  /**
+   * R18 : les déclencheurs comptent aussi pendant un défi (usage courant de la
+   * bataille corse). La claque gagnante annule le défi ; si personne ne tape,
+   * le défi reprend là où il en était. Désactivée : règle maison D5, taper en
+   * défi brûle une carte.
+   */
+  claqueEnDefi: boolean;
+  /**
+   * R22 : à l'expiration d'une fenêtre, le joueur suivant prend la main.
+   * Désactivée : le joueur qui a révélé le déclencheur rejoue d'office.
+   */
+  suivantApresFenetre: boolean;
 }
 
 /** Phase courante de la partie. 5 valeurs (spec 3.1). */
@@ -96,6 +108,12 @@ export type Action =
   | { type: 'slap'; retard?: readonly number[] }
   | { type: 'timeout-pose' }
   | { type: 'timeout-defi' }
+  /**
+   * La fenêtre de tap s'est fermée sans que personne la gagne (R22). Le
+   * serveur, qui tient l'horloge, l'annonce ; le moteur décide de la suite :
+   * éliminations, fin de partie, puis qui pose.
+   */
+  | { type: 'tap-window-expired' }
   | { type: 'forfait'; seat: number };
 
 export type GameEvent =

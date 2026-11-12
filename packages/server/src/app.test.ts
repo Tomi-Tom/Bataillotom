@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { attachGame } from './app.js';
-import { TAP_ARBITRATION_MS, type GameState } from '@bataillotom/engine';
+import { TAP_MAX_OVERHEAD_MS, TAP_MIN_REACTION_MS, type GameState } from '@bataillotom/engine';
 import { TEMPO_MIN_MS } from './timing.js';
 
 /**
@@ -248,18 +248,19 @@ describe('protocole — tap', () => {
 
     const first: any[] = [];
     const second: any[] = [];
-    vi.advanceTimersByTime(250);
-    a.send('game:slap', {}, (res: any) => first.push(res));
+    const open = room.tapWindowOpenAt!;
+    vi.advanceTimersByTime(500);
+    a.send('game:slap', { vu: open + 100, at: open + 400 }, (res: any) => first.push(res));
     vi.advanceTimersByTime(35);
-    b.send('game:slap', {}, (res: any) => second.push(res));
+    b.send('game:slap', { vu: open + 100, at: open + 435 }, (res: any) => second.push(res));
 
     // Rien n'est rendu tant que l'arbitrage court : c'est le prix d'un verdict
     // juste, et il est publié dans `waitedMs`.
     expect(first).toHaveLength(0);
     expect(second).toHaveLength(0);
 
-    vi.advanceTimersByTime(TAP_ARBITRATION_MS + 5);
-    expect(first[0]).toMatchObject({ ok: true, won: true, retard: 0 });
+    vi.advanceTimersByTime(TAP_MAX_OVERHEAD_MS);
+    expect(first[0]).toMatchObject({ ok: true, outcome: 'gagne', won: true, retard: 0 });
     expect(second[0]).toMatchObject({ ok: true, won: false, retard: 35 });
     expect(second[0].waitedMs).toBeGreaterThan(0);
     expect(room.state!.slapWinner).toBe(0);
@@ -280,8 +281,10 @@ describe('protocole — tap', () => {
     b.clear();
 
     a.send('game:slap', {}, () => undefined);
-    vi.advanceTimersByTime(TAP_ARBITRATION_MS + 5);
+    vi.advanceTimersByTime(TAP_MIN_REACTION_MS + TAP_MAX_OVERHEAD_MS + 5);
 
+    const verdict = b.inbox().find((m) => m.event === 'game:verdict');
+    expect(verdict?.payload.verdict).toMatchObject({ kind: 'claque', winner: 0 });
     const events = b.inbox().filter((m) => m.event === 'game:event');
     expect(events.some((m) => m.payload.event.type === 'slap-resolved')).toBe(true);
     expect(events.some((m) => m.payload.event.type === 'pile-won')).toBe(true);

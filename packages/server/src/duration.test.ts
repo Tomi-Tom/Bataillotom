@@ -49,7 +49,7 @@ function simulateDurationMs(playerCount: number, seed: number): number {
       }
       if (tapper === null) {
         elapsedMs += TAP_WINDOW_MS;
-        state = applyAction(state, { type: 'timeout-pose' }, rng).state;
+        state = applyAction(state, { type: 'tap-window-expired' }, rng).state;
         continue;
       }
       elapsedMs += botReactionMs('correct') + TAP_ARBITRATION_MS;

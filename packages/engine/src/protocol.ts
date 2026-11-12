@@ -1,5 +1,6 @@
 import type { GameEvent } from './types.js';
 import type { GameView } from './views.js';
+import type { Beat } from './pacing.js';
 
 /**
  * Protocole réseau — contrat typé des events échangés entre le client et le
@@ -134,31 +135,132 @@ export const MAX_NAME_LENGTH = 14;
 export const RECONNECT_GRACE_MS = 60_000;
 
 /**
- * Fenêtre de grâce d'arbitrage du tap, en millisecondes.
+ * Grâce de fin de fenêtre, en millisecondes.
  *
- * Le premier tap **reçu** n'est pas le premier tap **parti** : deux joueurs sur
- * deux réseaux différents n'ont pas le même trajet jusqu'au serveur, et
- * arbitrer sur le premier paquet arrivé revenait à arbitrer sur la latence.
- * Le serveur collecte donc les taps pendant ce court délai, puis désigne le
- * gagnant au plus petit horodatage serveur et publie les écarts RÉELS entre
- * les tappeurs — « tu as perdu de 40 ms » doit être vrai (R19).
- *
- * Le choix de 100 ms tient en deux bornes :
- *
- * - **plancher** : il faut couvrir la dispersion des trajets réseau entre
- *   joueurs d'une même table. En France, entre deux accès grand public, l'écart
- *   d'aller simple dépasse rarement quelques dizaines de millisecondes ; en
- *   dessous de ~80 ms on se remettrait à arbitrer sur le réseau plutôt que sur
- *   le geste.
- * - **plafond** : c'est un délai ajouté à la réponse ressentie par le tappeur.
- *   Au-delà de ~120 ms, l'accusé cesse d'être perçu comme la conséquence
- *   immédiate du geste, et le tas répondrait « mou ».
- *
- * 100 ms est le milieu de cette fourchette, et reste très inférieur à la
- * fenêtre de tap elle-même (1500 ms) : arbitrer plus lentement ne rallonge
- * jamais la partie, seulement le verdict.
+ * Un tap parti juste avant l'échéance arrive après elle. Le serveur garde
+ * donc la fenêtre ouverte ce délai de plus, mais n'y accepte que les taps
+ * dont l'heure déclarée ({@link SlapPayload.at}) tombe avant l'échéance
+ * publiée — les autres sont « trop tard », sans carte brûlée.
  */
 export const TAP_ARBITRATION_MS = 100;
+
+/* ------------------------------------------------------------------ */
+/* Équité de la claque                                                 */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Arbitrage compensé (R33).
+ *
+ * Le serveur ne classe plus les taps à l'heure de réception — c'était classer
+ * sur la latence : un joueur en 4G perdait 13 % des claques qu'il avait
+ * gagnées du doigt. Chaque tap est classé sur un **score** : le temps de
+ * réaction du joueur, depuis l'apparition de la carte chez lui.
+ *
+ * - le client mesure, dans l'horloge du serveur ({@link ClockSync}), l'instant
+ *   où la carte est devenue lisible (`vu`) et celui du doigt (`at`) ;
+ * - le serveur observe `écoulé = réception − ouverture` ; ce qui sépare écoulé
+ *   et réaction déclarée (`at − vu`) est le réseau et l'affichage ;
+ * - ce surcoût n'est crédité que jusqu'à une **allocation** : aller-retour
+ *   mesuré + vol de la carte + 60 ms, plafonnée à {@link TAP_MAX_OVERHEAD_MS} ;
+ * - score = max({@link TAP_MIN_REACTION_MS}, écoulé − surcoût crédité).
+ *
+ * Garde-fou : un tricheur qui ment sur `vu` et `at` ne gagne au plus que la
+ * différence entre son vrai surcoût et l'allocation, jamais plus de
+ * {@link TAP_MAX_OVERHEAD_MS}, et ne descend jamais sous
+ * {@link TAP_MIN_REACTION_MS}. Un tap sans horodatage (ancien client) reçoit
+ * l'allocation de son siège, comme un client honnête.
+ *
+ * À score égal, le gagnant est tiré au sort : le plus petit siège (l'hôte)
+ * ne gagne plus toutes les égalités.
+ */
+export const TAP_MIN_REACTION_MS = 100;
+export const TAP_MAX_OVERHEAD_MS = 300;
+/** Aller-retour supposé d'un siège qui n'a encore rien mesuré. */
+export const TAP_DEFAULT_RTT_MS = 120;
+/** Part de l'allocation réservée à l'affichage, au-delà du vol de la carte. */
+export const TAP_DISPLAY_SLACK_MS = 60;
+
+/** Ce que porte un tap. Tout est facultatif : un ancien client n'envoie rien. */
+export interface SlapPayload {
+  /** Heure du doigt sur le tas, dans l'horloge du serveur (estimée par le client). */
+  readonly at?: number;
+  /** Heure où la carte du déclencheur est devenue lisible, horloge du serveur. */
+  readonly vu?: number;
+  /** Ignoré, gardé pour les clients déployés. */
+  readonly retard?: readonly number[];
+}
+
+/**
+ * Issue d'un tap, telle que le serveur l'a tranchée.
+ *
+ * - `gagne` : le tas est à lui ;
+ * - `double` : il a tapé dans la fenêtre, quelqu'un a été plus rapide ;
+ * - `trop-tard` : le tas était déjà pris, ou la fenêtre close ; rien de perdu ;
+ * - `faux-tap` : pas de déclencheur ; une carte brûlée (ou l'élimination) ;
+ * - `ignore` : tap répété avalé par l'anti-rafale, rien ne se passe ;
+ * - `refuse` : un éliminé sans retour en tapant possible.
+ */
+export type TapOutcome = 'gagne' | 'double' | 'trop-tard' | 'faux-tap' | 'ignore' | 'refuse';
+
+/** Accusé d'un tap. */
+export interface SlapAckResult {
+  readonly ok: true;
+  readonly outcome: TapOutcome;
+  /** Raccourci de `outcome === 'gagne'`, gardé pour les clients déployés. */
+  readonly won: boolean;
+  /** Écart au gagnant en ms (0 pour le gagnant). */
+  readonly retard: number;
+  /** Temps pendant lequel le serveur a retenu la réponse. */
+  readonly waitedMs: number;
+  /** Une carte de ce joueur a été brûlée. */
+  readonly brule: boolean;
+  /** Le score retenu (réaction compensée), quand le tap a été arbitré. */
+  readonly reactionMs: number | null;
+}
+
+/** Un tappeur, dans le verdict diffusé à toute la table. */
+export interface VerdictTap {
+  readonly seat: number;
+  readonly outcome: TapOutcome;
+  /** Réaction compensée retenue par l'arbitre. */
+  readonly reactionMs: number;
+  /** Écart au gagnant (0 pour lui). */
+  readonly ecartMs: number;
+}
+
+/**
+ * Verdict officiel, diffusé à toute la table (`game:verdict`) : le client ne
+ * devine plus rien.
+ */
+export type TapVerdict =
+  | {
+      readonly kind: 'claque';
+      readonly winner: number;
+      /** Cartes ramassées (tas + brûlées). */
+      readonly count: number;
+      /** Tous les tappeurs de la fenêtre, du plus rapide au plus lent. */
+      readonly taps: readonly VerdictTap[];
+    }
+  | { readonly kind: 'faux-tap'; readonly seat: number; readonly brule: boolean; readonly elimine: boolean }
+  | { readonly kind: 'trop-tard'; readonly seat: number; readonly ecartMs: number };
+
+/**
+ * Synchronisation d'horloge (`clock:sync`) et battement de cœur.
+ *
+ * Le client envoie `c` (son horloge) et `r` (son dernier aller-retour mesuré) ;
+ * le serveur rend `s`, son horloge. Le client en tire
+ * `rtt = maintenant − c` et `décalage = s − (c + rtt / 2)`, garde l'échantillon
+ * au plus petit aller-retour, et estime l'heure du serveur par
+ * `Date.now() + décalage`. Toutes les {@link HEARTBEAT_INTERVAL_MS} ; sans
+ * réponse pendant {@link HEARTBEAT_TIMEOUT_MS}, la liaison est perdue.
+ */
+export interface ClockSync {
+  readonly c: number;
+  readonly r?: number;
+}
+
+export const HEARTBEAT_INTERVAL_MS = 2_000;
+export const HEARTBEAT_TIMEOUT_MS = 5_000;
 
 /** Niveau d'un robot serveur : uniquement son temps de réaction. */
 export type BotLevel = 'debonnaire' | 'correct' | 'sale';
@@ -262,23 +364,22 @@ export type ClientToServerEvents = {
   /** Pose la carte du dessus. Pas d'ack : le résultat arrive via game:event. */
   'game:pose': () => void;
   /**
-   * Tape sur le tas. `retard` est ignoré : seul l'horodatage serveur fait foi
-   * (R19), le champ ne survit que pour ne pas casser les clients déployés.
+   * Tape sur le tas, avec l'heure du doigt et celle de l'apparition de la
+   * carte ({@link SlapPayload}) pour l'arbitrage compensé.
    *
-   * L'accusé est **retenu le temps de l'arbitrage** ({@link TAP_ARBITRATION_MS})
-   * quand le tap tombe dans une fenêtre ouverte : c'est le prix d'un verdict
-   * juste. Il rend alors `won`, le `retard` réel sur le gagnant, et `waitedMs`
-   * — le temps que le serveur a gardé la réponse, à retrancher de l'aller-retour
-   * mesuré au navigateur sous peine de croire le réseau mauvais.
+   * L'accusé est **retenu le temps de l'arbitrage** quand le tap tombe dans
+   * une fenêtre ouverte. Il rend l'issue officielle (`outcome`), l'écart au
+   * gagnant, si une carte a été brûlée, et `waitedMs` — le temps que le
+   * serveur a gardé la réponse, à retrancher de l'aller-retour mesuré.
    */
   'game:slap': (
-    payload: { retard?: readonly number[] },
-    ack: (
-      res:
-        | { ok: true; won: boolean; retard: number; waitedMs: number }
-        | { ok: true }
-        | { ok: false; error: string },
-    ) => void,
+    payload: SlapPayload,
+    ack: (res: SlapAckResult | { ok: true } | { ok: false; error: string }) => void,
+  ) => void;
+  /** Horloge et battement de cœur (voir {@link ClockSync}). */
+  'clock:sync': (
+    payload: ClockSync,
+    ack: (res: { ok: true; c: number; s: number } | { ok: false; error: string }) => void,
   ) => void;
   /** Quitte la table volontairement (le jeton est oublié : pas de reprise). */
   'room:leave': () => void;
@@ -332,8 +433,16 @@ export type ServerToClientEvents = {
       reconnectGraceMs: number;
     },
   ) => void;
-  /** Évènement de jeu + vue à jour (carte posée, tap résolu, défi…). */
-  'game:event': (payload: StatePayload & { event: GameEvent; view: GameView }) => void;
+  /**
+   * Évènement de jeu + vue à jour (carte posée, tap résolu, défi…).
+   *
+   * Un pas de jeu en produit plusieurs, émis d'un trait. `view` est l'état
+   * FINAL du pas ; `beat` dit où se place cet évènement dans le récit
+   * (`atMs`, `holdMs` depuis la réception du premier) et ce que montre la
+   * table à ce moment-là (`pile`, `burnedCount`, `handCounts`). Le client
+   * raconte le pas en suivant les `beat`, et n'applique `view` qu'à la fin.
+   */
+  'game:event': (payload: StatePayload & { event: GameEvent; view: GameView; beat?: Beat }) => void;
   /** Un siège a quitté la table. */
   'room:leave': (payload: { seat: number }) => void;
   /** Ce siège a été expulsé. Le client affiche la raison. */
@@ -348,6 +457,8 @@ export type ServerToClientEvents = {
    * refus étaient parfaitement muets.
    */
   'notice': (payload: { message: string; tone: 'info' | 'error' }) => void;
+  /** Verdict officiel d'une claque, d'un faux tap ou d'un tap trop tardif. */
+  'game:verdict': (payload: { verdict: TapVerdict; serverNow: number }) => void;
 };
 
 /**

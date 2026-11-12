@@ -4,7 +4,7 @@ import type { GameState, RoomOptions } from './types.js';
 
 const OPTS: RoomOptions = {
   figuresPaient: true, sandwich: true, suite: true, mariage: true,
-  topBottom: true, quatreMemes: true, slapIn: true, deuxJeux: false,
+  topBottom: true, quatreMemes: true, slapIn: true, deuxJeux: false, claqueEnDefi: false, suivantApresFenetre: false,
 };
 
 function makeState(partial: Partial<GameState> & Pick<GameState, 'playerCount' | 'turn' | 'phase' | 'hands' | 'pile' | 'eliminated'>): GameState {

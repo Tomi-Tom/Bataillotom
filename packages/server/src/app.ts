@@ -7,7 +7,7 @@ import type {
   GameState,
 } from '@bataillotom/engine';
 import { RECONNECT_GRACE_MS } from '@bataillotom/engine';
-import { viewFor } from '@bataillotom/engine';
+import { narrate, viewFor } from '@bataillotom/engine';
 import { RoomManager, Room } from './rooms.js';
 
 /**
@@ -46,8 +46,8 @@ export function attachGame(
 ): RoomManager {
   const mgr = new RoomManager();
 
-  mgr.onStep = (room, step) => {
-    broadcastStep(room, step);
+  mgr.onStep = (room, step, before) => {
+    broadcastStep(room, step, before);
   };
   // Changement sans pas de jeu (salon, absence, robot) : on repousse l'état.
   mgr.onSync = (room) => {
@@ -62,6 +62,15 @@ export function attachGame(
     }
     const target = room.seats[seat]?.socketId;
     if (target) io.to(target).emit('notice', { message, tone });
+  };
+
+  // Verdict officiel d'un tap : toute la table le reçoit, le client n'a plus
+  // rien à deviner (qui a gagné, qui est doublé et de combien, qui a brûlé).
+  mgr.onVerdict = (room, verdict) => {
+    const serverNow = Date.now();
+    for (const entry of room.seats) {
+      if (entry?.socketId) io.to(entry.socketId).emit('game:verdict', { verdict, serverNow });
+    }
   };
 
   io.on('connection', (socket) => {
@@ -135,7 +144,16 @@ export function attachGame(
     socket.on('game:slap', (payload, ack) => {
       // L'accusé est confié au manager : dans une fenêtre ouverte il est retenu
       // le temps de l'arbitrage, puis rendu avec l'écart RÉEL au gagnant.
-      mgr.handleSlap(socket, payload?.retard, ack);
+      mgr.handleSlap(socket, payload, ack);
+    });
+
+    // Horloge et battement de cœur : le client y apprend l'heure du serveur
+    // (pour dater ses taps) et y signale son aller-retour (qui borne la
+    // compensation de son siège).
+    socket.on('clock:sync', (payload, ack) => {
+      const c = typeof payload?.c === 'number' && Number.isFinite(payload.c) ? payload.c : 0;
+      mgr.noteRtt(socket, payload?.r);
+      ack({ ok: true, c, s: Date.now() });
     });
 
     socket.on('room:leave', () => {
@@ -204,7 +222,7 @@ export function attachGame(
    * diffusé comme un `room:state`, sans quoi il ne sortait pas du serveur —
    * c'était le bug qui forçait le client à sonder l'état en boucle.
    */
-  function broadcastStep(room: Room, step: { state: GameState; events: GameEvent[] }): void {
+  function broadcastStep(room: Room, step: { state: GameState; events: GameEvent[] }, before: GameState): void {
     if (step.events.length === 0) {
       broadcastRoomState(room.code);
       return;
@@ -212,13 +230,18 @@ export function attachGame(
     const gameOver = step.state.phase === 'over';
     const serverNow = Date.now();
     const deadline = room.deadline();
+    // Chaque événement porte l'état du tas à SON moment et sa place dans le
+    // récit : la vue, elle, est l'état final (tas déjà vide après un défi
+    // perdu). Sans ces temps, le client ne pouvait pas montrer la dernière
+    // carte d'un défi perdu (audit de la table, constat 1).
+    const beats = narrate(before, step.events);
     for (let seat = 0; seat < room.seats.length; seat++) {
       const s = room.seats[seat];
       if (!s?.socketId) continue;
       const view = viewFor(step.state, seat);
-      for (const event of step.events) {
-        io.to(s.socketId).emit('game:event', { event, view, serverNow, deadline });
-      }
+      step.events.forEach((event, index) => {
+        io.to(s.socketId!).emit('game:event', { event, view, serverNow, deadline, beat: beats[index]! });
+      });
       if (gameOver && step.events.some((e) => e.type === 'game-over')) {
         io.to(s.socketId).emit('game:over', { view, serverNow, deadline });
       }

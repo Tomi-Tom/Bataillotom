@@ -81,7 +81,7 @@ function connected() {
     const socket = fakeSocket();
     sockets.push(socket);
     return socket;
-  }, timers);
+  }, timers, { heartbeat: false });
   sockets[0]!.open();
   return { channel, timers, sockets, socket: () => sockets[sockets.length - 1]! };
 }
@@ -148,7 +148,7 @@ describe('channel — demandes et accusés', () => {
 
   it('refuse d’émettre sans connexion', async () => {
     const timers = fakeTimers();
-    const channel = new Channel(() => fakeSocket(), timers);
+    const channel = new Channel(() => fakeSocket(), timers, { heartbeat: false });
     await expect(channel.request('room:join', {})).rejects.toThrow('Pas de connexion au serveur');
   });
 
@@ -183,7 +183,7 @@ describe('channel — le chemin court du tap', () => {
 
   it('ne rappelle rien quand la connexion est morte', () => {
     const timers = fakeTimers();
-    const channel = new Channel(() => fakeSocket(), timers);
+    const channel = new Channel(() => fakeSocket(), timers, { heartbeat: false });
     const seen: unknown[] = [];
     // Un tap sans écho n'a pas besoin d'un message d'erreur : il a besoin que
     // la partie continue.
@@ -227,7 +227,7 @@ describe('channel — les évènements sans accusé', () => {
   });
 
   it('ne jette pas quand la connexion est absente', () => {
-    const channel = new Channel(() => fakeSocket(), fakeTimers());
+    const channel = new Channel(() => fakeSocket(), fakeTimers(), { heartbeat: false });
     expect(() => channel.notify('room:leave', undefined)).not.toThrow();
   });
 });
@@ -257,7 +257,7 @@ describe('channel — écoute', () => {
       const socket = fakeSocket();
       sockets.push(socket);
       return socket;
-    }, timers);
+    }, timers, { heartbeat: false });
 
     const journal: string[] = [];
     channel.on('connect', (() => journal.push('connect')) as never);
@@ -386,5 +386,91 @@ describe('channel — horloge de l’hôte', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Battement de cœur et horloge                                        */
+/* ------------------------------------------------------------------ */
+
+describe('channel — battement de cœur', () => {
+  function beating() {
+    let now = 1_000;
+    const timers = fakeTimers();
+    const sockets: FakeSocket[] = [];
+    const channel = new Channel(
+      () => {
+        const socket = fakeSocket();
+        sockets.push(socket);
+        return socket;
+      },
+      timers,
+      { now: () => now },
+    );
+    sockets[0]!.open();
+    const tick = (ms: number): void => {
+      for (let t = 0; t < ms; t += 100) {
+        now += 100;
+        timers.advance(100);
+      }
+    };
+    return { channel, sockets, tick, setNow: (v: number) => (now = v), getNow: () => now };
+  }
+
+  it('envoie un clock:sync dès la première seconde puis toutes les 2 s, et en tire l’heure du serveur', () => {
+    const { channel, sockets, tick, getNow } = beating();
+    tick(1_000);
+    const syncs = sockets[0]!.requests().filter((r) => r.e === 'clock:sync');
+    expect(syncs).toHaveLength(1);
+    const sent = (syncs[0]!.d as { c: number }).c;
+    tick(100); // 100 ms d'aller-retour
+    // Le serveur a 5 000 ms d'avance sur le client.
+    sockets[0]!.deliver(encodeFrame({ t: 'ack', id: syncs[0]!.id, r: { ok: true, c: sent, s: sent + 50 + 5_000 } }));
+    expect(channel.clock).toEqual({ offsetMs: 5_000, rttMs: 100 });
+    expect(channel.serverNow()).toBe(getNow() + 5_000);
+    tick(2_000);
+    expect(sockets[0]!.requests().filter((r) => r.e === 'clock:sync')).toHaveLength(2);
+  });
+
+  it('déclare la liaison perdue après 5 s de silence, puis rouvre', () => {
+    const { channel, sockets, tick } = beating();
+    const lost = vi.fn();
+    channel.on('disconnect', lost);
+    tick(2_000);
+    const [sync] = sockets[0]!.requests();
+    sockets[0]!.deliver(encodeFrame({ t: 'ack', id: sync!.id, r: { ok: true, c: 0, s: 0 } }));
+    // Plus rien ne revient, et le navigateur ne voit aucune fermeture.
+    tick(5_000);
+    expect(lost).not.toHaveBeenCalled();
+    tick(1_100);
+    expect(lost).toHaveBeenCalledTimes(1);
+    expect(channel.connected).toBe(false);
+    expect(sockets[0]!.closed).toBe(true);
+    tick(600);
+    expect(sockets).toHaveLength(2);
+  });
+
+  it('ne surveille pas un serveur qui n’a jamais répondu à un battement', () => {
+    const { channel, tick } = beating();
+    const lost = vi.fn();
+    channel.on('disconnect', lost);
+    tick(20_000);
+    expect(lost).not.toHaveBeenCalled();
+    expect(channel.connected).toBe(true);
+  });
+
+  it('un refus « Demande inconnue » d’un ancien serveur compte comme une réponse', () => {
+    const { channel, sockets, tick } = beating();
+    tick(2_000);
+    const [sync] = sockets[0]!.requests();
+    sockets[0]!.deliver(encodeFrame({ t: 'ack', id: sync!.id, r: { ok: false, error: 'Demande inconnue' } }));
+    expect(channel.clock).toBeNull();
+    // Le serveur répond à chaque battement : jamais perdu.
+    for (let i = 0; i < 10; i++) {
+      tick(2_000);
+      const last = sockets[0]!.requests().at(-1)!;
+      sockets[0]!.deliver(encodeFrame({ t: 'ack', id: last.id, r: { ok: false, error: 'Demande inconnue' } }));
+    }
+    expect(channel.connected).toBe(true);
   });
 });

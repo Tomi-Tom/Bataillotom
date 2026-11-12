@@ -7,6 +7,11 @@ import {
   viewFor,
   sanitizeOptions,
   createSeededRng,
+  detectTriggers,
+  displayHold,
+  primaryTrigger,
+  tapWindowMs,
+  TAP_WINDOW_MAX_MS,
   MAX_NAME_LENGTH,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -17,18 +22,34 @@ import {
   type GameState,
   type GameStep,
   type GameView,
+  type GameEvent,
   type RoomOptions,
   type Rng,
   type SeatInfo,
   IllegalActionError,
+  POSE_MS,
+  TAP_DEFAULT_RTT_MS,
+  TAP_DISPLAY_SLACK_MS,
+  TAP_MAX_OVERHEAD_MS,
+  TAP_MIN_REACTION_MS,
+  rankOf,
+  NATURAL_RANK_ORDER,
+  type SlapAckResult,
+  type SlapPayload,
+  type TapOutcome,
+  type TapVerdict,
+  type VerdictTap,
 } from '@bataillotom/engine';
 import {
   TURN_TIMEOUT_MS,
   TEMPO_MIN_MS,
   TAP_WINDOW_MS,
   DEFI_TIMEOUT_MS,
+  botFalseTaps,
+  botPath,
   botPoseMs,
   botReactionMs,
+  botSpots,
 } from './timing.js';
 
 /** Noms de baptême des robots serveur. */
@@ -58,12 +79,7 @@ export function sanitizeName(raw: unknown, seat: number): string {
 }
 
 /** Accusé de réception d'un tap. Peut être retenu le temps de l'arbitrage. */
-export type SlapAck = (
-  res:
-    | { ok: true; won: boolean; retard: number; waitedMs: number }
-    | { ok: true }
-    | { ok: false; error: string },
-) => void;
+export type SlapAck = (res: SlapAckResult | { ok: true } | { ok: false; error: string }) => void;
 
 /**
  * Siège d'une table.
@@ -90,12 +106,33 @@ export interface RoomSeat {
   lastPoseAt: number;
   /** Dernier tap de CE joueur hors fenêtre : le tempo R29/R38 s'étend au tap. */
   lastTapAt: number;
+  /** Aller-retour déclaré par le client (`clock:sync`), ou null. */
+  rttMs: number | null;
+  /** Second geste programmé d'un robot : sa claque, ou son faux tap. */
+  tapTimer: NodeJS.Timeout | null;
+  /** Dernière claque perdue par ce robot : il en pose un peu plus lentement. */
+  lostAt: number;
 }
 
-/** Tap en attente d'arbitrage (horodaté serveur à la réception). */
+/** Ce que le tappeur dit de son geste (voir `SlapPayload`). */
+export interface TapTiming {
+  /** Heure du doigt, horloge serveur. */
+  at?: number;
+  /** Heure où la carte est devenue lisible, horloge serveur. */
+  vu?: number;
+  /** Aller-retour du tappeur, s'il est connu mieux que par son siège. */
+  rttMs?: number;
+}
+
+/** Tap en attente d'arbitrage. */
 interface PendingTap {
   seat: number;
   receivedAt: number;
+  /** Réaction compensée : c'est elle qui classe (R33). */
+  score: number;
+  /** Départage des égalités, tiré au sort (imprévisible : un départage
+   *  déterministe se laisserait exploiter). */
+  tiebreak: number;
   ack?: SlapAck;
 }
 
@@ -117,8 +154,12 @@ export class Room {
   /** Ouverture de la fenêtre de tap courante, horloge serveur. */
   tapWindowOpenAt: number | null = null;
   tapDeadline: number | null = null;
+  /** Durée pleine de la fenêtre courante : elle dépend du déclencheur. */
+  tapWindowDurationMs: number = TAP_WINDOW_MS;
   pendingTaps: PendingTap[] = [];
   arbitrationTimer: NodeJS.Timeout | null = null;
+  /** Heure prévue de l'arbitrage en cours. */
+  arbitrationAt: number | null = null;
   tapWindowTimer: NodeJS.Timeout | null = null;
   /** Horodatage du tap gagnant de la dernière fenêtre résolue (écarts R19). */
   lastResolvedAt: number | null = null;
@@ -171,7 +212,7 @@ export class Room {
   deadline(): Deadline | null {
     const phase = this.state?.phase;
     if (phase === 'tap-window' && this.tapDeadline !== null) {
-      return { kind: 'tap', at: this.tapDeadline, durationMs: TAP_WINDOW_MS };
+      return { kind: 'tap', at: this.tapDeadline, durationMs: this.tapWindowDurationMs };
     }
     if (phase === 'defi' && this.defiDeadline !== null) {
       return { kind: 'defi', at: this.defiDeadline, durationMs: DEFI_TIMEOUT_MS };
@@ -218,7 +259,7 @@ export class RoomManager {
    * Diffusion d'un pas de jeu : appelé après chaque mutation d'état (action
    * joueur, minuterie, robot). `app.ts` le branche pour émettre events + vues.
    */
-  onStep: ((room: Room, step: GameStep) => void) | null = null;
+  onStep: ((room: Room, step: GameStep, before: GameState) => void) | null = null;
 
   /**
    * Diffusion d'un changement sans pas de jeu : arrivée, départ, absence,
@@ -230,6 +271,9 @@ export class RoomManager {
   onNotice:
     | ((room: Room, seat: number | null, message: string, tone: 'info' | 'error') => void)
     | null = null;
+
+  /** Verdict officiel d'un tap, pour toute la table (`game:verdict`). */
+  onVerdict: ((room: Room, verdict: TapVerdict) => void) | null = null;
 
   /** Génère un code court déterministe (pas de Math.random). */
   private newCode(): string {
@@ -421,11 +465,11 @@ export class RoomManager {
    * Gère un tap : horodatage serveur à la réception, puis arbitrage différé.
    *
    * Pendant une fenêtre ouverte, le tap n'est pas résolu tout de suite : il
-   * rejoint la file d'arbitrage et l'accusé est retenu (voir
-   * {@link TAP_ARBITRATION_MS}). Hors fenêtre, rien à arbitrer — c'est un
-   * « trop tard » (R20) ou un faux tap (R21), traité sur-le-champ.
+   * rejoint la file d'arbitrage et l'accusé est retenu. Hors fenêtre, rien à
+   * arbitrer — c'est un « trop tard » (R20) ou un faux tap (R21), traité
+   * sur-le-champ.
    */
-  handleSlap(socket: Socket, _clientRetard?: readonly number[], ack?: SlapAck): GameStep | null {
+  handleSlap(socket: Socket, payload?: SlapPayload | readonly number[], ack?: SlapAck): GameStep | null {
     const room = this.rooms.get(String(socket.data?.roomCode));
     if (!room?.state) {
       ack?.({ ok: true });
@@ -436,23 +480,66 @@ export class RoomManager {
       ack?.({ ok: true });
       return null;
     }
-    return this.recordTap(room, seat, room.now(), ack);
+    return this.recordTap(room, seat, room.now(), ack, readTiming(payload));
   }
 
-  private recordTap(room: Room, seat: number, receivedAt: number, ack?: SlapAck): GameStep | null {
+  /** Aller-retour mesuré par un client (`clock:sync`) : il borne sa compensation. */
+  noteRtt(socket: Socket, rttMs: unknown): void {
+    if (typeof rttMs !== 'number' || !Number.isFinite(rttMs)) return;
+    const room = this.rooms.get(String(socket.data?.roomCode));
+    const seat = room?.seatOf(socket.id);
+    if (!room || seat === null || seat === undefined) return;
+    const entry = room.seats[seat];
+    if (entry) entry.rttMs = Math.round(Math.min(1000, Math.max(0, rttMs)));
+  }
+
+  /**
+   * Score d'un tap : sa réaction compensée (R33, voir `protocol.ts`).
+   *
+   * Le surcoût réseau et affichage déclaré n'est crédité que jusqu'à
+   * l'allocation du siège ; le score ne descend jamais sous
+   * {@link TAP_MIN_REACTION_MS}.
+   */
+  private tapScore(room: Room, seat: number, receivedAt: number, timing: TapTiming): number {
+    const openAt = room.tapWindowOpenAt ?? receivedAt;
+    const elapsed = Math.max(0, receivedAt - openAt);
+    const rtt = timing.rttMs ?? room.seats[seat]?.rttMs ?? TAP_DEFAULT_RTT_MS;
+    const allowance = Math.min(TAP_MAX_OVERHEAD_MS, rtt + POSE_MS + TAP_DISPLAY_SLACK_MS);
+    let credited = allowance;
+    if (isTime(timing.at) && isTime(timing.vu) && timing.at >= timing.vu) {
+      const declared = Math.max(TAP_MIN_REACTION_MS, timing.at - timing.vu);
+      credited = Math.min(allowance, Math.max(0, elapsed - declared));
+    }
+    return Math.max(TAP_MIN_REACTION_MS, Math.round(elapsed - credited));
+  }
+
+  private recordTap(
+    room: Room,
+    seat: number,
+    receivedAt: number,
+    ack?: SlapAck,
+    timing: TapTiming = {},
+  ): GameStep | null {
     if (!room.state) {
       ack?.({ ok: true });
       return null;
     }
 
     if (room.state.phase === 'tap-window') {
-      room.pendingTaps.push({ seat, receivedAt, ack });
-      if (room.arbitrationTimer === null) {
-        room.arbitrationTimer = later(
-          () => room.manager?.resolveTaps(room),
-          TAP_ARBITRATION_MS,
-        );
+      // Dans la grâce de fin de fenêtre, seuls comptent les taps partis à temps.
+      const deadline = room.tapDeadline;
+      if (deadline !== null && receivedAt > deadline) {
+        const rtt = timing.rttMs ?? room.seats[seat]?.rttMs ?? TAP_DEFAULT_RTT_MS;
+        const pressedAt = isTime(timing.at) ? timing.at : receivedAt - rtt / 2;
+        if (pressedAt > deadline) {
+          ack?.(slapAck('trop-tard', { retard: Math.round(pressedAt - deadline) }));
+          this.onVerdict?.(room, { kind: 'trop-tard', seat, ecartMs: Math.round(pressedAt - deadline) });
+          return null;
+        }
       }
+      const score = this.tapScore(room, seat, receivedAt, timing);
+      room.pendingTaps.push({ seat, receivedAt, score, tiebreak: Math.random(), ack });
+      this.scheduleArbitration(room);
       return null;
     }
 
@@ -462,7 +549,7 @@ export class RoomManager {
     const entry = room.seats[seat];
     if (entry && receivedAt - entry.lastTapAt < TEMPO_MIN_MS) {
       this.onNotice?.(room, seat, 'Trop vite — un faux tap suffit.', 'error');
-      ack?.({ ok: true });
+      ack?.(slapAck('ignore'));
       return null;
     }
     if (entry) entry.lastTapAt = receivedAt;
@@ -470,27 +557,60 @@ export class RoomManager {
     // Hors fenêtre : l'écart se mesure sur le tap gagnant de la fenêtre
     // précédente, ce qui rend un « trop tard » chiffré et honnête (R20).
     const retard = this.lateRetard(room, seat, receivedAt);
+    const handBefore = room.state.hands[seat]?.length ?? 0;
     const step = this.apply(room, seat, (st, rng) =>
       applyAction(st, { type: 'slap', retard }, rng, seat),
     );
-    if (step === null) ack?.({ ok: true });
-    else ack?.({ ok: true, won: false, retard: retard[seat] ?? 0, waitedMs: 0 });
+    if (step === null) {
+      ack?.(slapAck('refuse'));
+      return null;
+    }
+    if (step.events.some((e) => e.type === 'false-slap')) {
+      const brule = (step.state.hands[seat]?.length ?? 0) < handBefore;
+      const elimine = step.events.some((e) => e.type === 'player-eliminated' && e.seat === seat);
+      ack?.(slapAck('faux-tap', { brule }));
+      this.onVerdict?.(room, { kind: 'faux-tap', seat, brule, elimine });
+    } else {
+      const ecartMs = retard[seat] ?? 0;
+      ack?.(slapAck('trop-tard', { retard: ecartMs }));
+      this.onVerdict?.(room, { kind: 'trop-tard', seat, ecartMs });
+    }
     return step;
   }
 
   /**
-   * Arbitre la fenêtre : gagnant au plus petit horodatage serveur, écarts réels.
+   * Programme l'arbitrage au plus tôt où le verdict ne peut plus changer.
    *
-   * Le premier tap **reçu** n'est pas le premier tap **parti** ; on collecte
-   * donc pendant {@link TAP_ARBITRATION_MS} avant de trancher. Si le moteur
-   * refuse le plus rapide — un éliminé sans slap-in disponible (R24) — le
-   * suivant hérite du tas, et les écarts sont recalculés sur lui.
+   * Un tap reçu plus tard ne peut avoir un meilleur score que s'il a eu plus
+   * de surcoût réseau : au plus {@link TAP_MAX_OVERHEAD_MS}. Passé
+   * `ouverture + meilleur score + plafond`, plus personne ne peut passer
+   * devant. En pratique, le gagnant attend son accusé quelques dizaines de ms.
+   */
+  private scheduleArbitration(room: Room): void {
+    const openAt = room.tapWindowOpenAt ?? room.now();
+    const best = Math.min(...room.pendingTaps.map((t) => t.score));
+    const resolveAt = Math.max(room.now(), openAt + best + TAP_MAX_OVERHEAD_MS);
+    if (room.arbitrationTimer !== null) {
+      if (room.arbitrationAt !== null && room.arbitrationAt <= resolveAt) return;
+      clearTimeout(room.arbitrationTimer);
+    }
+    room.arbitrationAt = resolveAt;
+    room.arbitrationTimer = later(() => room.manager?.resolveTaps(room), resolveAt - room.now());
+  }
+
+  /**
+   * Arbitre la fenêtre : gagnant au plus petit score (réaction compensée),
+   * égalités tirées au sort, écarts publiés.
+   *
+   * Si le moteur refuse le plus rapide — un éliminé sans slap-in disponible
+   * (R24) — le suivant hérite du tas, et les écarts sont recalculés sur lui.
    */
   resolveTaps(room: Room): void {
     if (room.arbitrationTimer) {
       clearTimeout(room.arbitrationTimer);
       room.arbitrationTimer = null;
     }
+    room.arbitrationAt = null;
     const taps = room.pendingTaps;
     room.pendingTaps = [];
     if (taps.length === 0) return;
@@ -499,12 +619,14 @@ export class RoomManager {
       return;
     }
 
-    // Tri stable : à horodatage égal, le siège le plus petit passe devant.
-    taps.sort((a, b) => a.receivedAt - b.receivedAt || a.seat - b.seat);
+    taps.sort((a, b) => a.score - b.score || a.tiebreak - b.tiebreak);
+    const pileCount = room.state.pile.length + room.state.burned.length;
 
     let winner: PendingTap | null = null;
+    const refused = new Set<number>();
     for (const candidate of taps) {
-      const retard = this.gaps(room, taps, candidate.receivedAt);
+      if (refused.has(candidate.seat)) continue;
+      const retard = this.gaps(room, taps, candidate.score);
       const step = this.apply(room, candidate.seat, (st, rng) =>
         applyAction(st, { type: 'slap', retard }, rng, candidate.seat),
       );
@@ -512,30 +634,41 @@ export class RoomManager {
         winner = candidate;
         break;
       }
+      refused.add(candidate.seat);
     }
 
     room.lastResolvedAt = winner?.receivedAt ?? room.tapWindowOpenAt;
 
+    // Tous les taps refusés (éliminés sans slap-in) alors que la fenêtre a
+    // déjà expiré pendant l'arbitrage : c'est à nous de la fermer, sinon
+    // plus aucune minuterie ne court et la table se fige.
+    if (winner === null && room.state?.phase === 'tap-window' && room.tapWindowTimer === null) {
+      this.apply(room, null, (st, rng) => applyAction(st, { type: 'tap-window-expired' }, rng));
+    }
+
     const at = room.now();
+    const outcomeOf = (seat: number): TapOutcome =>
+      winner !== null && winner.seat === seat ? 'gagne' : refused.has(seat) ? 'refuse' : 'double';
+    const seen = new Set<number>();
+    const verdictTaps: VerdictTap[] = [];
     for (const tap of taps) {
-      tap.ack?.({
-        ok: true,
-        won: winner !== null && winner.seat === tap.seat,
-        retard: winner === null ? 0 : Math.max(0, tap.receivedAt - winner.receivedAt),
-        // Le temps que le serveur a gardé la réponse : à retrancher de
-        // l'aller-retour mesuré au navigateur, sinon le joueur croit son
-        // réseau mauvais alors qu'il a seulement attendu l'arbitrage.
-        waitedMs: Math.max(0, at - tap.receivedAt),
-      });
+      const ecartMs = winner === null ? 0 : Math.max(0, tap.score - winner.score);
+      const outcome = outcomeOf(tap.seat);
+      tap.ack?.(slapAck(outcome, { retard: ecartMs, waitedMs: Math.max(0, at - tap.receivedAt), reactionMs: tap.score }));
+      if (seen.has(tap.seat)) continue;
+      seen.add(tap.seat);
+      verdictTaps.push({ seat: tap.seat, outcome, reactionMs: tap.score, ecartMs });
+      const entry = room.seats[tap.seat];
+      if (entry && outcome === 'double') entry.lostAt = at;
+    }
+    if (winner !== null) {
+      this.onVerdict?.(room, { kind: 'claque', winner: winner.seat, count: pileCount, taps: verdictTaps });
     }
   }
 
   /**
-   * Écarts de chaque tappeur au tap de référence, en millisecondes.
-   *
-   * Un joueur qui martèle compte pour son **premier** tap : c'est celui-là qui
-   * dit sa vitesse, et sans ce minimum le gagnant s'annoncerait en retard sur
-   * lui-même.
+   * Écarts de chaque tappeur au tap de référence, en millisecondes, sur les
+   * scores compensés. Un joueur qui martèle compte pour son meilleur tap.
    */
   private gaps(room: Room, taps: readonly PendingTap[], base: number): number[] {
     const retard = new Array<number>(room.state?.playerCount ?? 0).fill(0);
@@ -543,7 +676,7 @@ export class RoomManager {
     for (const tap of taps) {
       if (tap.seat >= retard.length || seen.has(tap.seat)) continue;
       seen.add(tap.seat);
-      retard[tap.seat] = Math.max(0, tap.receivedAt - base);
+      retard[tap.seat] = Math.max(0, tap.score - base);
     }
     return retard;
   }
@@ -560,7 +693,7 @@ export class RoomManager {
     const reference = room.lastResolvedAt ?? room.tapWindowOpenAt;
     if (reference === null || seat >= base.length) return base;
     const gap = receivedAt - reference;
-    if (gap < 0 || gap > TAP_WINDOW_MS * 2) return base;
+    if (gap < 0 || gap > TAP_WINDOW_MAX_MS * 2) return base;
     base[seat] = gap;
     return base;
   }
@@ -713,10 +846,12 @@ export class RoomManager {
    *
    * Appelé après chaque pas de jeu : les minuteries précédentes sont annulées
    * d'abord, sans quoi un robot jouerait deux fois pour une seule intention.
-   * `chooseAction` (moteur) décide de l'action ; le serveur ne décide que du
-   * moment — un robot qui taperait en 0 ms serait imbattable.
+   * `chooseAction` (moteur) dit s'il peut poser ou taper ; le serveur décide
+   * s'il repère le déclencheur, quand il tape (réseau et affichage simulés
+   * compris), et s'il se trompe (voir `timing.ts`).
    */
-  private scheduleBots(room: Room): void {
+  private scheduleBots(room: Room, holdMs = 0, events: readonly GameEvent[] = []): void {
+    const posed = events.some((e) => e.type === 'card-placed');
     for (let seat = 0; seat < room.seats.length; seat++) {
       const entry = room.seats[seat];
       if (!entry) continue;
@@ -724,25 +859,68 @@ export class RoomManager {
         clearTimeout(entry.botTimer);
         entry.botTimer = null;
       }
+      // Une claque déjà en route ne s'annule pas : le doigt est parti.
+      const tapInFlight = entry.tapTimer !== null && room.state?.phase === 'tap-window';
+      if (entry.tapTimer && !tapInFlight) {
+        clearTimeout(entry.tapTimer);
+        entry.tapTimer = null;
+      }
       if (!room.state || room.state.phase === 'over') continue;
       if (!entry.isBot && !entry.standIn) continue;
 
       const action = chooseAction(viewFor(room.state, seat), seat);
-      if (action === null) continue;
-
-      if (action.type === 'pose') {
-        entry.botTimer = later(() => room.manager?.botPose(room, seat), botPoseMs(entry.level));
-      } else if (action.type === 'slap') {
-        // Un robot ne tape qu'une fois par fenêtre.
-        if (room.pendingTaps.some((tap) => tap.seat === seat)) continue;
-        const openedAt = room.tapWindowOpenAt ?? room.now();
-        const elapsed = room.now() - openedAt;
+      if (action?.type === 'pose') {
+        const afterLoss = room.now() - entry.lostAt < 3000;
         entry.botTimer = later(
-          () => room.manager?.botSlap(room, seat),
-          botReactionMs(entry.level) - elapsed,
+          () => room.manager?.botPose(room, seat),
+          holdMs + botPoseMs(entry.level, Math.random, afterLoss),
         );
       }
+      if (room.state.phase === 'tap-window') {
+        if (tapInFlight || room.pendingTaps.some((tap) => tap.seat === seat)) continue;
+        if (action?.type === 'slap') this.scheduleBotSlap(room, seat);
+      } else if (posed) {
+        this.maybeBotFalseTap(room, seat);
+      }
     }
+  }
+
+  /** Un robot qui a repéré le déclencheur tape après son trajet complet. */
+  private scheduleBotSlap(room: Room, seat: number): void {
+    const entry = room.seats[seat]!;
+    const st = room.state!;
+    const trigger = primaryTrigger(detectTriggers(st.pile, st.burned, st.options)) ?? 'paire';
+    // Un éliminé guette moins bien le retour en jeu.
+    const eliminated = st.eliminated[seat] ?? false;
+    if (!botSpots(entry.level, trigger, Math.random) || (eliminated && Math.random() < 0.2)) return;
+    const path = botPath(Math.random);
+    const reaction = botReactionMs(entry.level, Math.random, trigger);
+    const openedAt = room.tapWindowOpenAt ?? room.now();
+    const vu = openedAt + path.downMs + path.displayMs;
+    const at = vu + reaction;
+    const arrival = at + path.upMs;
+    const timing: TapTiming = { vu, at, rttMs: path.downMs + path.upMs };
+    entry.tapTimer = later(() => room.manager?.botSlap(room, seat, timing), arrival - room.now());
+  }
+
+  /**
+   * Faux tap d'un robot : rare, plus fréquent quand le tas « ressemble » à un
+   * déclencheur (presque une suite, une paire masquée par un défi).
+   */
+  private maybeBotFalseTap(room: Room, seat: number): void {
+    const entry = room.seats[seat]!;
+    const st = room.state!;
+    if ((st.hands[seat]?.length ?? 0) === 0 || (st.eliminated[seat] ?? false)) return;
+    if (!botFalseTaps(entry.level, tempting(st.pile), Math.random)) return;
+    const path = botPath(Math.random);
+    const delay = path.downMs + path.displayMs + botReactionMs(entry.level, Math.random, 'suite') + path.upMs;
+    const actionCount = st.actionCount;
+    entry.tapTimer = later(() => {
+      entry.tapTimer = null;
+      // Le moment est passé : une autre carte est tombée entre-temps.
+      if (room.state?.actionCount !== actionCount) return;
+      room.manager?.recordTap(room, seat, room.now());
+    }, delay);
   }
 
   /** Un robot pose. Repasse par le même chemin qu'un humain (tempo compris). */
@@ -756,12 +934,12 @@ export class RoomManager {
   }
 
   /** Un robot tape. Même file d'arbitrage que les humains : aucun passe-droit. */
-  botSlap(room: Room, seat: number): void {
+  botSlap(room: Room, seat: number, timing: TapTiming = {}): void {
     const entry = room.seats[seat];
     if (!entry || (!entry.isBot && !entry.standIn)) return;
-    entry.botTimer = null;
+    entry.tapTimer = null;
     if (room.state?.phase !== 'tap-window') return;
-    this.recordTap(room, seat, room.now());
+    this.recordTap(room, seat, room.now(), undefined, timing);
   }
 
   // ── internes ───────────────────────────────────────────────────────────
@@ -780,6 +958,9 @@ export class RoomManager {
       botTimer: null,
       lastPoseAt: 0,
       lastTapAt: 0,
+      rttMs: null,
+      tapTimer: null,
+      lostAt: 0,
     };
   }
 
@@ -866,23 +1047,49 @@ export class RoomManager {
     fn: (state: GameState, rng: Rng) => GameStep,
   ): GameStep | null {
     if (!room.state) return null;
-    const previousPhase = room.state.phase;
+    const before = room.state;
+    const previousPhase = before.phase;
     try {
-      const step = fn(room.state, this.rng(room));
+      const step = fn(before, this.rng(room));
       room.state = step.state;
       this.armTimers(room, previousPhase);
-      this.scheduleBots(room);
-      this.onStep?.(room, step);
+      // Un robot attend que le récit du pas soit joué à l'écran (pacing.ts) :
+      // sinon il pose pendant que le tas vole encore vers le gagnant.
+      this.scheduleBots(room, displayHold(step.events), step.events);
+      this.onStep?.(room, step, before);
       return step;
     } catch (e) {
       if (e instanceof IllegalActionError) {
         // Action illégale : la table n'est pas cassée, mais le joueur a droit
         // à une explication — un refus muet est le pire des deux mondes.
-        if (actor !== null) this.onNotice?.(room, actor, e.message, 'error');
+        if (actor !== null) {
+          this.onNotice?.(room, actor, e.message, 'error');
+          return null;
+        }
+        // Une minuterie refusée par le moteur ne doit JAMAIS laisser la table
+        // sans minuterie : c'est ainsi qu'elle se figeait (audit n° 1). On
+        // le trace, et on réarme d'après la phase courante.
+        console.error(`[${room.code}] minuterie refusée par le moteur :`, e.message);
+        this.recover(room);
         return null;
       }
       throw e;
     }
+  }
+
+  /**
+   * Remet une table en état d'attendre quelque chose.
+   *
+   * Filet de sécurité, pas un chemin normal : toutes les minuteries sont
+   * nettoyées puis réarmées d'après la phase, de sorte qu'une partie en cours
+   * a toujours une échéance qui court.
+   */
+  private recover(room: Room): void {
+    this.clearTapWindow(room);
+    this.clearTurnTimer(room);
+    this.clearDefiTimer(room);
+    this.armTimers(room, null);
+    this.scheduleBots(room);
   }
 
   /**
@@ -931,9 +1138,17 @@ export class RoomManager {
 
   /** Ouvre la fenêtre de tap (R30) et publie son échéance. */
   private openTapWindow(room: Room): void {
+    const st = room.state;
+    const trigger = st ? primaryTrigger(detectTriggers(st.pile, st.burned, st.options)) : null;
+    room.tapWindowDurationMs = tapWindowMs(trigger);
     room.tapWindowOpenAt = room.now();
-    room.tapDeadline = room.tapWindowOpenAt + TAP_WINDOW_MS;
-    room.tapWindowTimer = later(() => room.manager?.onTapWindowTimeout(room), TAP_WINDOW_MS);
+    room.tapDeadline = room.tapWindowOpenAt + room.tapWindowDurationMs;
+    // L'échéance publiée est la vraie ; la minuterie attend la grâce en plus,
+    // pour qu'un tap parti à temps mais arrivé après ne soit pas un faux tap.
+    room.tapWindowTimer = later(
+      () => room.manager?.onTapWindowTimeout(room),
+      room.tapWindowDurationMs + TAP_ARBITRATION_MS,
+    );
   }
 
   private armTurnTimer(room: Room): void {
@@ -962,13 +1177,11 @@ export class RoomManager {
       this.resolveTaps(room);
       return;
     }
-    // Personne n'a tapé : le tour reprend (R22). Fermer la fenêtre est une
-    // décision du serveur — le moteur est sans horloge et ne peut pas la
-    // prendre : `timeout-pose` appliqué tel quel laisserait la partie en
-    // `tap-window` pour toujours, avec un anneau qui tourne dans le vide.
-    this.apply(room, null, (st, rng) =>
-      applyAction({ ...st, phase: 'pose' }, { type: 'timeout-pose' }, rng),
-    );
+    // Personne n'a tapé : le moteur ferme la fenêtre (R22). Il sait, lui, si
+    // le poseur a encore des cartes, qui est éliminé et si la partie est
+    // finie — forcer la phase d'ici figeait la table quand la dernière carte
+    // venait d'être posée (audit n° 1).
+    this.apply(room, null, (st, rng) => applyAction(st, { type: 'tap-window-expired' }, rng));
   }
 
   /** Timeout de tour : pose automatique (R28). */
@@ -1003,10 +1216,11 @@ export class RoomManager {
       clearTimeout(room.arbitrationTimer);
       room.arbitrationTimer = null;
     }
+    room.arbitrationAt = null;
     // Des taps restés en file ne seront jamais arbitrés : on libère leurs
     // accusés, sinon le client attend une réponse qui ne viendra pas.
     if (room.pendingTaps.length > 0) {
-      for (const tap of room.pendingTaps) tap.ack?.({ ok: true });
+      for (const tap of room.pendingTaps) tap.ack?.(slapAck('trop-tard'));
       room.pendingTaps = [];
     }
   }
@@ -1044,6 +1258,8 @@ export class RoomManager {
     entry.graceTimer = null;
     if (entry.botTimer) clearTimeout(entry.botTimer);
     entry.botTimer = null;
+    if (entry.tapTimer) clearTimeout(entry.tapTimer);
+    entry.tapTimer = null;
   }
 
   /**
@@ -1075,4 +1291,49 @@ function hashSeed(s: string): number {
     h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   }
   return h >>> 0;
+}
+
+/** Un horodatage utilisable venu du réseau. */
+function isTime(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+/** Ce que le serveur retient d'une charge utile de tap. */
+function readTiming(payload: unknown): TapTiming {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return {};
+  const raw = payload as Record<string, unknown>;
+  const timing: TapTiming = {};
+  if (isTime(raw.at)) timing.at = raw.at;
+  if (isTime(raw.vu)) timing.vu = raw.vu;
+  return timing;
+}
+
+/** Un accusé de tap complet. */
+function slapAck(
+  outcome: TapOutcome,
+  extra: { retard?: number; waitedMs?: number; brule?: boolean; reactionMs?: number | null } = {},
+): SlapAckResult {
+  return {
+    ok: true,
+    outcome,
+    won: outcome === 'gagne',
+    retard: extra.retard ?? 0,
+    waitedMs: extra.waitedMs ?? 0,
+    brule: extra.brule ?? false,
+    reactionMs: extra.reactionMs ?? null,
+  };
+}
+
+/**
+ * Un tas qui « ressemble » à un déclencheur sans en être un : deux valeurs
+ * voisines sur le dessus, ou une paire juste sous la carte du dessus.
+ */
+function tempting(pile: readonly string[]): boolean {
+  const n = pile.length;
+  if (n < 2) return false;
+  const top = NATURAL_RANK_ORDER[rankOf(pile[n - 1] as never)];
+  const prev = NATURAL_RANK_ORDER[rankOf(pile[n - 2] as never)];
+  if (Math.abs(top - prev) === 1) return true;
+  if (n >= 3 && rankOf(pile[n - 2] as never) === rankOf(pile[n - 3] as never)) return true;
+  return false;
 }

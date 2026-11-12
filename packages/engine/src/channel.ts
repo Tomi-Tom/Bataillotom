@@ -18,6 +18,7 @@
  */
 
 import type { ChannelAck } from './protocol.js';
+import { HEARTBEAT_INTERVAL_MS, HEARTBEAT_TIMEOUT_MS } from './protocol.js';
 import { decodeServerFrame, encodeFrame, NO_ACK } from './transport.js';
 
 /**
@@ -83,6 +84,31 @@ interface Pending {
 
 type Listener = (payload: never) => void;
 
+/** Réglages du canal. */
+export interface ChannelOptions {
+  /**
+   * Battement de cœur et synchronisation d'horloge (`clock:sync`). Actif par
+   * défaut : c'est lui qui rend visible une coupure que le navigateur ne
+   * remarque pas (aucune fermeture TCP), en production sur le Worker.
+   */
+  heartbeat?: boolean;
+  /** Horloge murale, injectable pour les tests. */
+  now?: () => number;
+}
+
+/** L'horloge du serveur, telle que le client l'estime. */
+export interface ClockEstimate {
+  /** À ajouter à l'horloge locale pour obtenir celle du serveur. */
+  readonly offsetMs: number;
+  /** Aller-retour de l'échantillon retenu (le plus court des derniers). */
+  readonly rttMs: number;
+}
+
+/** Échantillons gardés pour l'estimation de l'horloge. */
+const CLOCK_SAMPLES = 8;
+/** Fréquence de la surveillance : la coupure se voit entre 5 et 6 s. */
+const WATCH_MS = 1_000;
+
 export class Channel {
   private socket: SocketLike | null = null;
   /** Le zéro est réservé aux demandes sans accusé : on commence à un. */
@@ -96,11 +122,38 @@ export class Channel {
   /** Vrai entre l'ouverture effective et la coupure. */
   connected = false;
 
+  private readonly heartbeat: boolean;
+  private readonly now: () => number;
+  private watchTimer: TimerHandle | null = null;
+  private lastHeardAt = 0;
+  private lastPingAt = 0;
+  /** Le serveur a répondu à un battement : il le connaît, on peut le surveiller. */
+  private heartbeatProven = false;
+  private samples: ClockEstimate[] = [];
+
   constructor(
     private readonly open: () => SocketLike,
     private readonly timers: Timers = hostTimers,
+    options: ChannelOptions = {},
   ) {
+    this.heartbeat = options.heartbeat ?? true;
+    this.now = options.now ?? (() => Date.now());
     this.connectSocket();
+  }
+
+  /** Meilleure estimation de l'horloge du serveur, ou null tant qu'aucune mesure. */
+  get clock(): ClockEstimate | null {
+    let best: ClockEstimate | null = null;
+    for (const sample of this.samples) if (best === null || sample.rttMs < best.rttMs) best = sample;
+    return best;
+  }
+
+  /**
+   * L'heure du serveur, maintenant. C'est elle qui date un tap (`at`, `vu`)
+   * et qui lit une échéance (`deadline.at`).
+   */
+  serverNow(): number {
+    return this.now() + (this.clock?.offsetMs ?? 0);
   }
 
   /** Le nombre de réponses attendues. Sert aux tests et au diagnostic. */
@@ -200,6 +253,7 @@ export class Channel {
    */
   disconnect(): void {
     this.stopped = true;
+    this.stopWatch();
     if (this.retryTimer !== null) this.timers.clear(this.retryTimer);
     this.retryTimer = null;
     this.socket?.close();
@@ -244,6 +298,8 @@ export class Channel {
     socket.onopen = () => {
       this.connected = true;
       this.retryMs = RETRY_MIN_MS;
+      this.lastHeardAt = this.now();
+      this.startWatch();
       this.emit('connect');
     };
 
@@ -252,6 +308,8 @@ export class Channel {
     };
 
     socket.onclose = () => {
+      if (this.socket !== socket) return;
+      this.stopWatch();
       const wasConnected = this.connected;
       this.connected = false;
       this.socket = null;
@@ -277,6 +335,7 @@ export class Channel {
   }
 
   private receive(raw: unknown): void {
+    this.lastHeardAt = this.now();
     const frame = decodeServerFrame(raw);
     // Un message illisible est ignoré : il ne doit ni casser la partie en
     // cours, ni faire tomber la connexion sur laquelle elle repose.
@@ -292,6 +351,86 @@ export class Channel {
     this.pending.delete(frame.id);
     if (waiting.timer !== null) this.timers.clear(waiting.timer);
     waiting.settle(frame.r);
+  }
+
+  // ── battement de cœur ──────────────────────────────────────────────────
+
+  private startWatch(): void {
+    if (!this.heartbeat) return;
+    this.stopWatch();
+    this.lastPingAt = 0;
+    const tick = (): void => {
+      this.watchTimer = this.timers.set(tick, WATCH_MS);
+      this.watch();
+    };
+    this.watchTimer = this.timers.set(tick, WATCH_MS);
+  }
+
+  private stopWatch(): void {
+    if (this.watchTimer !== null) this.timers.clear(this.watchTimer);
+    this.watchTimer = null;
+  }
+
+  /**
+   * Un battement : un `clock:sync` toutes les {@link HEARTBEAT_INTERVAL_MS},
+   * et la liaison déclarée perdue après {@link HEARTBEAT_TIMEOUT_MS} sans un
+   * mot du serveur. On ne surveille qu'un serveur qui a déjà répondu à un
+   * battement : un ancien serveur qui ne le connaîtrait pas ne doit pas faire
+   * boucler les reconnexions — et même un refus (« Demande inconnue ») compte
+   * comme une réponse.
+   */
+  private watch(): void {
+    const now = this.now();
+    if (this.heartbeatProven && now - this.lastHeardAt > HEARTBEAT_TIMEOUT_MS) {
+      this.lose();
+      return;
+    }
+    if (now - this.lastPingAt >= HEARTBEAT_INTERVAL_MS) {
+      this.lastPingAt = now;
+      this.ping(now);
+    }
+  }
+
+  private ping(sentAt: number): void {
+    const id = this.send('clock:sync', { c: sentAt, r: this.clock?.rttMs });
+    if (id === null) return;
+    this.pending.set(id, {
+      timer: null,
+      abort: null,
+      settle: (result) => {
+        this.heartbeatProven = true;
+        if (!result.ok || typeof result.s !== 'number') return;
+        const rttMs = Math.max(0, this.now() - sentAt);
+        const offsetMs = result.s - (sentAt + rttMs / 2);
+        this.samples = [...this.samples.slice(1 - CLOCK_SAMPLES), { offsetMs, rttMs }];
+      },
+    });
+  }
+
+  /**
+   * La liaison est morte sans que le navigateur l'ait vu : on fait comme s'il
+   * l'avait vu — « Liaison perdue » à l'écran, puis reconnexion.
+   */
+  private lose(): void {
+    const socket = this.socket;
+    this.stopWatch();
+    if (socket === null) return;
+    // Le vieux socket ne doit plus rien nous dire, même s'il se réveille.
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onclose = null;
+    socket.onerror = null;
+    try {
+      socket.close();
+    } catch {
+      /* déjà mort */
+    }
+    this.socket = null;
+    const wasConnected = this.connected;
+    this.connected = false;
+    this.abortPending('Connexion perdue');
+    if (wasConnected) this.emit('disconnect');
+    this.scheduleRetry();
   }
 
   private abortPending(reason: string): void {

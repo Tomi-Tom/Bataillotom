@@ -17,8 +17,9 @@ répondre. Le dernier joueur avec des cartes gagne.
 1. À son tour, le joueur courant **pose** la carte du dessus de sa main sur le
    tas.
 2. **Si la carte est une figure** et que l'option `figuresPaient` est active, un
-   **défi** s'ouvre : le joueur suivant doit répondre (R14–R18). Les
-   déclencheurs de tap sont désactivés pendant le défi (R18, D5).
+   **défi** s'ouvre : le joueur suivant doit répondre (R14–R18). Par défaut, les
+   déclencheurs de tap sont désactivés pendant le défi (R18, D5) ; l'option
+   `claqueEnDefi` les réactive.
 3. **Sinon, on détecte les déclencheurs de tap** sur le tas (R7–R12).
    - S'il y en a au moins un, une **fenêtre de tap** s'ouvre (R13). Le premier
      joueur à taper gagne le tas et entame (R19, R20).
@@ -67,13 +68,24 @@ opaques, face cachée, et n'influencent aucun déclencheur.
   ou `9-8-7`). L'ordre naturel est `7 < 8 < 9 < 10 < J < Q < K < A`. Il est
   **non circulaire** : `A-7-8` n'est pas une suite.
 - **R10** — **Mariage** (option `mariage`, désactivé par défaut) : un Roi et une
-  Dame côte à côte (`K-Q` ou `Q-K`) sur le dessus du tas.
+  Dame côte à côte (`K-Q` ou `Q-K`) sur le dessus du tas. **Sans effet** quand
+  les figures paient (R14) sans `claqueEnDefi` : un Roi ou une Dame ouvre ou
+  relaie toujours un défi, pendant lequel rien ne se tape, donc Roi et Dame ne
+  se suivent jamais hors défi (0 sur 6 000 parties simulées). Il ne vit que
+  sans `figuresPaient`, ou avec `claqueEnDefi` (≈ 4 par partie à deux).
+  `inertOptions()` le signale au client.
 - **R11** — **Top-Bottom** (option `topBottom`, désactivé par défaut) : la carte
   du dessus du tas a le même rang que la carte du dessous (la première posée).
   Exige au moins 2 cartes dans le tas.
 - **R12** — **Quatre mêmes** (option `quatreMemes`, désactivé par défaut) : les 4
   dernières cartes du tas ont le même rang (consécutives sur le dessus). Ce
-  déclencheur implique toujours une paire (R7) sur les 2 dernières.
+  déclencheur implique toujours une paire (R7) sur les 2 dernières : l'option
+  **n'ouvre aucune fenêtre** que la paire n'ouvre déjà, dès la deuxième carte.
+  Elle ne change que l'**annonce** : quand plusieurs déclencheurs tombent
+  ensemble, c'est le plus remarquable qui est annoncé (`primaryTrigger` :
+  quatre mêmes, dessus-dessous, mariage, suite, sandwich, paire). Il faut pour
+  cela que trois fenêtres de suite aient expiré : en pratique, presque jamais
+  (0 sur 9 000 parties simulées avec l’option). `inertOptions()` le signale au client.
 - **R13** — Quand un déclencheur est révélé par la pose d'une carte, une **fenêtre
   de tap** s'ouvre. Le **premier joueur à taper** gagne le tas (toutes les cartes
   du tas **plus** les cartes brûlées). Il les met au fond de sa main et entame
@@ -96,31 +108,55 @@ opaques, face cachée, et n'influencent aucun déclencheur.
 - **R17** — **Échec du défi** : si le joueur qui répond épuise ses essais sans
   poser de figure, le challenger ramasse le tas (plus les cartes brûlées) et
   entame le tour suivant.
-- **R18** — **Pendant un défi, les déclencheurs de tap sont désactivés** :
-  priorité au défi, les déclencheurs ne sont pas évalués tant que le défi n'est
-  pas résolu (D5). On ne peut pas taper pendant un défi.
+- **R18** — **Taper pendant un défi** dépend de l'option `claqueEnDefi`
+  (désactivée par défaut, décision de Tom en attente) :
+  - **désactivée** (règle maison D5) : les déclencheurs ne sont pas évalués
+    pendant un défi ; taper y est un faux tap (R21) ;
+  - **activée** (usage courant) : chaque pose, défi compris, est évaluée. Un
+    déclencheur ouvre la fenêtre **en gardant le défi en mémoire** : la claque
+    gagnante ramasse le tas et **annule** le défi ; si personne ne tape, le
+    défi **reprend** là où il en était (le challenger ramasse si le dernier
+    essai a formé le déclencheur). Une paire de figures se tape.
+  - Mesure (1 500 parties, joueurs modélisés) : activée, les fenêtres passent
+    de 1,7 % à 15 % des poses, mais la partie médiane passe de 0,7 à 1,6 min à
+    deux, de 1,1 à 4,8 min à quatre, de 1,4 à 13 min à huit.
+- **R18 bis** — Un répondant qui n'a plus de carte fait **échouer le défi sur
+  le champ** : le challenger ramasse dans le même pas (R17). Le défi saute les
+  joueurs sans carte ; si plus personne ne peut répondre, le poseur de la
+  figure ramasse aussitôt.
 
 ---
 
 ## 4. Tap — arbitrage et pénalités
 
-- **R19** — **Arbitrage** : c'est l'horodatage serveur qui fait foi. Le serveur
-  collecte les taps pendant une courte **fenêtre de grâce d'arbitrage**
-  (`TAP_ARBITRATION_MS = 100 ms`, R33), puis désigne le gagnant au **plus petit
-  horodatage serveur**. Le **retard** de chaque tappeur est son **écart réel au
-  gagnant**, en millisecondes (`0` pour le gagnant, `> 0` pour les autres) —
-  jamais son temps de réaction.
+- **R19** — **Arbitrage** : le gagnant est le tappeur au plus petit **score**,
+  sa **réaction compensée** — de l'apparition de la carte chez lui à son doigt
+  (R33). Le **retard** de chaque tappeur est son **écart de score au gagnant**,
+  en millisecondes (`0` pour le gagnant). À score égal, le gagnant est **tiré
+  au sort** (avant : le plus petit siège, donc l'hôte). Le serveur diffuse le
+  verdict officiel à toute la table (`game:verdict`) et rend à chaque tappeur
+  son issue (`outcome` : `gagne`, `double`, `trop-tard`, `faux-tap`, `ignore`,
+  `refuse`).
 - **R20** — **Trop tard** : taper après qu'un déclencheur a déjà été résolu
   (quelqu'un a gagné le tas) **n'est pas une faute** — le retard est enregistré
   mais **aucune carte n'est brûlée**. La main du tappeur reste intacte (D6).
 - **R21** — **Faux tap** : taper sans déclencheur actif (fenêtre fermée, pas de
   déclencheur sur le tas) = la carte du dessus de la main du fautif va dans les
   **brûlées** (cartes opaques qui ne déclenchent rien). Si le fautif n'a plus de
-  cartes après le burn, il est **éliminé**.
-- **R22** — **Fenêtre expirée** : si personne ne tape dans le délai
-  (`TAP_WINDOW_MS = 1500 ms`), le tour reprend : le joueur courant pose
-  automatiquement la carte suivante de sa main (le `turn` n'a pas avancé pendant
-  la fenêtre).
+  cartes après le burn, il est **éliminé** — lui seul, jamais un autre joueur
+  (un challenger sans carte qui attend l'issue de son défi reste en lice).
+  Un joueur qui ramasse un tas n'est jamais laissé éliminé.
+- **R22** — **Fenêtre expirée** : si personne ne tape dans le délai (R30), le
+  moteur ferme la fenêtre (`tap-window-expired`) : il marque d'abord les
+  joueurs sans carte et termine la partie s'il ne reste qu'un joueur avec des
+  cartes. Ensuite, selon l'option `suivantApresFenetre` (désactivée par
+  défaut, décision de Tom en attente) :
+  - **désactivée** : le joueur qui a révélé le déclencheur pose d'office la
+    carte suivante de sa main ; s'il n'en a plus, le joueur suivant qui a des
+    cartes prend la main ;
+  - **activée** (usage courant) : le joueur suivant qui a des cartes prend la
+    main, sans pose d'office.
+  Si la fenêtre s'était ouverte pendant un défi (R18 activée), le défi reprend.
 
 ---
 
@@ -152,14 +188,24 @@ opaques, face cachée, et n'influencent aucun déclencheur.
 ## 7. Timing
 
 Le moteur est pur et sans horloge : tout le timing est de la responsabilité du
-serveur (arbitre temporel). Ces constantes bornent les fenêtres.
+serveur (arbitre temporel). Les durées vivent dans `packages/engine/src/pacing.ts`,
+source unique partagée avec le client (durées d'affichage comprises : pose
+160 ms, ramassage 260 ms + 8 ms par carte plafonné à 520 ms, etc.). Chaque
+`game:event` porte son temps dans le récit du pas (`beat` : début, durée, tas,
+brûlées et mains à ce moment-là) ; un robot attend la fin de ce récit avant de
+poser.
 
 - **R28** — **Tour** : `TURN_TIMEOUT_MS = 8000 ms` — si le joueur courant ne
   pose pas, une carte est posée automatiquement pour lui.
 - **R29** — **Tempo minimum** : `TEMPO_MIN_MS = 400 ms` entre deux poses
   (anti-spam). Deux poses trop rapprochées du même joueur sont ignorées par le
   serveur.
-- **R30** — **Fenêtre de tap** : `TAP_WINDOW_MS = 1500 ms`.
+- **R30** — **Fenêtre de tap** : `1500 ms` pour une paire, `1800 ms` pour les
+  autres déclencheurs, plus longs à lire (`tapWindowMs`, `pacing.ts`).
+  L'échéance publiée est la vraie ; le serveur garde la fenêtre ouverte
+  `TAP_ARBITRATION_MS = 100 ms` de plus pour les taps partis à temps mais
+  arrivés après — un tap parti après l'échéance est « trop tard », sans
+  carte brûlée.
 - **R31** — **Défi** : `DEFI_TIMEOUT_MS = 8000 ms` — si le défi n'est pas
   résolu dans ce délai, le challenger ramasse le tas (équivalent à l'échec
   R17).
@@ -182,9 +228,11 @@ manquantes prennent leur défaut.
 | `topBottom` | Top-Bottom | `false` | Déclencheur dessus = dessous (R11). |
 | `quatreMemes` | Quatre mêmes | `false` | Déclencheur 4 mêmes rangs en haut (R12). |
 | `slapIn` | Slap-in | `true` | Réintégration des éliminés (R24). |
-| `deuxJeux` | Deux jeux | `false` | Joue avec 2 paquets (64 cartes) (R3). |
+| `deuxJeux` | Deux jeux | `false` | Joue avec 2 paquets (64 cartes) (R3). Les parties durent **environ trois fois** plus longtemps (mesuré : 2,5 / 3,9 / 4,8 min à 2 / 4 / 8 contre 0,7 / 1,1 / 1,4). |
+| `claqueEnDefi` | Claque en défi | `false` | Les déclencheurs comptent pendant un défi (R18). |
+| `suivantApresFenetre` | Le suivant reprend | `false` | Après une fenêtre expirée, le joueur suivant pose (R22). |
 
-- **R32** — Les 8 options ci-dessus sont les seules variantes cochables. La paire
+- **R32** — Les 10 options ci-dessus sont les seules variantes cochables. La paire
   (R7) n'est **pas** une option : elle est toujours active, quelles que soient
   les options choisies.
 
@@ -196,12 +244,21 @@ Ces règles n'appartiennent pas au moteur (pur et sans horloge) mais au serveur,
 seul arbitre temporel. Elles sont portées par le protocole
 (`packages/engine/src/protocol.ts`) et vérifiées par les tests du serveur.
 
-- **R33** — **Fenêtre de grâce d'arbitrage** : `TAP_ARBITRATION_MS = 100 ms`.
-  Le premier tap *reçu* n'est pas le premier tap *parti* : arbitrer au paquet
-  arrivé reviendrait à arbitrer sur la latence. Le serveur attend ce délai
-  après le premier tap d'une fenêtre, puis tranche (R19). L'accusé du tap est
-  retenu d'autant, et publie ce temps d'attente (`waitedMs`) pour que le client
-  ne l'impute pas au réseau.
+- **R33** — **Arbitrage compensé** : le premier tap *reçu* n'est pas le premier
+  tap *parti*. Le client estime l'horloge du serveur (`clock:sync`, R39) et
+  date son tap : `vu`, l'instant où la carte est devenue lisible chez lui, et
+  `at`, celui du doigt. Le serveur observe `écoulé = réception − ouverture` et
+  crédite l'écart `écoulé − (at − vu)` — réseau et affichage — jusqu'à une
+  **allocation** : aller-retour du siège + 160 ms de vol + 60 ms, plafonnée à
+  `TAP_MAX_OVERHEAD_MS = 300 ms`. Score = `max(100 ms, écoulé − crédit)`.
+  **Garde-fou** : mentir sur `vu` et `at` ne rapporte jamais plus que
+  l'allocation, et aucun score ne descend sous `TAP_MIN_REACTION_MS = 100 ms`.
+  Un tap sans horodatage reçoit l'allocation de son siège. Le serveur tranche
+  dès que plus personne ne peut passer devant (`ouverture + meilleur score +
+  300 ms`) ; l'accusé publie ce temps de rétention (`waitedMs`). Mesuré :
+  deux joueurs de même niveau, l'un en fibre (15 ms), l'autre en 4G (60 ms),
+  gagnent chacun 50 % des claques (avant : le plus rapide du doigt perdait
+  13 % de ses claques à cause du réseau).
 - **R34** — **Horloge publiée** : toute charge utile d'état porte `serverNow` et
   l'**échéance armée** (`deadline`) — fin de fenêtre de tap (R30), pose d'office
   (R28) ou défi (R31) — exprimée dans l'horloge du serveur. Le client compare à
@@ -217,10 +274,35 @@ seul arbitre temporel. Elles sont portées par le protocole
   que ce soit dit et non subi.
 - **R37** — **Robots serveur** : un robot est un siège de la table, pas un
   onglet. Il lit la même vue que tout le monde (`chooseAction`) et son tap passe
-  par le même arbitrage (R19) : aucun passe-droit. Son délai de réflexion suit
-  son niveau (`debonnaire` 480 ms, `correct` 320 ms, `sale` 210 ms, bruit de
-  ±22 %) et se règle par la variable d'environnement
-  `BATAILLOTOM_BOT_DELAY_MS`.
+  par le même arbitrage compensé (R19, R33) : aucun passe-droit. Il joue comme
+  un humain de son niveau (`server/src/timing.ts`) :
+  - il voit la carte après un **aller réseau simulé** (8 à 150 ms, médiane
+    30) et son **affichage** (vol de 160 ms + une image), réagit, et son tap
+    repart par le réseau ;
+  - réaction log-normale (σ 0,22) de médiane `debonnaire` 520 ms, `correct`
+    390 ms, `sale` 310 ms sur une paire, plus lente sur un sandwich (×1,12) ou
+    une suite (×1,25) ;
+  - il **repère** chaque déclencheur avec une probabilité qui dépend de son
+    niveau (paire 85 à 98 %, sandwich 60 à 90 %, suite 38 à 75 %) ;
+  - il fait de **rares faux taps** (0,25 à 0,6 % des poses, ×4 quand le tas
+    ressemble à un déclencheur) ;
+  - il **pose** à un rythme log-normal de médiane 600 / 700 / 850 ms, entre
+    450 et 1 500 ms, 250 ms plus lent juste après une claque perdue, et
+    attend la fin du récit du pas précédent.
+  Mesuré (`equite-claque-apres.mts`) : un humain moyen (380 ms) gagne 57 %
+  des claques contre un « correct » (avant : 4 %), 86 % contre un
+  « débonnaire », 31 % contre un « sale ». `BATAILLOTOM_BOT_DELAY_MS` force un
+  délai fixe, sans réseau ni erreur (tests).
 - **R38** — **Tempo par joueur** : le tempo minimum (R29) se compte **par
   joueur**. Une pose avalée par le tempo est **dite** au joueur concerné
   (`notice`), jamais silencieuse.
+- **R39** — **Battement de cœur et horloge** : le client envoie `clock:sync`
+  (`{ c: son heure, r: son aller-retour }`) toutes les
+  `HEARTBEAT_INTERVAL_MS = 2 000 ms` ; le serveur répond `{ c, s: son heure }`.
+  Le client en tire son décalage d'horloge (échantillon au plus court
+  aller-retour, sur les 8 derniers) et l'heure du serveur. Sans un mot du
+  serveur pendant `HEARTBEAT_TIMEOUT_MS = 5 000 ms`, le client déclare la
+  liaison perdue et se reconnecte ; le Worker ferme de même un client qui
+  battait et s'est tu, et son siège passe absent (R35). Un serveur qui ignore
+  `clock:sync` n'est jamais surveillé ; un client qui ne bat pas n'est jamais
+  fermé pour son silence.
