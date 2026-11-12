@@ -456,3 +456,15 @@ describe('le récit publié par le serveur (`beat`)', () => {
     expect(beats[0]?.hold).toBe(HOLD['trigger-revealed']);
   });
 });
+
+describe('le défi raconté', () => {
+  it('ne s’annonce qu’au battement de sa figure, et part avec le tas', () => {
+    const enDefi = viewWith({ pile: ['KS'], phase: 'defi', defiRank: 'K', defiSeat: 1, challenger: 0, defiTriesLeft: 3 });
+    const pose = expand(payload({ type: 'card-placed', seat: 0, card: 'KS' }, enDefi), 1, []);
+    expect(pose[0]?.patch.defi).toBeUndefined();
+    const ouvre = expand(payload({ type: 'defi-started', challenger: 0, defiSeat: 1, rank: 'K', tries: 3 }, enDefi), 1, ['KS']);
+    expect(ouvre[0]?.patch.defi).toEqual({ rank: 'K', seat: 1, challenger: 0, triesLeft: 3 });
+    const part = expand(payload({ type: 'pile-won', winner: 0, count: 4 }, emptyView), 1, ['KS']);
+    expect(part[0]?.patch.defi).toBeNull();
+  });
+});

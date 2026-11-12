@@ -115,14 +115,18 @@ describe('PileStage — les gestes du tas', () => {
     expect(rotations.every((r) => r !== '')).toBe(true);
   });
 
-  it('pose les pastilles du défi hors du disque de rang (geste 6, P2-2)', () => {
+  it('annonce le défi au-dessus du tas, sans voiler les cartes (audit table, § 1.6)', () => {
     const { container } = monter(
-      fixtureStage(),
+      fixtureStage({ defi: { rank: 'K', seat: 1, challenger: 0, triesLeft: 2 } }),
       fixtureView({ phase: 'defi', defiSeat: 1, defiTriesLeft: 2, defiRank: 'K' }),
     );
 
-    const pips = container.querySelector('.defi__pips');
-    expect(pips?.className).toContain('defi__pips--outside');
+    // Le cartouche vit hors du tas, dans sa propre ligne.
+    expect(container.querySelector('.stage__mark .defi')).not.toBeNull();
+    expect(container.querySelector('.pile .defi')).toBeNull();
+    expect(container.querySelector('.defi__label')?.textContent).toContain('Roi');
+    expect(container.querySelectorAll('.defi__pip').length).toBe(3);
+    expect(container.querySelector('.pile--veiled')).toBeNull();
   });
 
   it('allume le néon du bar quand une fenêtre de tap est ouverte (geste 2)', () => {

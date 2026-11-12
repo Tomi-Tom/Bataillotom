@@ -46,6 +46,7 @@ import {
   type Card,
   type GameEvent,
   type GameView,
+  type Rank,
 } from '@bataillotom/engine';
 
 import { HOLD, QUEUE_MAX_LAG_MS } from '../anim/tokens.js';
@@ -123,6 +124,25 @@ export interface Stage {
   eliminated: SeatFlash | null;
   /** Dernier gagnant d'un tas : marque dorée persistante sur son siège. */
   lastWinner: number | null;
+  /**
+   * Le défi tel qu'il est raconté. Lu dans la vue, il s'affichait avant la
+   * figure qui l'ouvre : « Défi Roi » au-dessus d'un tas sans Roi.
+   */
+  defi: StageDefi | null;
+}
+
+export interface StageDefi {
+  rank: Rank;
+  /** Celui qui doit répondre. */
+  seat: number;
+  /** Celui qui a posé la figure. */
+  challenger: number | null;
+  triesLeft: number;
+}
+
+function defiOf(view: GameView): StageDefi | null {
+  if (view.defiRank === null || view.defiSeat === null || view.phase === 'over') return null;
+  return { rank: view.defiRank, seat: view.defiSeat, challenger: view.challenger, triesLeft: view.defiTriesLeft };
 }
 
 export const EMPTY_STAGE: Stage = {
@@ -137,6 +157,7 @@ export const EMPTY_STAGE: Stage = {
   slapIn: null,
   eliminated: null,
   lastWinner: null,
+  defi: null,
 };
 
 /**
@@ -161,6 +182,7 @@ export function truthStage(view: GameView): Stage {
     slapIn: null,
     eliminated: null,
     lastWinner: view.slapWinner,
+    defi: defiOf(view),
   };
 }
 
@@ -325,6 +347,7 @@ export function expand(payload: EventPayload, tempo = 1, before?: readonly Card[
         event,
         patch: {
           pile: [],
+          defi: null,
           capture: {
             winner: event.winner,
             count: event.count,
@@ -355,11 +378,35 @@ export function expand(payload: EventPayload, tempo = 1, before?: readonly Card[
       break;
 
     case 'defi-started':
+      // Le défi s'annonce quand sa figure est sur le tas, pas avant.
+      beats.push({
+        event,
+        patch: {
+          armed: [],
+          armedLabel: null,
+          drop: null,
+          defi: { rank: event.rank, seat: event.defiSeat, challenger: event.challenger, triesLeft: event.tries },
+        },
+        hold,
+      });
+      break;
+
     case 'defi-relayed':
-      // Un compte se dessine, il ne se rédige pas : les pastilles d'essai sont
-      // portées par la vue (`defiTriesLeft`), le battement ne fait que laisser
-      // le temps de les voir apparaître ou glisser d'un siège à l'autre.
-      beats.push({ event, patch: { armed: [], armedLabel: null, drop: null }, hold });
+      beats.push({
+        event,
+        patch: {
+          armed: [],
+          armedLabel: null,
+          drop: null,
+          defi: {
+            rank: event.rank,
+            seat: view.defiSeat ?? event.newChallenger,
+            challenger: event.newChallenger,
+            triesLeft: event.tries,
+          },
+        },
+        hold,
+      });
       break;
 
     case 'defi-failed':

@@ -23,7 +23,7 @@
 import { AnimatePresence, motion, useAnimationControls } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import type { Card, GameView } from '@bataillotom/engine';
+import { rankOf, triesFor, type Card, type GameView, type Rank } from '@bataillotom/engine';
 
 import {
   CARD_LAND_MS,
@@ -41,8 +41,8 @@ import {
   seatOf,
 } from '../anim/tokens.js';
 import { RING_URGENT_MS, elapsedRatio } from '../lib/clock.js';
-import type { Stage } from '../lib/queue.js';
-import { cardsWord, centerCall, rankLabelOf } from '../lib/table.js';
+import type { Stage, StageDefi } from '../lib/queue.js';
+import { cardsWord, centerCall, rankName } from '../lib/table.js';
 import { CardBack, CardFace } from './CardFace.js';
 
 /** Cartes du tas montrées de face. Le sandwich et la suite en demandent 3. */
@@ -84,7 +84,14 @@ export function PileStage({
   pileRef,
 }: PileStageProps) {
   const armed = stage.armed;
-  const inDefi = view.phase === 'defi';
+  // Un défi peut rester ouvert pendant une fenêtre de claque (option
+  // `claqueEnDefi`) : on le lit dans ses champs, pas dans la phase.
+  // Le défi RACONTÉ (`stage.defi`) : la vue l'annonçait avant que la figure
+  // ne soit posée à l'écran.
+  const defi = stage.defi;
+  const inDefi = defi !== null;
+  // La figure qui a ouvert le défi : la dernière de ce rang encore au tas.
+  const figureAt = defi === null ? -1 : lastIndexOfRank(stage.pile, defi.rank);
   // L'anneau n'apparaît QUE si un déclencheur existe : jamais avant, sous peine
   // de trahir le coup. Toute aide anticipatoire est un bot déguisé en interface.
   const ringVisible = view.phase === 'tap-window' && armed.length > 0;
@@ -117,6 +124,11 @@ export function PileStage({
 
   return (
     <div className="stage">
+      {/* Le défi s'annonce AU-DESSUS du tas, dans sa propre ligne : posé sur
+          le tas, son disque cachait l'index de la carte du milieu, et le
+          voile gris éteignait le tas 72 à 88 % de la partie (audit table,
+          § 1.6). */}
+      <div className="stage__mark">{defi !== null && <DefiMark defi={defi} />}</div>
       <div className="stage__inner">
         {/* Le cimetière : à part, décalé, désaturé. La mémoire des fautes. */}
         <BurnedStack count={stage.burnedCount} />
@@ -126,7 +138,7 @@ export function PileStage({
 
         <div
           ref={pileRef}
-          className={`pile${inDefi ? ' pile--veiled' : ''}${ringVisible ? ' pile--armed' : ''}`}
+          className={`pile${inDefi ? ' pile--defi' : ''}${ringVisible ? ' pile--armed' : ''}`}
           onPointerDown={(event) => {
             // `pointerdown` et non `mousedown` : un seul chemin pour la souris,
             // le tactile et le stylet, et pas de `mousedown` de compatibilité
@@ -146,7 +158,7 @@ export function PileStage({
             deadline={tapDeadline}
             durationMs={tapDurationMs}
             offset={clockOffset}
-            locked={inDefi}
+            locked={false}
           />
 
           <motion.div className="pile__fan" animate={settle}>
@@ -167,6 +179,7 @@ export function PileStage({
                   key={`${String(position)}-${card}`}
                   card={card}
                   armed={armed.includes(position)}
+                  figureSeat={position === figureAt ? (defi?.challenger ?? null) : null}
                   top={isTop}
                   depth={fanned.length - 1 - index}
                   dropping={dropping}
@@ -215,8 +228,6 @@ export function PileStage({
             )}
           </AnimatePresence>
 
-          {/* Le défi est un état du tas, pas un bandeau qui pousse la mise en page. */}
-          {inDefi && <DefiPips view={view} />}
         </div>
       </div>
 
@@ -246,6 +257,7 @@ function tiltOf(card: Card): number {
 function PileCard({
   card,
   armed,
+  figureSeat,
   top,
   depth,
   dropping,
@@ -254,6 +266,8 @@ function PileCard({
 }: {
   card: Card;
   armed: boolean;
+  /** Le siège qui a posé la figure du défi en cours, ou `null`. */
+  figureSeat: number | null;
   top: boolean;
   depth: number;
   dropping: boolean;
@@ -274,8 +288,14 @@ function PileCard({
 
   return (
     <motion.div
-      className="pile__slot"
-      style={{ '--depth': depth, '--tilt': `${String(tilt)}deg` } as React.CSSProperties}
+      className={`pile__slot${figureSeat !== null ? ' pile__slot--figure' : ''}`}
+      style={
+        {
+          '--depth': depth,
+          '--tilt': `${String(tilt)}deg`,
+          ...(figureSeat !== null ? { '--figure-color': seatOf(figureSeat).color } : {}),
+        } as React.CSSProperties
+      }
       initial={initial}
       animate={{ x: 0, y: 0, scale: 1, opacity: 1, rotate: tilt }}
       // Une durée franche, pas un ressort : le ressort mettait 250 à 300 ms à
@@ -552,62 +572,55 @@ function BurnedStack({ count }: { count: number }) {
 }
 
 /**
- * `defi-open` — le disque de rang sur le tas, les pastilles d'essai à côté.
+ * `defi-open` — le cartouche du défi, au-dessus du tas.
  *
+ * Un rectangle et un mot (« DÉFI · ROI »), pas un disque : le disque « A » de
+ * l'As avait la forme de la pastille « A » du siège de Tom (audit table,
+ * § 1.6 et constat 18). Les pastilles d'essai suivent, à la couleur de celui
+ * qui doit répondre — c'est son état à lui, et son siège le porte aussi.
  * Quatre pour un As, trois pour un Roi, deux pour une Dame, une pour un Valet
- * (R15). Une s'éteint à chaque carte non-figure. Le défi est la seule mécanique
- * du jeu qui demande de compter : un compte se dessine, il ne se rédige pas.
- *
- * Le disque de rang est la seule chose posée sur le tas ; les pastilles
- * descendent sous lui, à hauteur de la légende (P2-2). Empilées sur le tas,
- * elles se lisaient comme une décoration des cartes, et le chiffre qu'il faut
- * suivre disparaissait dans le dos des cartes voilées.
+ * (R15) ; une s'éteint à chaque carte non-figure.
  */
-function DefiPips({ view }: { view: GameView }) {
-  const rank = view.defiRank;
-  const left = view.defiTriesLeft;
-  const defied = view.defiSeat;
-  const identity = defied === null ? null : seatOf(defied);
-  const total = rank === null ? left : Math.max(left, triesForDisplay(rank));
+function DefiMark({ defi }: { defi: StageDefi }) {
+  const rank = defi.rank;
+  const left = defi.triesLeft;
+  const identity = seatOf(defi.seat);
+  const total = Math.max(left, triesFor(rank));
 
   return (
-    <div className="defi" role="presentation">
-      <span className="defi__lock" aria-hidden="true">
-        {rank === null ? '⚔' : rankLabelOf(rank)}
+    <div
+      className="defi"
+      role="presentation"
+      style={{ '--seat-color': identity.color } as React.CSSProperties}
+    >
+      <span className="defi__label">
+        Défi <span className="defi__rank">{rankName(rank)}</span>
       </span>
-      <div className="defi__pips defi__pips--outside">
+      <span className="defi__pips">
         {Array.from({ length: total }, (_, index) => {
           const spent = index >= left;
           return (
             <motion.span
               key={index}
               className={`defi__pip${spent ? ' defi__pip--spent' : ''}`}
-              style={identity === null ? undefined : { background: spent ? undefined : identity.color }}
               initial={{ scale: 0.4, opacity: 0 }}
               animate={{ scale: spent ? 0.55 : 1, opacity: spent ? 0.3 : 1 }}
               transition={{ ...SPRING.badge, delay: (index * 40) / 1000 }}
             />
           );
         })}
-      </div>
+      </span>
     </div>
   );
 }
 
-/** As=4, R=3, D=2, V=1. Recopié pour l'affichage seul — le moteur arbitre. */
-function triesForDisplay(rank: string): number {
-  switch (rank) {
-    case 'A':
-      return 4;
-    case 'K':
-      return 3;
-    case 'Q':
-      return 2;
-    case 'J':
-      return 1;
-    default:
-      return 0;
+/** La position de la dernière carte d'un rang dans le tas, ou −1. */
+function lastIndexOfRank(pile: readonly Card[], rank: Rank): number {
+  for (let i = pile.length - 1; i >= 0; i--) {
+    const card = pile[i];
+    if (card !== undefined && rankOf(card) === rank) return i;
   }
+  return -1;
 }
 
 /**

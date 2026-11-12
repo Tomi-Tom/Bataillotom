@@ -103,6 +103,8 @@
      poussait tout le tas de 31 px vers le haut, sur les sièges. */
   --lane-h: 92px;
   --call-h: 2rem;
+  /* La ligne du défi, au-dessus du tas. */
+  --mark-h: 1.7rem;
   /* Le plafond de la carte du tas. Au-delà, une carte à jouer devient une
      affiche. */
   --card-max: 520px;
@@ -1055,6 +1057,10 @@ button:disabled {
   color: var(--color-ink-lo);
 }
 
+.seat--defi .seat__tags {
+  color: var(--seat-color);
+}
+
 .seat--out .seat__tags {
   color: var(--color-bad);
 }
@@ -1089,7 +1095,9 @@ button:disabled {
   /* Ce qui entoure la carte dans la colonne : bourrage du tas, tranche,
      légende, bande de verdict, écarts. La carte prend tout le reste, en hauteur comme en
      largeur — l'éventail de trois cartes mesure 1,96 carte de large. */
-  --stage-chrome: calc(1rem + 62px + var(--call-h) + 0.5rem + var(--lane-h) + 0.5rem);
+  --stage-chrome: calc(
+    var(--mark-h) + 0.3rem + 1rem + 62px + var(--call-h) + 0.5rem + var(--lane-h) + 0.5rem
+  );
   --card-w: max(
     56px,
     min(
@@ -1103,8 +1111,8 @@ button:disabled {
   --card-h: calc(var(--card-w) * 1.42);
   --fan-gap: calc(var(--card-w) * -0.52);
   display: grid;
-  grid-template-rows: auto var(--call-h);
-  gap: 0.5rem;
+  grid-template-rows: var(--mark-h) auto var(--call-h);
+  gap: 0.3rem 0.5rem;
   justify-items: center;
   align-items: center;
 }
@@ -1207,8 +1215,14 @@ button:disabled {
   transform: scale(0.96);
 }
 
-.pile--veiled .pile__fan {
-  filter: grayscale(0.75) brightness(0.55);
+/* Plus de voile pendant un défi : `grayscale(.75) brightness(.55)` éteignait
+   le tas 72 à 88 % du temps de jeu, la figure qui venait d'ouvrir le défi
+   comprise (audit table, § 1.6). La figure garde au contraire un liseré à la
+   couleur de celui qui l'a posée. */
+.pile__slot--figure .card {
+  box-shadow:
+    0 0 0 3px var(--figure-color),
+    var(--shadow-lift);
 }
 
 .pile__fan {
@@ -1500,61 +1514,49 @@ button:disabled {
   color: var(--color-ink-lo);
 }
 
-/* --- Le défi : le disque de rang sur le tas, le compte en dessous --- */
+/* --- Le défi : un cartouche au-dessus du tas, jamais sur les cartes --- */
 
-.defi {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  z-index: var(--z-defiMark);
-}
-
-.defi__lock {
+.stage__mark {
   display: grid;
   place-items: center;
-  width: 2.4rem;
-  height: 2.4rem;
-  font-size: 1.2rem;
-  font-weight: 800;
-  color: #1b1206;
-  background: var(--color-warn);
-  border-radius: 999px;
-  box-shadow: var(--shadow-lift);
+  height: var(--mark-h);
+}
+
+.defi {
+  display: inline-flex;
+  gap: 0.7rem;
+  align-items: center;
+  padding: 0.2rem 0.75rem;
+  background: rgb(6 16 10 / 0.72);
+  border: 1px solid var(--seat-color, var(--color-warn));
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.defi__label {
+  font-family: var(--font-display);
+  font-size: calc(var(--mark-h) * 0.55);
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--color-warn);
+}
+
+.defi__rank {
+  color: var(--color-ink-hi);
 }
 
 .defi__pips {
-  display: flex;
+  display: inline-flex;
   gap: 0.35rem;
 }
 
-/* Le compte sort du recouvrement : il se lit sous le tas, dans la bande que
-   `.stage__inner` réserve déjà sous les cartes, et non par-dessus des cartes
-   voilées (P2-2).
-
-   L'écart est fixe, et non un multiple de `--card-h` comme le reste du tas :
-   la bande réservée mesure 62 px à toutes les tailles, alors que `--card-h`
-   suit la fenêtre — 153 px sur un téléphone, 620 px au-dessus de 900 px de
-   large. Un `-0.55 × --card-h` tomberait 240 px SOUS la légende sur un
-   écran de bureau. Mesuré aux deux tailles avant d'être figé. */
-.defi__pips--outside {
-  position: absolute;
-  bottom: -2.6rem;
-  left: 50%;
-  transform: translateX(-50%);
-}
-
 .defi__pip {
-  width: 13px;
-  height: 13px;
-  background: var(--color-warn);
+  width: 12px;
+  height: 12px;
+  background: var(--seat-color, var(--color-warn));
   border: 1px solid rgb(0 0 0 / 0.35);
   border-radius: 999px;
-  box-shadow: var(--shadow-card);
 }
 
 .defi__pip--spent {
@@ -2243,6 +2245,7 @@ button:disabled {
   :root {
     /* La consigne du centre grandit avec l'écran : 54 px de haut en 1080. */
     --call-h: clamp(2.2rem, 5vh, 3.6rem);
+    --mark-h: clamp(1.7rem, 3.4vh, 2.4rem);
   }
 
   /* La taille de la carte du tas se calcule désormais sur la place réelle

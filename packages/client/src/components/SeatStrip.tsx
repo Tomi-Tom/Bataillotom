@@ -25,7 +25,7 @@ import type { GameView, SeatInfo } from '@bataillotom/engine';
 import { ELIMINATED_MS, SLAP_IN_MS, SPRING, seatOf } from '../anim/tokens.js';
 import { TURN_URGENT_MS, useRemaining } from '../lib/clock.js';
 import type { Stage } from '../lib/queue.js';
-import { cardsWord, gaugeRatio, seatLayout, seatStatusLabel } from '../lib/table.js';
+import { cardsWord, gaugeRatio, seatLayout, seatStatusLabel, triesWord } from '../lib/table.js';
 import { CountRoll } from './CountRoll.js';
 
 interface SeatStripProps {
@@ -143,7 +143,7 @@ function SeatCard({
   return (
     <motion.li
       ref={(node) => register(seat, node)}
-      className={`seat${active ? ' seat--active' : ''}${eliminated ? ' seat--out' : ''}${urgent ? ' seat--urgent' : ''}${lastWinner ? ' seat--winner' : ''}`}
+      className={`seat${active ? ' seat--active' : ''}${stage.defi?.seat === seat ? ' seat--defi' : ''}${eliminated ? ' seat--out' : ''}${urgent ? ' seat--urgent' : ''}${lastWinner ? ' seat--winner' : ''}`}
       style={{ '--seat-color': identity.color, '--seat-shade': identity.shade, '--seat-ink': identity.ink } as React.CSSProperties}
       animate={{
         opacity: eliminated ? 0.55 : 1,
@@ -168,7 +168,11 @@ function SeatCard({
         {/* Une ligne à elle, réservée : « hors jeu » prenait la place du nom
             et le réduisait à une lettre (audit table, § 4.3). */}
         <span className="seat__tags" aria-hidden="true">
-          {eliminated ? 'hors jeu' : (status ?? (seat === mySeat ? 'vous' : '\u00a0'))}
+          {eliminated
+            ? 'hors jeu'
+            : stage.defi?.seat === seat
+              ? `répond au défi · ${triesWord(stage.defi.triesLeft)}`
+              : (status ?? (seat === mySeat ? 'vous' : '\u00a0'))}
         </span>
       </span>
 
