@@ -97,6 +97,15 @@
      contre 15 % auparavant. On demande au joueur de reconnaître un motif à
      trois termes : il faut que trois termes soient lisibles. */
   --fan-gap: calc(var(--card-w) * -0.52);
+
+  /* Les bandes du centre, réservées une fois pour toutes (audit table, § 4.1).
+     Le verdict a sa hauteur réelle : un badge de 88 px dans une bande de 62
+     poussait tout le tas de 31 px vers le haut, sur les sièges. */
+  --lane-h: 92px;
+  --call-h: 1.6rem;
+  /* Le plafond de la carte du tas. Au-delà, une carte à jouer devient une
+     affiche. */
+  --card-max: 520px;
 }
 
 * {
@@ -1030,22 +1039,52 @@ button:disabled {
 
 /* --- Bande 2 et 3 : le tas et le verdict --- */
 
+/**
+ * Le centre est une grille fixe, plus un centrage flex.
+ *
+ * Centré en flex, il recentrait tout dès qu'un élément changeait de hauteur :
+ * un badge de verdict faisait sauter le tas de 31 px sur les sièges, un tas
+ * vide pendant le ramassage faisait remonter la légende de 371 px (audit
+ * table, § 4.1 et 4.2). Chaque bande a désormais sa ligne : le tas et sa
+ * légende dans la première, le verdict dans la seconde, à hauteur réservée.
+ *
+ * Et la carte se calcule sur la place RÉELLE du centre (`container-type`),
+ * plus sur un forfait de 278 px pris à la hauteur de la fenêtre : il en
+ * fallait 350, et c'est la bande de verdict qui payait, écrasée à 0 px en
+ * 1440×810 et 1280×720.
+ */
 .table__center {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  container-type: size;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--lane-h);
+  justify-items: center;
   align-items: center;
-  justify-content: center;
   min-height: 0;
 }
 
 .stage {
-  display: flex;
-  flex-direction: column;
+  /* Ce qui entoure la carte dans la colonne : bourrage du tas, tranche,
+     légende, bande de verdict, écarts. La carte prend tout le reste, en hauteur comme en
+     largeur — l'éventail de trois cartes mesure 1,96 carte de large. */
+  --stage-chrome: calc(1rem + 62px + var(--call-h) + 0.5rem + var(--lane-h) + 0.5rem);
+  --card-w: max(
+    56px,
+    min(
+      calc((100cqh - var(--stage-chrome)) / 1.42),
+      calc((100cqw - 2.2rem) / 2.3),
+      var(--card-max)
+    )
+  );
+  /* Redéclarées ici : une variable se résout là où elle est déclarée, et
+     celles de `:root` garderaient la carte de `:root`. */
+  --card-h: calc(var(--card-w) * 1.42);
+  --fan-gap: calc(var(--card-w) * -0.52);
+  display: grid;
+  grid-template-rows: auto var(--call-h);
   gap: 0.5rem;
+  justify-items: center;
   align-items: center;
-  justify-content: center;
 }
 
 /**
@@ -1067,6 +1106,9 @@ button:disabled {
 }
 
 .stage__caption {
+  display: grid;
+  place-items: center;
+  height: var(--call-h);
   margin: 0;
   font-size: 0.74rem;
   font-weight: 700;
@@ -1093,6 +1135,10 @@ button:disabled {
   isolation: isolate;
   display: grid;
   place-items: center;
+  /* La boîte du tas est réservée, vide ou pleine : sans elle, le tas vide
+     mesurait 16 px pendant le vol du ramassage et tout se recentrait. */
+  min-width: calc(var(--card-w) + 2.2rem);
+  min-height: calc(var(--card-h) + 1rem);
   padding: 0.5rem 1.1rem;
   touch-action: manipulation;
   cursor: pointer;
@@ -1461,7 +1507,8 @@ button:disabled {
   display: grid;
   place-items: center;
   width: 100%;
-  height: 62px;
+  height: var(--lane-h);
+  overflow: visible;
   pointer-events: none;
 }
 
@@ -1967,6 +2014,8 @@ button:disabled {
 @media (max-width: 640px) {
   :root {
     --card-w: min(24vw, 108px);
+    --card-max: min(24vw, 108px);
+    --lane-h: 84px;
   }
 
   .table {
@@ -2065,13 +2114,9 @@ button:disabled {
  * avec un plafond en pixels pour les très grands écrans.
  */
 @media (min-width: 900px) {
-  :root {
-    /* La hauteur commande. Les bandes du haut et du bas prennent environ
-       250 px à elles deux : ce qui reste se partage entre la carte et son
-       ratio (1,42). Le plafond en pixels évite qu'un écran de 1440 px de haut
-       ne fabrique une carte à jouer de la taille d'une affiche. */
-    --card-w: min(calc((100vh - 278px) / 1.42), 520px);
-  }
+  /* La taille de la carte du tas se calcule désormais sur la place réelle
+     du centre (voir `.stage`) ; ce qui reste ici ne sert qu'aux rares
+     éléments hors du centre. */
 
   .seats {
     width: 100%;
