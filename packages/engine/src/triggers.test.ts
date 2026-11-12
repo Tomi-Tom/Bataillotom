@@ -4,7 +4,7 @@ import type { RoomOptions } from './types.js';
 
 const ALL_ON: RoomOptions = {
   figuresPaient: true, sandwich: true, suite: true, mariage: true,
-  topBottom: true, quatreMemes: true, slapIn: true, deuxJeux: false,
+  topBottom: true, quatreMemes: true, slapIn: true, deuxJeux: false, claqueEnDefi: false, suivantApresFenetre: false,
 };
 const NONE: RoomOptions = { ...ALL_ON, sandwich: false, suite: false, mariage: false, topBottom: false, quatreMemes: false };
 

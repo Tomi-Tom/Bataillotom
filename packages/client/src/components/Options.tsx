@@ -22,6 +22,8 @@ const OPTION_LABELS: Record<keyof RoomOptions, string> = {
   quatreMemes: 'Quatre mêmes',
   slapIn: 'Retour en tapant',
   deuxJeux: 'Deux jeux',
+  claqueEnDefi: 'Claque en défi',
+  suivantApresFenetre: 'Le suivant reprend',
 };
 
 const OPTION_HINTS: Record<keyof RoomOptions, string> = {
@@ -33,7 +35,11 @@ const OPTION_HINTS: Record<keyof RoomOptions, string> = {
   topBottom: 'La carte du dessus égale celle du dessous du tas : le tas entier se joue.',
   quatreMemes: 'Quatre cartes de même valeur d’affilée déclenchent le tap.',
   slapIn: 'Un joueur sans carte reste à table et revient en gagnant un tas.',
-  deuxJeux: '64 cartes au lieu de 32. Les parties durent environ deux fois plus longtemps.',
+  deuxJeux: '64 cartes au lieu de 32. Les parties durent environ trois fois plus longtemps.',
+  claqueEnDefi:
+    'Pendant un défi, une paire ou un autre déclencheur se tape aussi : la claque gagne le tas et annule le défi. Si personne ne tape, le défi reprend.',
+  suivantApresFenetre:
+    'Quand personne ne tape à temps, c’est le joueur suivant qui pose. Sinon, celui qui a révélé le déclencheur rejoue d’office.',
 };
 
 interface OptionsProps {

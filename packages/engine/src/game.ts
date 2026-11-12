@@ -13,6 +13,9 @@ export const DEFAULT_OPTIONS: RoomOptions = {
   quatreMemes: false,
   slapIn: true,
   deuxJeux: false,
+  // En attente de la décision de Tom (audit des règles, n° 4 et n° 5).
+  claqueEnDefi: false,
+  suivantApresFenetre: false,
 };
 
 export const OPTION_IDS: readonly (keyof RoomOptions)[] = [
@@ -24,6 +27,8 @@ export const OPTION_IDS: readonly (keyof RoomOptions)[] = [
   'quatreMemes',
   'slapIn',
   'deuxJeux',
+  'claqueEnDefi',
+  'suivantApresFenetre',
 ];
 
 /** Normalise les options reçues du client : le serveur ne fait jamais confiance. */
@@ -160,74 +165,82 @@ function doPose(
   const events: GameEvent[] = [{ type: 'card-placed', seat: actor, card }];
   const placed: GameState = { ...state, hands: newHands, pile: newPile };
 
-  // Détection figure → défi (si figuresPaient et pas déjà en défi).
+  // Ce que la carte fait au défi, s'il y en a un — calculé d'abord, appliqué
+  // ensuite : avec « claqueEnDefi », un déclencheur peut s'intercaler.
   const rank = rankOf(card);
-  if (state.options.figuresPaient && state.phase !== 'defi' && isFigure(rank)) {
+  const inDefi = state.phase === 'defi' && state.options.figuresPaient;
+  let defiStep: GameStep | null = null;
+  /** Défi échoué, à appliquer si aucune fenêtre ne s'ouvre. */
+  let defiFails = false;
+  /** Le poseur de la figure n'a personne pour lui répondre. */
+  let unanswerable = false;
+
+  if (state.options.figuresPaient && !inDefi && isFigure(rank)) {
+    // Une figure lance le défi.
     const defiSeat = nextActiveSeat(placed, actor);
     const tries = triesFor(rank);
-    const started: GameState = {
-      ...placed,
-      phase: 'defi',
-      turn: defiSeat,            // B4 : c'est au defiSeat de poser, pas au challenger
-      challenger: actor,
-      defiSeat,
-      defiTriesLeft: tries,
-      defiRank: rank,
-      actionCount: state.actionCount + 1,
+    defiStep = {
+      state: {
+        ...placed,
+        phase: 'defi',
+        turn: defiSeat,            // B4 : c'est au defiSeat de poser, pas au challenger
+        challenger: actor,
+        defiSeat,
+        defiTriesLeft: tries,
+        defiRank: rank,
+        actionCount: state.actionCount + 1,
+      },
+      events: [...events, { type: 'defi-started', challenger: actor, defiSeat, rank, tries }],
     };
-    const startEvents: GameEvent[] = [...events, { type: 'defi-started', challenger: actor, defiSeat, rank, tries }];
-    // Personne d'autre ne peut répondre : la figure est imparable.
-    if (defiSeat === actor) return resolveDefiFailed(started, newHands, newPile, startEvents);
-    return { state: started, events: startEvents };
-  }
-
-  // Pendant un défi : la carte est-elle une figure qui relance ?
-  if (state.phase === 'defi' && state.options.figuresPaient) {
-    if (isFigure(rank)) {
-      // Relay : le poseur devient nouveau challenger, le suivant doit répondre.
-      const newChallenger = actor;
-      const newDefiSeat = nextActiveSeat(placed, actor);
-      const tries = triesFor(rank);
-      const relayed: GameState = {
+    unanswerable = defiSeat === actor;
+  } else if (inDefi && isFigure(rank)) {
+    // Relais : le poseur devient challenger, le suivant doit répondre.
+    const newDefiSeat = nextActiveSeat(placed, actor);
+    const tries = triesFor(rank);
+    defiStep = {
+      state: {
         ...placed,
         turn: newDefiSeat,        // B4 : c'est au nouveau defiSeat de répondre
-        challenger: newChallenger,
+        challenger: actor,
         defiSeat: newDefiSeat,
         defiTriesLeft: tries,
         defiRank: rank,
         actionCount: state.actionCount + 1,
-      };
-      const relayEvents: GameEvent[] = [...events, { type: 'defi-relayed', newChallenger, rank, tries }];
-      if (newDefiSeat === actor) return resolveDefiFailed(relayed, newHands, newPile, relayEvents);
-      return { state: relayed, events: relayEvents };
-    }
-    // Carte non-figure : décrémente les essais.
-    const triesLeft = state.defiTriesLeft - 1;
-    // Défi échoué : plus d'essai, ou plus de carte pour essayer (audit n° 2 —
-    // la table attendait huit secondes une carte que le répondant n'avait pas).
-    if (triesLeft <= 0 || newHand.length === 0) {
-      return resolveDefiFailed(state, newHands, newPile, events);
-    }
-    // Le défi continue, c'est au même defiSeat de poser encore.
-    return {
-      state: {
-        ...state, hands: newHands, pile: newPile, defiTriesLeft: triesLeft,
-        actionCount: state.actionCount + 1,
       },
+      events: [...events, { type: 'defi-relayed', newChallenger: actor, rank, tries }],
+    };
+    unanswerable = newDefiSeat === actor;
+  } else if (inDefi) {
+    // Carte non-figure : un essai de moins. Le défi échoue faute d'essai, ou
+    // faute de carte pour essayer (audit n° 2 — la table attendait huit
+    // secondes une carte que le répondant n'avait pas).
+    const triesLeft = state.defiTriesLeft - 1;
+    defiFails = triesLeft <= 0 || newHand.length === 0;
+    defiStep = {
+      state: { ...placed, defiTriesLeft: Math.max(0, triesLeft), actionCount: state.actionCount + 1 },
       events,
     };
   }
 
-  // Phase pose normale : détecter les déclencheurs.
-  const triggers = detectTriggers(newPile, state.burned, state.options);
-  if (triggers.length > 0) {
-    return {
-      state: {
-        ...state, hands: newHands, pile: newPile, phase: 'tap-window',
-        actionCount: state.actionCount + 1,
-      },
-      events: [...events, { type: 'trigger-revealed', trigger: triggers[0]!, cards: newPile.slice(-4) }],
-    };
+  // Déclencheurs : toujours hors défi ; pendant un défi seulement avec
+  // « claqueEnDefi » (R18). La fenêtre garde le défi en mémoire : la claque
+  // l'annule, l'expiration le reprend (`applyTapWindowExpired`).
+  if (defiStep === null || state.options.claqueEnDefi) {
+    const triggers = detectTriggers(newPile, state.burned, state.options);
+    if (triggers.length > 0) {
+      const base = defiStep?.state ?? { ...placed, actionCount: state.actionCount + 1 };
+      return {
+        state: { ...base, phase: 'tap-window' },
+        events: [...(defiStep?.events ?? events), { type: 'trigger-revealed', trigger: triggers[0]!, cards: newPile.slice(-4) }],
+      };
+    }
+  }
+
+  if (defiStep !== null) {
+    if (defiFails || unanswerable) {
+      return resolveDefiFailed(defiStep.state, newHands, newPile, defiStep.events);
+    }
+    return defiStep;
   }
 
   // Pas de déclencheur : avancer le tour + éliminations éventuelles.
@@ -455,6 +468,19 @@ function applyTimeoutDefi(state: GameState, _rng: Rng): GameStep {
  */
 function applyTapWindowExpired(state: GameState, rng: Rng): GameStep {
   if (state.phase !== 'tap-window') throw new IllegalActionError('Aucune fenêtre de tap ouverte');
+
+  // Fenêtre ouverte pendant un défi (« claqueEnDefi ») : le défi reprend là où
+  // il en était, ou se solde si le répondant ne peut plus répondre.
+  if (state.challenger !== null && state.defiSeat !== null) {
+    const resumed: GameState = { ...state, phase: 'defi', turn: state.defiSeat };
+    const cannotAnswer =
+      state.defiTriesLeft <= 0 ||
+      state.defiSeat === state.challenger ||
+      state.hands[state.defiSeat]!.length === 0;
+    if (cannotAnswer) return resolveDefiFailed(resumed, state.hands, state.pile, []);
+    return { state: { ...resumed, actionCount: state.actionCount + 1 }, events: [] };
+  }
+
   const closed: GameState = { ...state, phase: 'pose' };
   const { eliminated, events } = checkEliminations(state, closed);
   const withElim: GameState = { ...closed, eliminated };
@@ -465,11 +491,12 @@ function applyTapWindowExpired(state: GameState, rng: Rng): GameStep {
       events: [...events, ...over.events],
     };
   }
-  if (canPlay(withElim, state.turn)) {
+  if (!state.options.suivantApresFenetre && canPlay(withElim, state.turn)) {
     // Comportement historique (R22) : le même joueur rejoue, d'office.
     const step = doPose(withElim, state.turn, rng, true);
     return { state: step.state, events: [...events, ...step.events] };
   }
+  // Le joueur suivant qui a des cartes prend la main, comme au jeu réel.
   const turn = nextActiveSeat(withElim, state.turn);
   return {
     state: { ...withElim, turn, actionCount: state.actionCount + 1 },

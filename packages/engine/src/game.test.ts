@@ -36,8 +36,8 @@ describe('sanitizeOptions', () => {
 });
 
 describe('OPTION_IDS', () => {
-  it('a 8 identifiants', () => {
-    expect(OPTION_IDS.length).toBe(8);
+  it('a 10 identifiants', () => {
+    expect(OPTION_IDS.length).toBe(10);
   });
 });
 
