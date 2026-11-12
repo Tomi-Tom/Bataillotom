@@ -15,6 +15,7 @@
 
 import { DEFAULT_OPTIONS, type Card, type GameView } from '@bataillotom/engine';
 
+import { display } from './display.js';
 import { useStore } from './store.js';
 
 /**
@@ -68,5 +69,5 @@ export function seedFromQuery(search: string): void {
     myName: 'Tom',
     seats: [],
   });
-  useStore.getState().applyTruth(view);
+  display.settle(view);
 }

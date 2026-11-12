@@ -263,10 +263,10 @@ describe('la file à deux canaux', () => {
 
     expect(queue.pending()).toBe(0);
     expect(queue.lagMs()).toBe(0);
-    // Toutes les révélations ont été appliquées, aucune n'a été sautée.
+    // Toutes les révélations ont été appliquées, aucune n'a été sautée — et
+    // la clôture de la pose, périmée, a laissé la place à la seule qui compte.
     expect(played.map((beat) => beat.event?.type ?? 'fin')).toEqual([
       'card-placed',
-      'fin',
       'pile-won',
       'fin',
     ]);
@@ -343,5 +343,81 @@ describe('la file à deux canaux', () => {
 
     clock.tick();
     expect(played).toHaveLength(1);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+
+describe('le défi perdu, raconté dans l’ordre (audit table, § 1.2)', () => {
+  const avant: readonly Card[] = ['QS', '8H', '9D'];
+  const enDefi = viewWith({ pile: avant, phase: 'defi' });
+  // La vue finale du pas : le tas est déjà parti chez le gagnant.
+  const apres = viewWith({ pile: [], phase: 'pose' });
+
+  function jouerLePas() {
+    const clock = manualScheduler();
+    const { played, sink } = recordingSink();
+    const queue = createDisplayQueue(sink, { scheduler: clock.schedule });
+    queue.settle(enDefi);
+    queue.push(payload({ type: 'card-placed', seat: 1, card: '7C' }, apres));
+    queue.push(payload({ type: 'defi-failed', winner: 0 }, apres));
+    queue.push(payload({ type: 'pile-won', winner: 0, count: 4 }, apres));
+    while (clock.pending() > 0) clock.tick();
+    return played;
+  }
+
+  it('pose la carte fautive sur le tas qu’on voyait, au lieu de vider le tas', () => {
+    const played = jouerLePas();
+    const pose = played.find((beat) => beat.event?.type === 'card-placed');
+    expect(pose?.patch.pile).toEqual([...avant, '7C']);
+    expect(pose?.patch.drop).toMatchObject({ seat: 1, card: '7C' });
+  });
+
+  it('ne recale jamais la scène entre la pose et le ramassage', () => {
+    const played = jouerLePas();
+    const types = played.map((beat) => beat.event?.type ?? 'fin');
+    // Une clôture au repos (la vue de départ), puis le récit, puis UNE clôture.
+    expect(types).toEqual(['fin', 'card-placed', 'defi-failed', 'pile-won', 'fin']);
+  });
+
+  it('fait partir le ramassage des cartes qui étaient à l’écran', () => {
+    const played = jouerLePas();
+    const vol = played.find((beat) => beat.event?.type === 'pile-won');
+    expect(vol?.patch.pile).toEqual([]);
+    expect(vol?.patch.capture?.cards).toEqual(['8H', '9D', '7C']);
+  });
+});
+
+describe('la file sait si elle est au repos (audit table, § 1.3)', () => {
+  it('ne se dit pas au repos tant qu’un battement reste à jouer', () => {
+    const clock = manualScheduler();
+    const { sink } = recordingSink();
+    const queue = createDisplayQueue(sink, { scheduler: clock.schedule });
+    expect(queue.idle()).toBe(true);
+    queue.push(payload({ type: 'card-placed', seat: 1, card: '10C' }, armedView));
+    expect(queue.idle()).toBe(false);
+    clock.tick();
+    expect(queue.idle()).toBe(true);
+  });
+
+  it('remet une vérité tardive à la fin du récit, pas au milieu', () => {
+    const clock = manualScheduler();
+    const { played, sink } = recordingSink();
+    const queue = createDisplayQueue(sink, { scheduler: clock.schedule });
+    queue.push(payload({ type: 'trigger-revealed', trigger: 'paire', cards: ['10D', '10C'] }, armedView));
+    queue.settle(emptyView);
+    // La paire reste à l'écran : rien n'a été recalé par-dessus.
+    expect(played).toHaveLength(1);
+    clock.tick();
+    expect(played.at(-1)?.event).toBeNull();
+    expect(played.at(-1)?.patch.pile).toEqual([]);
+  });
+
+  it('recale tout de suite une vérité qui arrive au repos', () => {
+    const { played, sink } = recordingSink();
+    const queue = createDisplayQueue(sink, { scheduler: manualScheduler().schedule });
+    queue.settle(armedView);
+    expect(played).toHaveLength(1);
+    expect(played[0]?.patch.pile).toEqual(PAIR);
   });
 });

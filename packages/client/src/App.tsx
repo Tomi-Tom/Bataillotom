@@ -12,17 +12,17 @@
  */
 
 import { AnimatePresence, motion } from 'motion/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { GameEvent, GameView, SeatInfo } from '@bataillotom/engine';
 import { BoutonSon, Rideau, useVolume } from '@tombp/arcade';
 
-import { NOTICE_MS, SPRING, currentTempo } from './anim/tokens.js';
+import { NOTICE_MS, SPRING } from './anim/tokens.js';
 import { setSoundEnabled } from './anim/sound.js';
 import { joinTable } from './lib/actions.js';
 import { seedFromQuery } from './lib/devSeed.js';
 import { loadName } from './lib/identity.js';
-import { createDisplayQueue } from './lib/queue.js';
+import { display } from './lib/display.js';
 import { useRoute } from './lib/router.js';
 import { socket } from './lib/socket.js';
 import { shouldResumeSeat, useStore, type Notice } from './lib/store.js';
@@ -38,24 +38,7 @@ export default function App() {
   const seatLive = useStore((state) => state.seatLive);
   const kickedReason = useStore((state) => state.kickedReason);
 
-  /**
-   * Une seule file pour toute la vie de l'application.
-   *
-   * La recréer ramènerait la table au présent d'un coup, au milieu d'un récit.
-   * Le tempo est lu une fois : `prefers-reduced-motion` divise le temps par
-   * quatre sans jamais supprimer d'étape.
-   */
-  const queue = useMemo(() => {
-    const store = useStore.getState();
-    return createDisplayQueue(
-      {
-        applyTruth: store.applyTruth,
-        playBeat: store.playBeat,
-        setLagging: store.setLagging,
-      },
-      { tempo: currentTempo() },
-    );
-  }, []);
+  const queue = display;
 
   const [epoch, setEpoch] = useState(0);
 
@@ -90,7 +73,7 @@ export default function App() {
       // autre.
       if (typeof payload.seat === 'number') store.setSeat(payload.seat, payload.code);
       else useStore.setState({ roomCode: payload.code });
-      store.applyTruth(payload.view);
+      queue.settle(payload.view);
     };
 
     const onGameEvent = (payload: { event: GameEvent; view: GameView }) => {
@@ -100,7 +83,7 @@ export default function App() {
     };
 
     const onGameOver = (payload: { view: GameView }) => {
-      store.applyTruth(payload.view);
+      queue.settle(payload.view);
     };
 
     const onRoomLeave = (payload: { seat: number }) => {

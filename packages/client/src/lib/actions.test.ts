@@ -18,6 +18,7 @@ vi.mock('./store.js', () => ({
     }),
   },
 }));
+vi.mock('./display.js', () => ({ display: { settle: vi.fn(), clear: vi.fn() } }));
 vi.mock('./router.js', () => ({ goToTable: vi.fn(), goHome: vi.fn() }));
 vi.mock('./identity.js', () => ({ saveName: vi.fn(), saveToken: vi.fn() }));
 

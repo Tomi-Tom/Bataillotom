@@ -16,6 +16,7 @@ import { detectTriggers } from '@bataillotom/engine';
 import { haptic } from '../anim/haptics.js';
 import { play } from '../anim/sound.js';
 import { forgetToken, loadToken, recordReaction, saveName, saveToken } from './identity.js';
+import { display } from './display.js';
 import { goHome, goToTable } from './router.js';
 import { emitSlap, request, send } from './socket.js';
 import { useStore } from './store.js';
@@ -80,7 +81,7 @@ export async function createTable(
   // un rechargement, pendant le délai de reprise.
   saveToken(code, acked.result.token ?? code);
   useStore.getState().setSeat(seat, code);
-  useStore.getState().applyTruth(view);
+  display.settle(view);
   goToTable(code);
   return code;
 }
@@ -105,7 +106,7 @@ export async function joinTable(code: string, name: string): Promise<string | un
     const { code: confirmed, seat, view } = acked.result;
     saveToken(confirmed, acked.result.token ?? confirmed);
     useStore.getState().setSeat(seat, confirmed);
-    useStore.getState().applyTruth(view);
+    display.settle(view);
     goToTable(confirmed);
     return confirmed;
   } catch (error) {
@@ -154,13 +155,16 @@ export const rematch = () =>
     const acked = await request('room:rematch', {});
     useStore.getState().recordRtt(acked.rttMs);
     useStore.getState().resetTally();
-    useStore.getState().applyTruth(acked.result.view);
+    display.settle(acked.result.view);
   });
 
 export function leaveTable(): void {
   const code = useStore.getState().roomCode;
   send('room:leave');
   if (code !== null) forgetToken(code);
+  // Le récit en cours raconte une table qu'on quitte : il ne doit pas
+  // continuer à écrire la scène après la remise à zéro.
+  display.clear();
   useStore.getState().reset();
   goHome();
 }

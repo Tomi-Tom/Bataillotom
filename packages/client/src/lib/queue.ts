@@ -54,6 +54,15 @@ import { armedIndices, triggerIndices, triggerLabel } from './table.js';
 export interface EventPayload {
   event: GameEvent;
   view: GameView;
+  /**
+   * Le tas juste après CET évènement, quand le serveur le publie.
+   *
+   * Point de branchement de la branche `consistance-moteur` : les évènements y
+   * portent l'état du tas à chaque étape. Tant qu'il manque, la file le
+   * reconstruit elle-même à partir du tas qu'elle a déjà raconté — jamais à
+   * partir de la vue finale, qui ment sur les étapes intermédiaires.
+   */
+  pile?: readonly Card[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -72,6 +81,8 @@ export interface Drop {
 export interface Capture {
   winner: number;
   count: number;
+  /** Les cartes de face qu'on voyait au moment du départ (trois au plus). */
+  cards: readonly Card[];
   key: number;
 }
 
@@ -174,6 +185,39 @@ let flashKey = 0;
 const nextKey = (): number => (flashKey += 1);
 
 /**
+ * Le tas tel qu'il est juste après l'évènement, du point de vue du récit.
+ *
+ * `before` est le tas que la file a déjà raconté. Trois sources, dans cet
+ * ordre de confiance :
+ *
+ *  1. le tas publié par le serveur avec l'évènement (`payload.pile`) ;
+ *  2. la vue finale, si elle est encore cohérente avec l'évènement — la carte
+ *     posée est bien sur le dessus ;
+ *  3. sinon, le tas raconté, prolongé de l'évènement. C'est le cas du défi
+ *     perdu : la vue finale a déjà donné le tas au gagnant.
+ *
+ * Sans tas raconté (`before` absent : première vue, tests unitaires), on garde
+ * la vue finale telle quelle.
+ */
+export function pileAfter(payload: EventPayload, before?: readonly Card[]): readonly Card[] {
+  const { event, view } = payload;
+  if (payload.pile !== undefined) return payload.pile;
+  switch (event.type) {
+    case 'card-placed': {
+      if (view.pile[view.pile.length - 1] === event.card) return view.pile;
+      return before === undefined ? view.pile : [...before, event.card];
+    }
+    case 'trigger-revealed':
+      if (before !== undefined && before.length > 0) return before;
+      return view.pile.length > 0 ? view.pile : event.cards;
+    case 'pile-won':
+      return [];
+    default:
+      return before ?? view.pile;
+  }
+}
+
+/**
  * Découpe une charge utile serveur en battements.
  *
  * Fonction pure au sens qui compte — elle ne lit que ses arguments et ne
@@ -181,7 +225,7 @@ const nextKey = (): number => (flashKey += 1);
  * elle qu'on teste. `tempo` la comprime sans jamais supprimer d'étape :
  * l'ordre des évènements est une information, pas un effet.
  */
-export function expand(payload: EventPayload, tempo = 1): Beat[] {
+export function expand(payload: EventPayload, tempo = 1, before?: readonly Card[]): Beat[] {
   const { event, view } = payload;
   const hold = scaled(HOLD[event.type], tempo);
   const rest = truthStage(view);
@@ -192,12 +236,18 @@ export function expand(payload: EventPayload, tempo = 1): Beat[] {
       // On DÉPLACE la carte, on ne la révèle pas : sa face est opaque dès la
       // première image. Un fondu de 150 ms ici, c'est 150 ms de réflexe volés
       // à toute la table, 150 à 400 fois par partie.
-      const top = view.pile[view.pile.length - 1];
+      //
+      // Le tas dessiné est celui d'APRÈS la pose, pas celui de la fin du pas.
+      // Quand la carte fait échouer un défi, la vue finale a déjà un tas vide :
+      // la recopier effaçait la carte qui venait de perdre le défi, et l'écran
+      // restait vide 370 ms avant le ramassage (audit table, § 1.2).
+      const pile = pileAfter(payload, before);
+      const top = pile[pile.length - 1];
       const consistent = top === event.card;
       beats.push({
         event,
         patch: {
-          pile: view.pile,
+          pile,
           handCounts: view.handCounts,
           // Le déclencheur ne s'allume pas encore : il a son propre battement,
           // et rien ne doit signaler un coup avant que la carte soit lisible.
@@ -215,14 +265,12 @@ export function expand(payload: EventPayload, tempo = 1): Beat[] {
       // LE battement du jeu. On tient les cartes du déclencheur à l'écran, même
       // si le serveur a déjà changé de phase : c'est ici que se répare la
       // fenêtre de 21 ms mesurée à l'audit.
-      const indices =
-        view.phase === 'tap-window'
-          ? triggerIndices(event.trigger, view.pile.length)
-          : triggerIndices(event.trigger, Math.max(view.pile.length, event.cards.length));
+      const pile = pileAfter(payload, before);
+      const indices = triggerIndices(event.trigger, Math.max(pile.length, event.cards.length));
       beats.push({
         event,
         patch: {
-          pile: view.pile.length > 0 ? view.pile : event.cards,
+          pile,
           armed: indices,
           armedLabel: triggerLabel([event.trigger]),
           drop: null,
@@ -245,10 +293,20 @@ export function expand(payload: EventPayload, tempo = 1): Beat[] {
     case 'pile-won':
       // Le paiement du jeu, 20 à 40 fois par partie. La main est rendue à
       // 0 ms — la partie a déjà repris quand les cartes finissent leur course.
+      //
+      // Le vol part des cartes qu'on voyait : on les lui confie, puis le tas se
+      // vide dans le même battement. Le garder dessiné sous le vol faisait
+      // partir le tas en double.
       beats.push({
         event,
         patch: {
-          capture: { winner: event.winner, count: event.count, key: nextKey() },
+          pile: [],
+          capture: {
+            winner: event.winner,
+            count: event.count,
+            cards: (before ?? view.pile).slice(-3),
+            key: nextKey(),
+          },
           armed: [],
           armedLabel: null,
           lastWinner: event.winner,
@@ -319,9 +377,10 @@ export interface QueueSink {
    * Pose la vue du serveur. Appelée **immédiatement**, hors de tout minutage.
    *
    * C'est le canal vérité : ce que le joueur peut faire ne se met jamais en
-   * attente derrière un récit.
+   * attente derrière un récit. Elle ne touche JAMAIS à la scène : la scène
+   * appartient à la file, et à elle seule (audit table, § 1.3).
    */
-  applyTruth: (view: GameView) => void;
+  applyTruth: (view: GameView, timing?: TruthTiming) => void;
   /** Joue un battement : la scène avance. */
   playBeat: (beat: Beat) => void;
   /**
@@ -331,6 +390,23 @@ export interface QueueSink {
    * désactiver quoi que ce soit. Il alimente au plus un liseré discret.
    */
   setLagging: (lagging: boolean) => void;
+}
+
+/** L'horloge du serveur, quand le message la porte (`StatePayload`). */
+export interface TruthTiming {
+  serverNow: number;
+  deadline: { kind: 'tap' | 'turn' | 'defi'; at: number; durationMs: number } | null;
+}
+
+/** Le battement de clôture d'une vue : la scène rejoint la vérité. */
+export function closureBeat(view: GameView): Beat {
+  return { event: null, patch: truthStage(view), hold: 0 };
+}
+
+/** L'horloge d'une charge utile, si elle la porte en entier. */
+function timingOf(payload: Partial<TruthTiming>): TruthTiming | undefined {
+  if (typeof payload.serverNow !== 'number') return undefined;
+  return { serverNow: payload.serverNow, deadline: payload.deadline ?? null };
 }
 
 /** Planificateur, sous forme de fonction qui rend son propre annulateur. */
@@ -349,7 +425,16 @@ export interface DisplayQueueOptions {
 }
 
 export interface DisplayQueue {
-  push: (payload: EventPayload) => void;
+  push: (payload: EventPayload & Partial<TruthTiming>) => void;
+  /**
+   * Une vue sans évènement (`room:state`, accusé d'entrée, revanche, fin).
+   *
+   * La vérité est posée tout de suite ; la scène la rejoint tout de suite si
+   * la file est au repos, sinon à la fin du récit en cours — jamais au milieu.
+   */
+  settle: (view: GameView, timing?: TruthTiming) => void;
+  /** Vrai quand plus rien n'est à raconter : aucun battement en attente ni en cours. */
+  idle: () => boolean;
   /** Vide la file sans jouer la suite : changement de table, déconnexion. */
   clear: () => void;
   /** Retard cumulé encore à jouer, en millisecondes. */
@@ -371,6 +456,24 @@ export function createDisplayQueue(
   let lagging = false;
   /** Le battement en cours de lecture est protégé : on ne l'écourte pas. */
   let holdingProtected = false;
+  /** Le tas à la fin de ce qui est déjà mis en file, ou `null` au repos. */
+  let narrated: readonly Card[] | null = null;
+  /** Le tas de la dernière vérité reçue : la scène au repos le dessine. */
+  let truthPile: readonly Card[] | null = null;
+
+  const isIdle = (): boolean => beats.length === 0 && cancel === null;
+
+  /**
+   * Une seule clôture, à la fin de ce qui reste à raconter.
+   *
+   * Chaque charge utile en apportait une, et toutes portaient la vue FINALE du
+   * pas : la clôture du `card-placed` d'un défi perdu remettait le tas à vide
+   * avant même que `defi-failed` et `pile-won` ne soient joués. Une clôture en
+   * attente est donc remplacée par celle de la vérité plus récente.
+   */
+  const dropPendingClosures = (): void => {
+    beats = beats.filter((beat) => beat.event !== null);
+  };
 
   const lagMs = (): number => beats.reduce((total, beat) => total + beat.hold, 0);
 
@@ -410,6 +513,7 @@ export function createDisplayQueue(
     beats = [];
     holdingProtected = false;
     for (const beat of rest) sink.playBeat(beat);
+    narrated = null;
     setLagging(false);
   };
 
@@ -418,12 +522,14 @@ export function createDisplayQueue(
     const beat = beats.shift();
     if (beat === undefined) {
       holdingProtected = false;
+      narrated = null;
       setLagging(false);
       return;
     }
     sink.playBeat(beat);
     holdingProtected = isProtected(beat);
     if (beats.length === 0) {
+      narrated = null;
       setLagging(false);
       return;
     }
@@ -433,10 +539,15 @@ export function createDisplayQueue(
   return {
     push(payload) {
       // Canal vérité : d'abord, tout de suite, sans condition.
-      sink.applyTruth(payload.view);
+      sink.applyTruth(payload.view, timingOf(payload));
 
-      const wasIdle = beats.length === 0 && cancel === null;
-      beats.push(...expand(payload, tempo));
+      const wasIdle = isIdle();
+      const before = narrated ?? truthPile ?? undefined;
+      truthPile = payload.view.pile;
+      const expanded = expand(payload, tempo, before);
+      narrated = pileAfter(payload, before);
+      dropPendingClosures();
+      beats.push(...expanded);
 
       // Deux évènements ne s'effondrent jamais.
       //
@@ -455,10 +566,22 @@ export function createDisplayQueue(
       setLagging(beats.length > 1);
       if (wasIdle) advance();
     },
+    settle(view, timing) {
+      sink.applyTruth(view, timing);
+      truthPile = view.pile;
+      if (isIdle()) {
+        sink.playBeat(closureBeat(view));
+        return;
+      }
+      dropPendingClosures();
+      beats.push(closureBeat(view));
+    },
+    idle: isIdle,
     clear() {
       if (cancel) cancel();
       cancel = null;
       beats = [];
+      narrated = null;
       holdingProtected = false;
       setLagging(false);
     },

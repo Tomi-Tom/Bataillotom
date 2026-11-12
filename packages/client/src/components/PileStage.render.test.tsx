@@ -95,7 +95,7 @@ describe('PileStage — les gestes du tas', () => {
 
   it('éparpille les dos du tas en éventail plutôt qu’en ligne (geste 4)', () => {
     const { container } = monter(
-      fixtureStage({ capture: { winner: 0, count: 6, key: 1 } }),
+      fixtureStage({ capture: { winner: 0, count: 6, cards: [], key: 1 } }),
     );
 
     const angles = [...container.querySelectorAll('.capture__card')].map((el) =>

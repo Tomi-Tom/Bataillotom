@@ -27,7 +27,7 @@ import {
   medianRtt,
   pushRtt,
 } from './clock.js';
-import { EMPTY_STAGE, truthStage, type Beat, type Stage } from './queue.js';
+import { EMPTY_STAGE, type Beat, type Stage, type TruthTiming } from './queue.js';
 import { cardsWord, phaseSentence, triggerLabel, type TapVerdict } from './table.js';
 
 /* ------------------------------------------------------------------ */
@@ -148,8 +148,13 @@ export interface StoreState {
   setMyName: (name: string) => void;
   setJoinError: (message: string | null) => void;
 
-  /** Canal vérité : appelé dès la réception, hors de tout minutage. */
-  applyTruth: (view: GameView) => void;
+  /**
+   * Canal vérité : appelé dès la réception, hors de tout minutage.
+   *
+   * Ne touche jamais à `stage` : la scène n'avance que par la file
+   * (`display.ts`), battement par battement.
+   */
+  applyTruth: (view: GameView, timing?: TruthTiming) => void;
   /** Canal récit : un battement de la file. */
   playBeat: (beat: Beat) => void;
 
@@ -229,8 +234,6 @@ export const useStore = create<StoreState>((set, get) => ({
     const previous = get().view;
     const rtt = medianRtt(get().rttSamples) ?? 0;
     const now = Date.now();
-    const stage = get().stage;
-
     let deadline = get().deadline;
     const phaseChanged = previous === null || previous.phase !== view.phase;
     const turnChanged = previous === null || previous.turn !== view.turn;
@@ -254,16 +257,14 @@ export const useStore = create<StoreState>((set, get) => ({
       deadline = null;
     }
 
-    // La scène ne recule jamais : tant que le récit n'a pas rattrapé, on garde
-    // ce qui est dessiné. Mais si la file est au repos — première vue, retour
-    // de `room:state`, reconnexion — on recale tout de suite, sinon l'écran
-    // resterait sur un tas qui n'existe plus.
-    const idle = stage.capture === null && stage.drop === null && stage.armed.length === 0;
-    set({
-      view,
-      deadline,
-      stage: idle ? { ...truthStage(view), lastWinner: stage.lastWinner ?? view.slapWinner } : stage,
-    });
+    // La scène n'est PAS touchée ici. Elle l'était « quand la file paraissait
+    // au repos », déduit de la scène elle-même : entre deux battements d'un
+    // même pas, la scène avait l'air au repos alors que la file attendait
+    // encore le ramassage. La vérité (avec déjà la carte suivante) se posait,
+    // puis le récit rejouait le passé par-dessus : la carte apparaissait,
+    // disparaissait, puis revolait (audit table, § 1.3). C'est la file qui
+    // sait si elle est au repos, et c'est elle qui recale (`settle`).
+    set({ view, deadline });
   },
 
   /**
