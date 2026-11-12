@@ -322,10 +322,11 @@ describe('la file à deux canaux', () => {
   it('laisse la fin de partie tenir l’écran malgré le plafond', () => {
     const clock = manualScheduler();
     const { sink } = recordingSink();
-    const queue = createDisplayQueue(sink, { scheduler: clock.schedule });
+    const queue = createDisplayQueue(sink, { scheduler: clock.schedule, maxLagMs: 500 });
     const over = viewWith({ phase: 'over', winner: 0 });
 
-    expect(HOLD['game-over']).toBeGreaterThan(QUEUE_MAX_LAG_MS);
+    expect(HOLD['game-over']).toBeGreaterThan(500);
+    expect(QUEUE_MAX_LAG_MS).toBeGreaterThan(940);
     queue.push(payload({ type: 'game-over', winner: 0 }, over));
     // Pas d'effondrement : le battement de clôture attend son tour.
     expect(queue.pending()).toBe(1);
@@ -419,5 +420,39 @@ describe('la file sait si elle est au repos (audit table, § 1.3)', () => {
     queue.settle(armedView);
     expect(played).toHaveLength(1);
     expect(played[0]?.patch.pile).toEqual(PAIR);
+  });
+});
+
+describe('le récit publié par le serveur (`beat`)', () => {
+  const beat = (patch: Partial<NonNullable<EventPayload['beat']>>): NonNullable<EventPayload['beat']> => ({
+    index: 0,
+    count: 1,
+    atMs: 0,
+    holdMs: 160,
+    pile: [],
+    burnedCount: 0,
+    handCounts: [3, 3, 3],
+    ...patch,
+  });
+
+  it('dessine le tas, les mains et la durée du serveur, pas ceux de la vue finale', () => {
+    const fin = viewWith({ pile: [], phase: 'pose' });
+    const beats = expand({
+      event: { type: 'card-placed', seat: 1, card: '7C' },
+      view: fin,
+      beat: beat({ pile: ['QS', '7C'], handCounts: [3, 2, 3] }),
+    });
+    expect(beats[0]?.patch.pile).toEqual(['QS', '7C']);
+    expect(beats[0]?.patch.handCounts).toEqual([3, 2, 3]);
+    expect(beats[0]?.hold).toBe(160);
+  });
+
+  it('tient quand même la révélation assez longtemps pour la lire', () => {
+    const beats = expand({
+      event: { type: 'trigger-revealed', trigger: 'paire', cards: ['10D', '10C'] },
+      view: armedView,
+      beat: beat({ holdMs: 70, pile: PAIR }),
+    });
+    expect(beats[0]?.hold).toBe(HOLD['trigger-revealed']);
   });
 });

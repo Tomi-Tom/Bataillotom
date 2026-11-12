@@ -203,6 +203,7 @@ export function Table({ view, seat }: TableProps) {
         totalCards={total}
         rttMs={rtt}
         burnKey={stage.burn?.seat === seat ? stage.burn.key : 0}
+        shownCount={stage.handCounts[seat]}
         onPose={pose}
         register={registerMine}
       />

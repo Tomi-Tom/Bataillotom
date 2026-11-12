@@ -40,6 +40,8 @@ interface MyBandProps {
   rttMs: number | null;
   /** Vrai si un faux tap vient d'arracher une carte : la main tressaille. */
   burnKey: number;
+  /** Le compte raconté par la file, s'il diffère encore de la vérité. */
+  shownCount?: number;
   onPose: () => void;
   register: (node: HTMLElement | null) => void;
 }
@@ -51,6 +53,7 @@ export function MyBand({
   totalCards,
   rttMs,
   burnKey,
+  shownCount,
   onPose,
   register,
 }: MyBandProps) {
@@ -61,6 +64,8 @@ export function MyBand({
     (view.phase === 'pose' && view.turn === seat) ||
     (view.phase === 'defi' && view.defiSeat === seat);
   const canPose = myTurn && count > 0 && !eliminated;
+  // Ce que je peux faire se lit dans la vérité ; ce que je vois, dans le récit.
+  const shown = shownCount ?? count;
   const tone = pingTone(rttMs);
   const call = mineCallLabel(view, seat);
 
@@ -90,7 +95,7 @@ export function MyBand({
             animate={{ x: 0, rotate: 0 }}
             transition={SPRING.card}
           >
-            {Array.from({ length: Math.min(count, 5) }, (_, index) => (
+            {Array.from({ length: Math.min(shown, 5) }, (_, index) => (
               <CardBack key={index} className={`mine__card mine__card--${String(index)}`} />
             ))}
           </motion.span>
@@ -98,12 +103,12 @@ export function MyBand({
 
         <span className="mine__figures">
           <span className="mine__count">
-            <CountRoll value={count} />
+            <CountRoll value={shown} />
           </span>
           <span className="mine__gauge" aria-hidden="true">
             <motion.span
               className="mine__fill"
-              animate={{ scaleX: Math.max(0.02, gaugeRatio(count, totalCards)) }}
+              animate={{ scaleX: Math.max(0.02, gaugeRatio(shown, totalCards)) }}
               transition={{ type: 'spring', stiffness: 300, damping: 30 }}
             />
           </span>

@@ -225,7 +225,11 @@ export const HOLD_CEILING_MS = 320;
  * ça. Aucune information n'est perdue — les révélations sont appliquées, elles
  * ne sont simplement plus étalées.
  */
-export const QUEUE_MAX_LAG_MS = 900;
+//
+// 2400 ms et non plus 900 : avec le tempo partagé du serveur, un défi perdu
+// se raconte en 940 ms (pose 160, défi 260, ramassage jusqu'à 520), et une
+// file qui s'effondrait à 900 sautait exactement ce récit-là.
+export const QUEUE_MAX_LAG_MS = 2400;
 
 /**
  * Tempo appliqué quand le système demande moins de mouvement.

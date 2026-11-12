@@ -112,7 +112,9 @@ function SeatCard({
   register: (seat: number, node: HTMLElement | null) => void;
 }) {
   const identity = seatOf(seat);
-  const count = view.handCounts[seat] ?? 0;
+  // Le compte RACONTÉ, pas le compte final : le gagnant d'un tas voyait son
+  // compteur bondir avant même que les cartes ne partent vers lui.
+  const count = stage.handCounts[seat] ?? view.handCounts[seat] ?? 0;
   const eliminated = view.eliminated[seat] ?? false;
   const active =
     view.phase === 'over'

@@ -42,6 +42,7 @@
 
 import {
   detectTriggers,
+  type Beat as StepBeat,
   type Card,
   type GameEvent,
   type GameView,
@@ -63,6 +64,13 @@ export interface EventPayload {
    * partir de la vue finale, qui ment sur les étapes intermédiaires.
    */
   pile?: readonly Card[];
+  /**
+   * La place de l'évènement dans le récit du pas, publiée par le serveur :
+   * le tas, les brûlées et les mains APRÈS cet évènement, et sa durée
+   * d'affichage (`engine/src/pacing.ts`). Absent d'un ancien serveur : la
+   * file retombe alors sur sa propre reconstruction et sur `HOLD`.
+   */
+  beat?: StepBeat;
 }
 
 /* ------------------------------------------------------------------ */
@@ -202,6 +210,7 @@ const nextKey = (): number => (flashKey += 1);
 export function pileAfter(payload: EventPayload, before?: readonly Card[]): readonly Card[] {
   const { event, view } = payload;
   if (payload.pile !== undefined) return payload.pile;
+  if (payload.beat !== undefined) return payload.beat.pile;
   switch (event.type) {
     case 'card-placed': {
       if (view.pile[view.pile.length - 1] === event.card) return view.pile;
@@ -227,7 +236,22 @@ export function pileAfter(payload: EventPayload, before?: readonly Card[]): read
  */
 export function expand(payload: EventPayload, tempo = 1, before?: readonly Card[]): Beat[] {
   const { event, view } = payload;
-  const hold = scaled(HOLD[event.type], tempo);
+  // La durée du serveur fait foi : ses robots attendent la fin du récit avant
+  // de rejouer. Seule exception, la révélation du déclencheur, que le client
+  // tient plus longtemps — la fenêtre reste ouverte bien au-delà, et c'est le
+  // moment qu'il faut avoir lu.
+  const served = payload.beat?.holdMs;
+  const base =
+    served === undefined
+      ? HOLD[event.type]
+      : event.type === 'trigger-revealed'
+        ? Math.max(served, HOLD[event.type])
+        : served;
+  const hold = scaled(base, tempo);
+  const counts = {
+    handCounts: payload.beat?.handCounts ?? view.handCounts,
+    burnedCount: payload.beat?.burnedCount ?? view.burnedCount,
+  };
   const rest = truthStage(view);
   const beats: Beat[] = [];
 
@@ -248,7 +272,7 @@ export function expand(payload: EventPayload, tempo = 1, before?: readonly Card[
         event,
         patch: {
           pile,
-          handCounts: view.handCounts,
+          handCounts: counts.handCounts,
           // Le déclencheur ne s'allume pas encore : il a son propre battement,
           // et rien ne doit signaler un coup avant que la carte soit lisible.
           armed: [],
@@ -310,6 +334,7 @@ export function expand(payload: EventPayload, tempo = 1, before?: readonly Card[
           armed: [],
           armedLabel: null,
           lastWinner: event.winner,
+          ...counts,
         },
         hold,
       });
@@ -322,8 +347,8 @@ export function expand(payload: EventPayload, tempo = 1, before?: readonly Card[
         event,
         patch: {
           burn: { seat: event.seat, key: nextKey() },
-          burnedCount: view.burnedCount,
-          handCounts: view.handCounts,
+          burnedCount: counts.burnedCount,
+          handCounts: counts.handCounts,
         },
         hold,
       });
@@ -404,7 +429,7 @@ export function closureBeat(view: GameView): Beat {
 }
 
 /** L'horloge d'une charge utile, si elle la porte en entier. */
-function timingOf(payload: Partial<TruthTiming>): TruthTiming | undefined {
+export function timingOf(payload: Partial<TruthTiming>): TruthTiming | undefined {
   if (typeof payload.serverNow !== 'number') return undefined;
   return { serverNow: payload.serverNow, deadline: payload.deadline ?? null };
 }
