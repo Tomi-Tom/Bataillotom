@@ -112,17 +112,19 @@ export function GameOver({
         <EcranFin
           id="TBP-005"
           verdict={youWon ? 'GAGNÉ' : 'PERDU'}
-          chiffre={best === null ? '—' : `${String(best)} ms`}
+          // Le vainqueur d'abord. Le meilleur temps tenait la place du chiffre,
+          // et « PERDU » puis « 593 ms » en 100 px se lisait « perdu en
+          // 593 ms » ; le nom du gagnant tombait en 15 px sous trois lignes
+          // (audit table, § 6).
+          chiffre={youWon ? 'Vous raflez tout' : `${winnerName} rafle tout`}
           lignes={[
+            best === null ? 'Aucune claque gagnée' : `Votre meilleur temps : ${String(best)} ms`,
             `${String(tally.pilesWon)} tas raflés`,
-            `${String(tally.falseTaps)} faux taps`,
-            `${String(tally.cardsBurned)} cartes brûlées`,
+            `${String(tally.falseTaps)} faux taps · ${String(tally.cardsBurned)} cartes brûlées`,
           ]}
           surRejouer={onRematch}
           actions={actions}
         >
-          {!youWon && <p className="over__winner">{winnerName} gagne</p>}
-
           <dl className="over__figures">
             {restants.map((figure, index) => (
               <motion.div

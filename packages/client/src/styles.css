@@ -1958,6 +1958,13 @@ button:disabled {
   letter-spacing: 0.08em;
 }
 
+/* Le chiffre du cadre commun porte ici une phrase (« Ginette rafle tout ») :
+   la taille du gabarit, faite pour un nombre, la couperait. */
+.over .arcade-fin-chiffre {
+  font-size: clamp(2.2rem, 6vw, 4.4rem);
+  overflow-wrap: anywhere;
+}
+
 .over__winner {
   margin: 0 0 1rem;
   font-size: 0.95rem;

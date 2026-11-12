@@ -36,27 +36,26 @@ function monter(youWon = true) {
   );
 }
 
-describe('GameOver — écran de fin type', () => {
-  it('affiche le meilleur temps comme chiffre principal du cadre commun', () => {
-    monter();
-    const chiffre = screen.getByText(/^287/);
+describe('GameOver — écran de fin type (audit table, § 6)', () => {
+  it('dit d’abord qui rafle tout, en grand', () => {
+    monter(false);
+    expect(screen.getByText('PERDU')).toBeTruthy();
+    const chiffre = screen.getByText('Tom rafle tout');
     expect(chiffre.className).toContain('arcade-fin-chiffre');
   });
 
-  it('garde les six chiffres : trois en lignes, les autres sous le cadre', () => {
-    monter();
-    expect(screen.getByText('3 tas raflés')).toBeTruthy();
-    expect(screen.getByText('2 faux taps')).toBeTruthy();
-    expect(screen.getByText('2 cartes brûlées')).toBeTruthy();
-    // Les deux qui ne tiennent pas dans les trois lignes vivent dans le
-    // contenu libre, pas dans une grille de six.
-    expect(screen.getByText(/Réaction moyenne/i)).toBeTruthy();
-    expect(screen.getByText(/Fois doublé/i)).toBeTruthy();
+  it('ne pose plus un temps seul sous « PERDU » : il devient une ligne', () => {
+    monter(false);
+    expect(screen.queryByText(/^287 ms$/)).toBeNull();
+    expect(screen.getByText('Votre meilleur temps : 287 ms')).toBeTruthy();
   });
 
-  it('dit qui gagne quand ce n’est pas nous', () => {
-    monter(false);
-    expect(screen.getByText('PERDU')).toBeTruthy();
-    expect(screen.getByText(/Tom gagne/)).toBeTruthy();
+  it('garde les six chiffres', () => {
+    monter();
+    expect(screen.getByText('Vous raflez tout')).toBeTruthy();
+    expect(screen.getByText('3 tas raflés')).toBeTruthy();
+    expect(screen.getByText('2 faux taps · 2 cartes brûlées')).toBeTruthy();
+    expect(screen.getByText(/Réaction moyenne/i)).toBeTruthy();
+    expect(screen.getByText(/Fois doublé/i)).toBeTruthy();
   });
 });
