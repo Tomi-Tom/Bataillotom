@@ -323,3 +323,68 @@ export const TRIGGER_COPY: Record<TriggerKind, { label: string; cards: number }>
   topBottom: { label: 'Dessus-dessous', cards: 2 },
   quatreMemes: { label: 'Quatre mêmes', cards: 4 },
 };
+
+/* ------------------------------------------------------------------ */
+/* Les calques : qui passe au-dessus de qui                            */
+/* ------------------------------------------------------------------ */
+
+/**
+ * La table des calques z, du feutre vers l'œil. Une seule, et aucun z-index
+ * écrit au jugé ailleurs (`tokens.test.ts` y veille).
+ *
+ * Deux étages, parce que le tas isole ses propres hauteurs (`isolation:
+ * isolate` sur `.pile`) : ce qui se range DANS le tas ne se compare jamais à
+ * ce qui se range autour.
+ *
+ * L'anneau de la fenêtre de claque était le premier élément du tas, sans
+ * hauteur, sous des cartes à `z-index` 8 à 10 : sa tête démarrait à midi,
+ * sous l'éventail, et l'on ne voyait le temps restant qu'au moment où l'arc
+ * passait en bas (audit table, § 2.1). Il passe ici au-dessus des cartes.
+ */
+export const Z = {
+  /* --- Dans le tas --- */
+  /** L'épaisseur du tas : les cartes enfouies, en tranche sous l'éventail. */
+  pileDepth: 1,
+  /** L'emplacement du tas vide, dessiné en pointillé. */
+  pileEmpty: 2,
+  /** L'éventail des trois dernières cartes ; la dernière posée au-dessus. */
+  pileCards: 3,
+  /** La marque du défi : au-dessus du tas, jamais sur l'index d'une carte. */
+  defiMark: 6,
+  /** L'anneau de la fenêtre de claque : au-dessus des cartes. */
+  ring: 7,
+  /** L'onde du geste. */
+  wave: 8,
+
+  /* --- Autour du tas --- */
+  /** Le centre de la table : tas, légende, bande de verdict. */
+  stage: 10,
+  /** Les places des adversaires. */
+  seats: 20,
+  /** Ma bande. */
+  mine: 30,
+  /** Toute carte en vol entre une place et le tas : rien ne la recouvre. */
+  flight: 50,
+  /** Le bouton du son, en haut à droite partout. */
+  sound: 80,
+  /** L'écran de fin : le seul plein écran du jeu. */
+  over: 90,
+  /** Les messages éphémères : un refus de revanche doit se lire sur l'écran de fin. */
+  notices: 95,
+  /** La liaison perdue. */
+  offline: 120,
+  /** L'exclusion : tant qu'elle est là, rien d'autre ne compte. */
+  kicked: 130,
+} as const;
+
+export type ZLayer = keyof typeof Z;
+
+/** Le nom CSS d'un calque : `--z-ring` pour `Z.ring`. */
+export const zVar = (layer: ZLayer): string => `--z-${layer}`;
+
+/** Publie la table en variables CSS, avant le premier rendu. */
+export function applyZTokens(root: HTMLElement = document.documentElement): void {
+  for (const [layer, value] of Object.entries(Z)) {
+    root.style.setProperty(zVar(layer as ZLayer), String(value));
+  }
+}

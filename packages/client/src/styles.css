@@ -267,7 +267,7 @@ button:disabled {
 
 .panel {
   position: relative;
-  z-index: 1;
+  z-index: 1; /* ordre interne : au-dessus du décor de l'accueil */
   background: var(--glass);
   border: 1px solid var(--border-subtle);
   border-radius: 22px;
@@ -401,7 +401,7 @@ button:disabled {
 
 .chip__mark {
   position: relative;
-  z-index: 1;
+  z-index: 1; /* ordre interne : la lettre au-dessus du motif */
 }
 
 .chip::before {
@@ -1088,6 +1088,9 @@ button:disabled {
 
 .pile {
   position: relative;
+  /* Le tas range ses propres hauteurs (cartes, défi, anneau, onde) sans les
+     comparer à ce qui l'entoure : voir la table `Z` de `anim/tokens.ts`. */
+  isolation: isolate;
   display: grid;
   place-items: center;
   padding: 0.5rem 1.1rem;
@@ -1107,6 +1110,7 @@ button:disabled {
 
 .pile__fan {
   position: relative;
+  z-index: var(--z-pileCards);
   display: flex;
   align-items: flex-end;
 }
@@ -1114,7 +1118,7 @@ button:disabled {
 .pile__slot {
   position: relative;
   width: var(--card-w);
-  z-index: calc(10 - var(--depth));
+  z-index: calc(var(--z-pileCards) - var(--depth));
 }
 
 .pile__slot + .pile__slot {
@@ -1257,37 +1261,43 @@ button:disabled {
 
 /* --- L'anneau de la fenêtre de tap --- */
 
-.ring {
+/* Au-dessus des cartes et à la taille exacte du tas : un `<svg>` a un ratio
+   intrinsèque, et `height: auto` lui faisait tirer sa hauteur de sa largeur
+   (un cercle de 1090 px en 1920, audit table § 2.1). La boîte est donnée en
+   entier, et le tracé est calculé en pixels sur elle. Pas de classe `.ring`
+   nue : c'est un utilitaire de Tailwind, qui ajoute un liseré blanc. */
+.tap-ring {
   position: absolute;
-  inset: -14px -18px;
-  width: auto;
-  height: auto;
-  overflow: visible;
+  inset: 0;
+  z-index: var(--z-ring);
   pointer-events: none;
 }
 
-.ring__track {
-  fill: none;
-  stroke: rgb(255 255 255 / 0.13);
-  stroke-width: 4;
+.tap-ring__svg {
+  display: block;
+  overflow: visible;
 }
 
-.ring__head {
+.tap-ring__track {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.16);
+  stroke-width: 5;
+}
+
+.tap-ring__head {
   fill: none;
   stroke: var(--color-neon-hi);
-  stroke-width: 4;
+  stroke-width: 5;
   stroke-linecap: round;
-  transform: rotate(-90deg);
-  transform-origin: 50% 50%;
   filter: drop-shadow(0 0 6px rgb(243 202 112 / 0.6));
 }
 
-.ring--urgent .ring__head {
+.tap-ring__head--urgent {
   stroke: var(--color-warn);
   filter: drop-shadow(0 0 8px rgb(232 161 58 / 0.75));
 }
 
-.ring--locked .ring__head {
+.tap-ring--locked .tap-ring__head {
   stroke: var(--color-ink-lo);
   filter: none;
 }
@@ -1296,6 +1306,7 @@ button:disabled {
 
 .press-wave {
   position: absolute;
+  z-index: var(--z-wave);
   inset: -10%;
   border: 2px solid rgb(255 255 255 / 0.55);
   border-radius: 999px;
@@ -1308,7 +1319,7 @@ button:disabled {
   display: grid;
   place-items: center;
   pointer-events: none;
-  z-index: 30;
+  z-index: var(--z-flight);
 }
 
 .capture__card {
@@ -1393,7 +1404,7 @@ button:disabled {
   align-items: center;
   justify-content: center;
   pointer-events: none;
-  z-index: 20;
+  z-index: var(--z-defiMark);
 }
 
 .defi__lock {
@@ -1757,7 +1768,7 @@ button:disabled {
 .over {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--z-over);
   overflow-y: auto;
   background: rgb(4 10 7 / 0.82);
   backdrop-filter: blur(6px);
@@ -1852,7 +1863,7 @@ button:disabled {
 .notices {
   position: fixed;
   inset: auto 0 calc(1rem + env(safe-area-inset-bottom));
-  z-index: 100;
+  z-index: var(--z-notices);
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -1884,7 +1895,7 @@ button:disabled {
 .offline {
   position: fixed;
   inset: 0 0 auto;
-  z-index: 120;
+  z-index: var(--z-offline);
   padding: calc(0.35rem + env(safe-area-inset-top)) 0.35rem 0.35rem;
   margin: 0;
   font-family: var(--font-mono);
@@ -1898,7 +1909,7 @@ button:disabled {
 .kicked {
   position: fixed;
   inset: 0;
-  z-index: 130;
+  z-index: var(--z-kicked);
   display: grid;
   place-items: center;
   padding: calc(1.2rem + env(safe-area-inset-top)) calc(1.2rem + env(safe-area-inset-right))
@@ -1945,7 +1956,7 @@ button:disabled {
   position: fixed;
   top: calc(0.5rem + env(safe-area-inset-top));
   right: calc(0.5rem + env(safe-area-inset-right));
-  z-index: 80;
+  z-index: var(--z-sound);
 }
 
 /* ------------------------------------------------------------------ */

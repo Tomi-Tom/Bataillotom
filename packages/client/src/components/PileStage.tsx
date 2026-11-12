@@ -21,7 +21,7 @@
  */
 
 import { AnimatePresence, motion, useAnimationControls } from 'motion/react';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import type { Card, GameView } from '@bataillotom/engine';
 
@@ -40,7 +40,7 @@ import {
   prefersReducedMotion,
   seatOf,
 } from '../anim/tokens.js';
-import { RING_URGENT_MS, useElapsedRatio } from '../lib/clock.js';
+import { RING_URGENT_MS, elapsedRatio } from '../lib/clock.js';
 import type { Stage } from '../lib/queue.js';
 import { cardsWord, rankLabelOf, rankName, triesWord } from '../lib/table.js';
 import { CardBack, CardFace } from './CardFace.js';
@@ -297,16 +297,45 @@ function PileCard({
 /* ------------------------------------------------------------------ */
 
 /**
+ * Le contour de l'anneau, en pixels : un rectangle aux coins arrondis qui
+ * épouse la boîte du tas, tracé depuis le milieu du bord haut, dans le sens
+ * des aiguilles d'une montre.
+ *
+ * En pixels et non dans un repère étiré : un `pathLength` combiné à un trait
+ * qui ne s'étire pas (`non-scaling-stroke`) donne des tirets faux dans
+ * Chromium, et l'ancien cercle tirait sa hauteur de sa largeur — 1090 px de
+ * diamètre en 1920, au-delà du bas de l'écran (audit table, § 2.1).
+ */
+export function ringPath(width: number, height: number, inset = 3, radius = 18): string {
+  const l = inset;
+  const t = inset;
+  const r = Math.max(l, width - inset);
+  const b = Math.max(t, height - inset);
+  const k = Math.max(0, Math.min(radius, (r - l) / 2, (b - t) / 2));
+  const mid = (l + r) / 2;
+  const f = (n: number): string => n.toFixed(1);
+  return [
+    `M${f(mid)} ${f(t)}`,
+    `H${f(r - k)} Q${f(r)} ${f(t)} ${f(r)} ${f(t + k)}`,
+    `V${f(b - k)} Q${f(r)} ${f(b)} ${f(r - k)} ${f(b)}`,
+    `H${f(l + k)} Q${f(l)} ${f(b)} ${f(l)} ${f(b - k)}`,
+    `V${f(t + k)} Q${f(l)} ${f(t)} ${f(l + k)} ${f(t)}`,
+    'Z',
+  ].join(' ');
+}
+
+/**
  * `tap-ring` — la seule horloge visible du jeu.
  *
- * 1500 ms exactement, en `requestAnimationFrame` contre l'échéance estimée.
- * Aucun compte à rebours numérique : des chiffres qui défilent en plein champ
- * de vision sont du bruit mobile là où l'œil doit rester libre. Un anneau qui
- * se vide, et rien d'autre.
+ * Au-dessus des cartes (`--z-ring`), à la taille du tas. Il se vide en
+ * `requestAnimationFrame` contre l'échéance, en écrivant directement dans le
+ * SVG : pas un rendu React par image pendant la fenêtre, le moment où la main
+ * doit partir sans attendre personne.
  *
- * Il vire à l'ambre sur les 400 derniers millisecondes, et se referme en 90 ms
- * quand la fenêtre expire sans personne (R22) — ce non-évènement doit se voir,
- * sinon la partie a l'air de bugger.
+ * Aucun compte à rebours numérique : des chiffres qui défilent en plein champ
+ * de vision sont du bruit mobile là où l'œil doit rester libre. Il vire à
+ * l'ambre sur les 400 derniers millisecondes, et se referme en 90 ms quand la
+ * fenêtre expire sans personne (R22) — ce non-évènement doit se voir.
  */
 function TapRing({
   visible,
@@ -321,44 +350,89 @@ function TapRing({
   offset: number | null;
   locked: boolean;
 }) {
-  const ratio = useElapsedRatio(visible ? deadline : null, durationMs, offset);
-  const left = durationMs === null ? 0 : durationMs * (1 - ratio);
-  const urgent = left <= RING_URGENT_MS;
-
   return (
     <AnimatePresence>
       {visible && (
-        <motion.svg
-          className={`ring${urgent ? ' ring--urgent' : ''}${locked ? ' ring--locked' : ''}`}
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          initial={{ opacity: 0, scale: 0.97 }}
-          animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.94 }}
+        <motion.div
+          className={`tap-ring${locked ? ' tap-ring--locked' : ''}`}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: RING_CLOSE_MS / 1000 }}
           aria-hidden="true"
         >
-          <circle
-            className="ring__track"
-            cx="50"
-            cy="50"
-            r="46"
-            pathLength={1}
-            vectorEffect="non-scaling-stroke"
-          />
-          <circle
-            className="ring__head"
-            cx="50"
-            cy="50"
-            r="46"
-            pathLength={1}
-            strokeDasharray="1"
-            strokeDashoffset={ratio}
-            vectorEffect="non-scaling-stroke"
-          />
-        </motion.svg>
+          <RingSvg deadline={deadline} durationMs={durationMs} offset={offset} />
+        </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+function RingSvg({
+  deadline,
+  durationMs,
+  offset,
+}: {
+  deadline: number | null;
+  durationMs: number | null;
+  offset: number | null;
+}) {
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const headRef = useRef<SVGPathElement | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+
+  // La taille du tas, lue et suivie : le tracé est en pixels.
+  useLayoutEffect(() => {
+    const node = svgRef.current;
+    if (node === null) return;
+    const read = (): void => {
+      const box = node.getBoundingClientRect();
+      setSize((old) =>
+        old !== null && Math.abs(old.w - box.width) < 1 && Math.abs(old.h - box.height) < 1
+          ? old
+          : { w: box.width, h: box.height },
+      );
+    };
+    read();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(read);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const node = headRef.current;
+    if (node === null) return;
+    let frame = 0;
+    const step = (): void => {
+      const ratio = elapsedRatio(deadline, durationMs, offset, Date.now());
+      const left = durationMs === null ? 0 : durationMs * (1 - ratio);
+      // La part écoulée disparaît depuis la tête : ce qui reste du trait est
+      // exactement le temps qui reste.
+      node.style.strokeDashoffset = String(-ratio);
+      node.classList.toggle('tap-ring__head--urgent', left <= RING_URGENT_MS);
+      if (ratio < 1) frame = requestAnimationFrame(step);
+    };
+    step();
+    return () => cancelAnimationFrame(frame);
+  }, [deadline, durationMs, offset, size]);
+
+  const d = size === null ? '' : ringPath(size.w, size.h);
+  return (
+    <svg
+      ref={svgRef}
+      className="tap-ring__svg"
+      width="100%"
+      height="100%"
+      viewBox={size === null ? undefined : `0 0 ${String(size.w)} ${String(size.h)}`}
+    >
+      {size !== null && (
+        <>
+          <path className="tap-ring__track" d={d} />
+          <path ref={headRef} className="tap-ring__head" d={d} pathLength={1} strokeDasharray="1 1" />
+        </>
+      )}
+    </svg>
   );
 }
 

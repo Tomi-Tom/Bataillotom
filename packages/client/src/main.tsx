@@ -2,10 +2,14 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import App from './App.js';
+import { applyZTokens } from './anim/tokens.js';
 // Le cadre commun d'abord, la feuille du jeu ensuite : elle redéfinit les
 // quatre variables `--arcade-*` et doit donc venir après.
 import '@tombp/arcade/arcade.css';
 import './styles.css';
+
+// La table des calques z, publiée en variables CSS avant le premier rendu.
+applyZTokens();
 
 const container = document.getElementById('root');
 if (container === null) {
