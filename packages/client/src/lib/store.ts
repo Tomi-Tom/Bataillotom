@@ -19,14 +19,10 @@ import type { GameEvent, GameView, SeatInfo } from '@bataillotom/engine';
 
 import { haptic } from '../anim/haptics.js';
 import { NOTICE_MS } from '../anim/tokens.js';
-import {
-  DEFI_TIMEOUT_MS,
-  TAP_WINDOW_MS,
-  TURN_TIMEOUT_MS,
-  deadlineFrom,
-  medianRtt,
-  pushRtt,
-} from './clock.js';
+import { DEFI_TIMEOUT_MS, TURN_TIMEOUT_MS, detectTriggers, primaryTrigger, tapWindowMs } from '@bataillotom/engine';
+
+import { deadlineFrom, medianRtt, pushRtt } from './clock.js';
+import { localDeadline, noteServerNow, serverNow } from './serverClock.js';
 import { EMPTY_STAGE, type Beat, type Stage, type TruthTiming } from './queue.js';
 import { cardsWord, phaseSentence, triggerLabel, type TapVerdict } from './table.js';
 
@@ -130,8 +126,20 @@ export interface StoreState {
   deadline: Deadline | null;
   /** Mesures d'aller-retour, fenêtre glissante. */
   rttSamples: number[];
-  /** Décalage d'horloge serveur. Reste `null` : le protocole ne porte pas `serverNow`. */
+  /**
+   * Décalage à appliquer aux échéances. Toujours `null` désormais : les
+   * échéances sont ramenées dans l'horloge locale dès la réception
+   * (`localDeadline`), à partir du `serverNow` et de la `deadline` que porte
+   * chaque message d'état.
+   */
   clockOffset: number | null;
+  /**
+   * Heure serveur où la carte du déclencheur est devenue lisible ici : le
+   * `vu` du tap, pour l'arbitrage compensé (R33). `null` hors fenêtre.
+   */
+  triggerSeenAt: number | null;
+  /** Heure serveur de la dernière carte dessinée sur le tas. */
+  lastCardSeenAt: number | null;
 
   kickedReason: string | null;
   /** Dernier refus de join, affiché sur l'accueil au lieu du silence. */
@@ -194,6 +202,8 @@ export const useStore = create<StoreState>((set, get) => ({
   deadline: null,
   rttSamples: [],
   clockOffset: null,
+  triggerSeenAt: null,
+  lastCardSeenAt: null,
 
   kickedReason: null,
   joinError: null,
@@ -223,35 +233,49 @@ export const useStore = create<StoreState>((set, get) => ({
   /**
    * La vérité, posée immédiatement.
    *
-   * On en profite pour (ré)ancrer l'échéance de la phase courante. Le
-   * protocole ne transporte ni `serverNow` ni `deadlines` : l'ancre est donc
-   * l'instant de réception, corrigé de la moitié du dernier aller-retour connu
-   * — le paquet a mis ce temps-là à venir, la fenêtre était déjà entamée. La
-   * barre est ainsi toujours un peu en avance sur le serveur, jamais en
-   * retard, ce qui est le bon sens du côté que le joueur ne contrôle pas.
+   * On en profite pour (ré)ancrer l'échéance de la phase courante. Chaque
+   * message d'état porte `serverNow` et la `deadline` du serveur : l'échéance
+   * est ramenée dans l'horloge locale, et un décompte reste juste après un
+   * rechargement ou une reconnexion — il repartait plein (audit des règles,
+   * n° 9). Sans horodatage (accusé d'entrée, ancien chemin), on retombe sur
+   * l'estimation d'avant : l'instant de réception, moins la moitié du dernier
+   * aller-retour.
    */
-  applyTruth: (view) => {
+  applyTruth: (view, timing) => {
     const previous = get().view;
-    const rtt = medianRtt(get().rttSamples) ?? 0;
+    const rtt = medianRtt(get().rttSamples);
     const now = Date.now();
+
     let deadline = get().deadline;
     const phaseChanged = previous === null || previous.phase !== view.phase;
     const turnChanged = previous === null || previous.turn !== view.turn;
     const defiChanged = previous === null || previous.defiSeat !== view.defiSeat;
     const countChanged = previous === null || previous.actionCount !== view.actionCount;
 
-    if (view.phase === 'tap-window') {
+    if (timing !== undefined) {
+      noteServerNow(timing.serverNow, rtt);
+      const served = timing.deadline;
+      deadline =
+        served === null
+          ? null
+          : {
+              kind: served.kind,
+              at: localDeadline(served.at, timing.serverNow, rtt),
+              durationMs: served.durationMs,
+            };
+    } else if (view.phase === 'tap-window') {
       // La fenêtre se rouvre à chaque déclencheur, jamais au milieu.
       if (deadline?.kind !== 'tap' || phaseChanged) {
-        deadline = { kind: 'tap', at: deadlineFrom(now, TAP_WINDOW_MS, rtt), durationMs: TAP_WINDOW_MS };
+        const ms = tapWindowMs(primaryTrigger(detectTriggers(view.pile, [], view.options)));
+        deadline = { kind: 'tap', at: deadlineFrom(now, ms, rtt ?? 0), durationMs: ms };
       }
     } else if (view.phase === 'pose') {
       if (deadline?.kind !== 'turn' || phaseChanged || turnChanged || countChanged) {
-        deadline = { kind: 'turn', at: deadlineFrom(now, TURN_TIMEOUT_MS, rtt), durationMs: TURN_TIMEOUT_MS };
+        deadline = { kind: 'turn', at: deadlineFrom(now, TURN_TIMEOUT_MS, rtt ?? 0), durationMs: TURN_TIMEOUT_MS };
       }
     } else if (view.phase === 'defi') {
       if (deadline?.kind !== 'defi' || phaseChanged || defiChanged || countChanged) {
-        deadline = { kind: 'defi', at: deadlineFrom(now, DEFI_TIMEOUT_MS, rtt), durationMs: DEFI_TIMEOUT_MS };
+        deadline = { kind: 'defi', at: deadlineFrom(now, DEFI_TIMEOUT_MS, rtt ?? 0), durationMs: DEFI_TIMEOUT_MS };
       }
     } else {
       deadline = null;
@@ -264,7 +288,11 @@ export const useStore = create<StoreState>((set, get) => ({
     // puis le récit rejouait le passé par-dessus : la carte apparaissait,
     // disparaissait, puis revolait (audit table, § 1.3). C'est la file qui
     // sait si elle est au repos, et c'est elle qui recale (`settle`).
-    set({ view, deadline });
+    set({
+      view,
+      deadline,
+      triggerSeenAt: view.phase === 'tap-window' ? get().triggerSeenAt : null,
+    });
   },
 
   /**
@@ -305,7 +333,11 @@ export const useStore = create<StoreState>((set, get) => ({
         // moi » — deux moments, deux vibrations.
         haptic('gain');
       }
+      if (beat.event.type === 'card-placed') patch.lastCardSeenAt = serverNow();
       if (beat.event.type === 'trigger-revealed') {
+        // La carte qui déclenche est lisible depuis qu'elle a commencé à voler
+        // (sa face est opaque dès la première image) : c'est le `vu` du tap.
+        patch.triggerSeenAt = state.lastCardSeenAt ?? serverNow();
         // Le déclencheur est à l'écran avant que le joueur ne décide de taper :
         // l'alerte vibre avant le geste, pas après. Sur mobile, c'est l'avance
         // qui rend le jeu jouable au pouce.

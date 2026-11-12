@@ -14,7 +14,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 
-import type { GameEvent, GameView, SeatInfo } from '@bataillotom/engine';
+import type { Deadline, GameView, SeatInfo } from '@bataillotom/engine';
 import { BoutonSon, Rideau, useVolume } from '@tombp/arcade';
 
 import { NOTICE_MS, SPRING } from './anim/tokens.js';
@@ -23,6 +23,7 @@ import { joinTable } from './lib/actions.js';
 import { seedFromQuery } from './lib/devSeed.js';
 import { loadName } from './lib/identity.js';
 import { display } from './lib/display.js';
+import { timingOf, type EventPayload } from './lib/queue.js';
 import { useRoute } from './lib/router.js';
 import { socket } from './lib/socket.js';
 import { shouldResumeSeat, useStore, type Notice } from './lib/store.js';
@@ -62,6 +63,8 @@ export default function App() {
       ready: boolean[];
       seats?: readonly SeatInfo[];
       seat?: number;
+      serverNow?: number;
+      deadline?: Deadline | null;
     }) => {
       // `room:state` porte l'état du salon et une vue de repos : elle n'a rien
       // à raconter, elle se pose directement.
@@ -73,17 +76,17 @@ export default function App() {
       // autre.
       if (typeof payload.seat === 'number') store.setSeat(payload.seat, payload.code);
       else useStore.setState({ roomCode: payload.code });
-      queue.settle(payload.view);
+      queue.settle(payload.view, timingOf(payload));
     };
 
-    const onGameEvent = (payload: { event: GameEvent; view: GameView }) => {
+    const onGameEvent = (payload: EventPayload & { serverNow?: number; deadline?: Deadline | null }) => {
       // Le seul chemin d'entrée du récit. `payload.event` était jeté : les
       // treize évènements du moteur n'existaient pas côté écran.
       queue.push(payload);
     };
 
-    const onGameOver = (payload: { view: GameView }) => {
-      queue.settle(payload.view);
+    const onGameOver = (payload: { view: GameView; serverNow?: number; deadline?: Deadline | null }) => {
+      queue.settle(payload.view, timingOf(payload));
     };
 
     const onRoomLeave = (payload: { seat: number }) => {

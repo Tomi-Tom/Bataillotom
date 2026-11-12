@@ -1,9 +1,9 @@
+import { PACE } from '@bataillotom/engine';
 import { describe, expect, it } from 'vitest';
 
 import {
   CLOCK_RESYNC_MS,
   RTT_SAMPLES,
-  TAP_WINDOW_MS,
   deadlineFrom,
   elapsedRatio,
   medianRtt,
@@ -61,20 +61,20 @@ describe('temps restant', () => {
 
 describe('part écoulée', () => {
   it('va de zéro à un sur la fenêtre de tap', () => {
-    expect(elapsedRatio(1_001_500, TAP_WINDOW_MS, 0, 1_000_000)).toBe(0);
-    expect(elapsedRatio(1_001_500, TAP_WINDOW_MS, 0, 1_000_750)).toBeCloseTo(0.5);
-    expect(elapsedRatio(1_001_500, TAP_WINDOW_MS, 0, 1_001_500)).toBe(1);
+    expect(elapsedRatio(1_001_500, PACE.tapWindowPaire, 0, 1_000_000)).toBe(0);
+    expect(elapsedRatio(1_001_500, PACE.tapWindowPaire, 0, 1_000_750)).toBeCloseTo(0.5);
+    expect(elapsedRatio(1_001_500, PACE.tapWindowPaire, 0, 1_001_500)).toBe(1);
   });
 
   it('reste bornée après l’échéance', () => {
-    expect(elapsedRatio(1_001_500, TAP_WINDOW_MS, 0, 1_009_000)).toBe(1);
+    expect(elapsedRatio(1_001_500, PACE.tapWindowPaire, 0, 1_009_000)).toBe(1);
   });
 
   // Un anneau absent vaut mieux qu'un anneau qui ment ; et dans un jeu de
   // réflexe, un anneau qui ment coûte un tas.
   it('rend zéro sans durée pleine connue', () => {
     expect(elapsedRatio(1_001_500, null, 0, 1_000_750)).toBe(0);
-    expect(elapsedRatio(null, TAP_WINDOW_MS, 0, 1_000_750)).toBe(0);
+    expect(elapsedRatio(null, PACE.tapWindowPaire, 0, 1_000_750)).toBe(0);
   });
 });
 
@@ -87,15 +87,15 @@ describe('échéance estimée à la réception', () => {
    * ne contrôle pas.
    */
   it('retire la moitié de l’aller-retour', () => {
-    expect(deadlineFrom(10_000, TAP_WINDOW_MS, 80)).toBe(10_000 - 40 + TAP_WINDOW_MS);
+    expect(deadlineFrom(10_000, PACE.tapWindowPaire, 80)).toBe(10_000 - 40 + PACE.tapWindowPaire);
   });
 
   it('ignore une mesure aberrante négative', () => {
-    expect(deadlineFrom(10_000, TAP_WINDOW_MS, -50)).toBe(10_000 + TAP_WINDOW_MS);
+    expect(deadlineFrom(10_000, PACE.tapWindowPaire, -50)).toBe(10_000 + PACE.tapWindowPaire);
   });
 
   it('n’est jamais plus tardive que la fenêtre pleine', () => {
-    expect(deadlineFrom(0, TAP_WINDOW_MS, 200)).toBeLessThanOrEqual(TAP_WINDOW_MS);
+    expect(deadlineFrom(0, PACE.tapWindowPaire, 200)).toBeLessThanOrEqual(PACE.tapWindowPaire);
   });
 });
 

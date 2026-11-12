@@ -4,48 +4,25 @@
  * Trois minuteries mènent une partie de bataille corse — la fenêtre de tap, le
  * tour, le défi — et aucune n'était visible. Ce module les rend dessinables.
  *
- * ─── Ce qui manque, et ce qu'on fait à la place ────────────────────────────
+ * ─── D'où vient l'heure ────────────────────────────────────────────────────
  *
- * Le protocole de Bataillotom ne transporte **ni `serverNow` ni `deadlines`**
- * (aucune occurrence dans `packages/engine/src`), et les trois constantes
- * vivent uniquement dans `packages/server/src/timing.ts`. Le client n'a donc
- * aucun horodatage serveur à comparer à quoi que ce soit.
+ * Chaque message d'état du serveur porte `serverNow` et l'échéance en cours
+ * (`deadline`, avec sa durée pleine) : `serverClock.ts` les ramène dans
+ * l'horloge locale à la réception, et c'est ce qui garde un décompte juste
+ * après un rechargement. Les durées du jeu (`TURN_TIMEOUT_MS`, `tapWindowMs`…)
+ * viennent du moteur (`engine/src/pacing.ts`) : il n'en existe plus de copie
+ * ici. Elles ne servent plus qu'au repli, quand un accusé (entrée, revanche)
+ * arrive sans horodatage.
  *
- * Deux conséquences, assumées et documentées :
- *
- * 1. Les durées sont **recopiées** ci-dessous. C'est une duplication, et la
- *    seule façon de la supprimer est de publier `deadlineDurationMs` dans le
- *    protocole. Tant qu'elle existe, `timing.test.ts` du serveur reste la
- *    source de vérité et ces valeurs doivent la suivre.
- *
- * 2. L'échéance est **ancrée à la réception** de l'évènement, corrigée de la
- *    moitié du dernier aller-retour mesuré : le paquet a mis ce temps-là à
- *    venir, la fenêtre était donc déjà entamée quand il est arrivé. C'est une
- *    estimation prudente — la barre est toujours un peu en avance sur le
- *    serveur, jamais en retard, ce qui est le bon sens d'un côté que le joueur
- *    ne contrôle pas.
- *
- * `nextClockOffset` est écrit, testé et branché **malgré** l'absence de
- * `serverNow` : le jour où le protocole le portera, il n'y aura qu'à
- * l'alimenter, et rien d'autre ne bougera. En attendant le décalage vaut
- * `null`, et toutes les comparaisons se font dans une horloge locale unique —
- * jamais un `Date.now()` brut contre un horodatage venu d'ailleurs.
+ * Ce module garde les calculs purs — temps restant, part écoulée, médiane de
+ * l'aller-retour — et les deux crochets qui les rafraîchissent.
  */
 
 import { useEffect, useState } from 'react';
 
 /* ------------------------------------------------------------------ */
-/* Les trois durées du jeu                                             */
+/* Seuils d'affichage                                                  */
 /* ------------------------------------------------------------------ */
-
-/** Fenêtre de tap ouverte par un déclencheur. Miroir de `TAP_WINDOW_MS`. */
-export const TAP_WINDOW_MS = 1500;
-/** Pose d'office si le joueur courant n'a pas posé. Miroir de `TURN_TIMEOUT_MS`. */
-export const TURN_TIMEOUT_MS = 8000;
-/** Fin d'un défi sans réponse. Miroir de `DEFI_TIMEOUT_MS`. */
-export const DEFI_TIMEOUT_MS = 8000;
-/** Anti-spam de pose côté serveur. Miroir de `TEMPO_MIN_MS`. */
-export const TEMPO_MIN_MS = 400;
 
 /** Les 400 derniers millisecondes de la fenêtre de tap : l'anneau vire à l'ambre. */
 export const RING_URGENT_MS = 400;

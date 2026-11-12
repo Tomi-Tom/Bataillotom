@@ -57,6 +57,10 @@ function pileDe(taille: number): readonly Card[] {
 
 export function seedFromQuery(search: string): void {
   if (!import.meta.env.DEV) return;
+  // Le magasin, lisible par les scripts d'audit (développement seulement).
+  if (typeof window !== 'undefined') {
+    (window as unknown as { __bataillotom?: typeof useStore }).__bataillotom = useStore;
+  }
   const params = new URLSearchParams(search);
   if (params.get('audit-table') !== '1') return;
   const tas = Number.parseInt(params.get('tas') ?? '', 10);

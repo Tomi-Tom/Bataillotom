@@ -18,7 +18,8 @@ import { play } from '../anim/sound.js';
 import { forgetToken, loadToken, recordReaction, saveName, saveToken } from './identity.js';
 import { display } from './display.js';
 import { goHome, goToTable } from './router.js';
-import { emitSlap, request, send } from './socket.js';
+import { emitSlap, request, send, type SlapAck } from './socket.js';
+import { serverNow } from './serverClock.js';
 import { useStore } from './store.js';
 import { alreadyResolved, tapVerdict, type TapSnapshot } from './table.js';
 
@@ -192,7 +193,12 @@ export function leaveTable(): void {
  * subir.
  */
 export function slap(): void {
-  emitSlap(onSlapAck);
+  // L'heure du doigt et celle de la carte, dans l'horloge du serveur : c'est
+  // sur elles que le serveur arbitre (R33), plus sur l'arrivée du paquet. Deux
+  // lectures d'horloge, rien de plus, avant que le paquet parte.
+  const at = serverNow();
+  const vu = useStore.getState().triggerSeenAt;
+  emitSlap(vu === null ? { at } : { at, vu }, onSlapAck);
 
   const state = useStore.getState();
   const view = state.view;
@@ -221,7 +227,9 @@ export function slap(): void {
 /** Ce que le joueur voyait au moment du dernier tap, en attente de l'accusé. */
 let pending: TapSnapshot | null = null;
 
-function onSlapAck(res: { won: boolean; retard: number } | null, rttMs: number): void {
+function onSlapAck(ack: SlapAck | null, rttMs: number): void {
+  const res =
+    ack !== null && typeof ack.won === 'boolean' ? { won: ack.won, retard: ack.retard ?? 0 } : null;
   const store = useStore.getState();
   store.recordRtt(rttMs);
 

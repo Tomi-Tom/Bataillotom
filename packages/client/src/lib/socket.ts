@@ -26,11 +26,14 @@ import {
   type SocketOptions,
 } from 'socket.io-client';
 
+import { setClockSource, type ClockEstimate } from './serverClock.js';
 import {
   Channel,
   channelUrlFrom,
   type ChannelAck,
   type ClientToServerEvents,
+  type SlapPayload,
+  type TapOutcome,
   type ServerToClientEvents,
   type SocketLike,
 } from '@bataillotom/engine';
@@ -92,6 +95,37 @@ function options(): Partial<ManagerOptions & SocketOptions> {
 const legacy: GameSocket | null = native === null ? io(options()) : null;
 
 /**
+ * L'heure du serveur. Le canal natif la tient lui-même (battement de cœur) ;
+ * sous Socket.IO, on fait la même chose à la main : un `clock:sync` toutes les
+ * deux secondes, l'échantillon au plus petit aller-retour. Un ancien serveur
+ * ne répond pas : la mesure reste vide et `serverClock.ts` se replie.
+ */
+let legacyClock: ClockEstimate | null = null;
+if (native !== null) {
+  setClockSource(() => native.clock);
+} else if (legacy !== null) {
+  setClockSource(() => legacyClock);
+  const sync = (): void => {
+    if (!legacy.connected) return;
+    const c = Date.now();
+    legacy
+      .timeout(1_500)
+      .emit('clock:sync', { c, r: legacyClock?.rttMs }, (error: unknown, res: { ok: boolean; s?: number }) => {
+        if (error !== null && error !== undefined) return;
+        if (!res.ok || typeof res.s !== 'number') return;
+        const now = Date.now();
+        const rttMs = now - c;
+        const offsetMs = res.s - (c + rttMs / 2);
+        // L'échantillon le plus rapide est le plus juste ; on le laisse
+        // vieillir un peu pour suivre une dérive d'horloge.
+        if (legacyClock === null || rttMs <= legacyClock.rttMs * 1.2) legacyClock = { offsetMs, rttMs };
+      });
+  };
+  legacy.on('connect', sync);
+  if (typeof window !== 'undefined') window.setInterval(sync, 2_000);
+}
+
+/**
  * La connexion, quel que soit le transport.
  *
  * Les deux offrent la même surface à l'application — `on`, `off`, `connected` —
@@ -100,6 +134,21 @@ const legacy: GameSocket | null = native === null ? io(options()) : null;
 export const socket = (native ?? legacy) as unknown as GameSocket;
 
 type Events = ClientToServerEvents;
+
+/**
+ * L'accusé d'un tap, tel qu'il arrive : complet depuis le serveur du tempo
+ * partagé (`outcome`, `brule`, `reactionMs`), réduit à `won` et `retard` sur
+ * un ancien serveur, vide (`{ ok: true }`) quand rien ne s'est passé.
+ */
+export interface SlapAck {
+  readonly ok: true;
+  readonly outcome?: TapOutcome;
+  readonly won?: boolean;
+  readonly retard?: number;
+  readonly waitedMs?: number;
+  readonly brule?: boolean;
+  readonly reactionMs?: number | null;
+}
 
 /** Les évènements qui portent un accusé de réception. */
 type AckEvent = 'room:join' | 'game:slap' | 'room:rematch' | 'room:add-bot' | 'room:remove-bot';
@@ -204,7 +253,8 @@ export function send<E extends 'room:ready' | 'room:leave' | 'game:pose'>(
  * Rend l'instant d'émission, qui sert de référence au temps de réaction.
  */
 export function emitSlap(
-  onAck: (res: { won: boolean; retard: number } | null, rttMs: number) => void,
+  payload: SlapPayload,
+  onAck: (res: SlapAck | null, rttMs: number) => void,
 ): number {
   const sentAt = performance.now();
 
@@ -220,16 +270,11 @@ export function emitSlap(
       onAck(null, rttMs);
       return;
     }
-    onAck(
-      'won' in result
-        ? { won: Boolean(result.won), retard: Number(result.retard ?? 0) }
-        : null,
-      rttMs,
-    );
+    onAck(result as SlapAck, rttMs);
   };
 
   if (native !== null) {
-    native.ask('game:slap', {}, settle);
+    native.ask('game:slap', payload, settle);
     return sentAt;
   }
 
@@ -240,6 +285,6 @@ export function emitSlap(
     ack: (result: AckResult<'game:slap'>) => void,
   ) => void;
 
-  emit('game:slap', {}, settle);
+  emit('game:slap', payload, settle);
   return sentAt;
 }
