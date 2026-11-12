@@ -1242,22 +1242,17 @@ button:disabled {
   margin-left: var(--fan-gap);
 }
 
-/* Les cartes plus profondes : un simple liseré de 4 px, pas un éventail. */
-.pile__buried {
+/* L'épaisseur des cartes enfouies, sous la première carte de l'éventail. */
+.pile__depth {
   position: absolute;
   top: 0;
-  left: calc(var(--card-w) * -0.32);
-  display: flex;
+  left: 0;
+  width: var(--card-w);
   height: var(--card-h);
-  align-items: stretch;
-}
-
-.pile__sliver {
-  width: 4px;
-  margin-right: 1px;
-  background: linear-gradient(180deg, #24406b, #16294a);
-  border-radius: 3px;
-  box-shadow: var(--shadow-card);
+  background: var(--depth-edge);
+  border-radius: calc(var(--card-w) * 0.075);
+  --depth-edge: #e4dac6;
+  --depth-line: #b9ad96;
 }
 
 .pile__empty {
@@ -1461,22 +1456,35 @@ button:disabled {
 
 /* --- La tranche du tas et le cimetière --- */
 
-.slab {
+/* Le compte du tas, sous l'éventail, dans la bande que `.stage__inner` lui
+   réserve. */
+.pile-count {
   position: absolute;
-  bottom: 4px;
+  bottom: 8px;
   left: 50%;
   display: flex;
-  flex-direction: column-reverse;
+  gap: 0.45rem;
+  align-items: baseline;
+  margin: 0;
+  white-space: nowrap;
   transform: translateX(-50%);
   pointer-events: none;
 }
 
-.slab__layer {
-  width: calc(var(--card-w) * 0.62);
-  height: 2px;
-  margin-top: 1px;
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.3), transparent);
-  border-radius: 999px;
+.pile-count__value {
+  font-family: var(--font-mono);
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-ink-hi);
+}
+
+.pile-count__unit {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-ink-lo);
 }
 
 /* Le cimetière des brûlées : par terre, dans le coin, pas rangé en barre
@@ -1508,11 +1516,12 @@ button:disabled {
 
 .burned__count {
   position: absolute;
-  bottom: -1.25rem;
+  bottom: -1.5rem;
   left: 0;
-  font-size: 0.68rem;
+  font-size: 0.85rem;
   font-weight: 700;
-  color: var(--color-ink-lo);
+  white-space: nowrap;
+  color: var(--color-ink-mid);
 }
 
 /* --- Le défi : un cartouche au-dessus du tas, jamais sur les cartes --- */

@@ -48,6 +48,7 @@ import { poseOrigin, type Box } from '../lib/flight.js';
 import type { Stage, StageDefi } from '../lib/queue.js';
 import { cardsWord, centerCall, rankName } from '../lib/table.js';
 import { CardBack, CardFace } from './CardFace.js';
+import { CountRoll } from './CountRoll.js';
 
 /** Cartes du tas montrées de face. Le sandwich et la suite en demandent 3. */
 const FAN = 3;
@@ -139,8 +140,10 @@ export function PileStage({
         {/* Le cimetière : à part, décalé, désaturé. La mémoire des fautes. */}
         <BurnedStack count={stage.burnedCount} />
 
-        {/* La tranche du tas : l'enjeu d'un tas de 14 n'est pas celui d'un tas de 2. */}
-        <PileSlab count={cards.length} />
+        {/* Le compte du tas, permanent : pendant un défi — 72 à 88 % du temps —
+            la légende le remplaçait par le rang, et l'enjeu disparaissait
+            justement quand il grossissait (audit table, § 1.5). */}
+        <PileCount count={cards.length} />
 
         <div
           ref={pileRef}
@@ -168,12 +171,12 @@ export function PileStage({
           />
 
           <motion.div className="pile__fan" animate={settle}>
+            {/* Les cartes enfouies : une épaisseur sous l'éventail, une tranche
+                par carte. Leurs « liserés » de 4 px sur toute la hauteur de la
+                carte faisaient une barre sombre de 738 px en 1920, détachée du
+                tas, qui ressemblait à un défaut (audit table, § 1.5). */}
             {buried > 0 && (
-              <div className="pile__buried" aria-hidden="true">
-                {Array.from({ length: Math.min(buried, 5) }, (_, index) => (
-                  <span key={index} className="pile__sliver" style={{ '--i': index } as React.CSSProperties} />
-                ))}
-              </div>
+              <span className="pile__depth" style={{ boxShadow: depthShadow(buried) }} aria-hidden="true" />
             )}
 
             {fanned.map((card, index) => {
@@ -488,16 +491,33 @@ function PressWave() {
 /* Autour du tas                                                       */
 /* ------------------------------------------------------------------ */
 
-/** La hauteur du tas, en tranche épaisse. Pas un badge de 12 px. */
-function PileSlab({ count }: { count: number }) {
-  const layers = Math.min(count, 18);
+/** Le nombre de cartes au tas, sous l'éventail, en chiffres qui se lisent de loin. */
+function PileCount({ count }: { count: number }) {
   return (
-    <div className="slab" aria-hidden="true">
-      {Array.from({ length: layers }, (_, index) => (
-        <span key={index} className="slab__layer" style={{ '--i': index } as React.CSSProperties} />
-      ))}
-    </div>
+    <p className="pile-count" aria-hidden="true">
+      <span className="pile-count__value tnum">
+        <CountRoll value={count} />
+      </span>
+      <span className="pile-count__unit">{count > 1 ? 'cartes au tas' : 'carte au tas'}</span>
+    </p>
   );
+}
+
+/**
+ * L'épaisseur des cartes enfouies, en une seule ombre composée : une tranche
+ * de papier par carte (au plus 24), décalée vers le bas à gauche. Une ombre
+ * plutôt que 24 éléments : rien de plus à animer quand le tas bouge.
+ */
+export function depthShadow(buried: number): string {
+  const layers = Math.min(buried, 24);
+  const parts: string[] = [];
+  for (let k = 1; k <= layers; k++) {
+    const x = (-k * 1.1).toFixed(1);
+    const y = (k * 1.5).toFixed(1);
+    parts.push(`${x}px ${y}px 0 0 ${k % 2 === 0 ? 'var(--depth-edge)' : 'var(--depth-line)'}`);
+  }
+  parts.push(`${(-layers * 1.1 - 2).toFixed(1)}px ${(layers * 1.5 + 8).toFixed(1)}px 18px -6px rgb(2 8 5 / 0.7)`);
+  return parts.join(', ');
 }
 
 /** `burn-stack-grow` — le cimetière prend une carte, en dos désaturé. */
@@ -526,7 +546,9 @@ function BurnedStack({ count }: { count: number }) {
           </motion.div>
         );
       })}
-      <span className="burned__count tnum">{count}</span>
+      <span className="burned__count">
+        <span className="tnum">{count}</span> brûlée{count > 1 ? 's' : ''}
+      </span>
     </div>
   );
 }
@@ -595,12 +617,6 @@ function PileCall({ view, stage, seat }: { view: GameView; stage: Stage; seat: n
     <p className={`stage__caption call call--${call.variant}`} aria-hidden="true">
       {call.variant !== 'over' && <span className="call__word">{call.word}</span>}
       {call.reason !== null && <span className="call__reason">{call.reason}</span>}
-      {call.variant === 'wait' && (
-        <span className="call__info">
-          {cardsWord(stage.pile.length)} au tas
-          {stage.burnedCount > 0 ? ` · ${cardsWord(stage.burnedCount)} brûlée${stage.burnedCount > 1 ? 's' : ''}` : ''}
-        </span>
-      )}
     </p>
   );
 }
