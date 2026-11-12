@@ -169,7 +169,7 @@ export const GAME_OVER_STAGGER_MS = 60;
 export const PING_PULSE_MS = 200;
 
 /** Durée de vie d'un message éphémère. */
-export const NOTICE_MS = 3400;
+export const NOTICE_MS = PACE.notice;
 
 /* ------------------------------------------------------------------ */
 /* Le temps de pose de chaque évènement du moteur                      */

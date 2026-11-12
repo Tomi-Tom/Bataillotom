@@ -2032,9 +2032,12 @@ button:disabled {
 /* Messages, liaison, exclusion, son                                   */
 /* ------------------------------------------------------------------ */
 
+/* Les messages éphémères ne se posent plus sur ma bande (audit table,
+   § 4.5) : en haut, sous les places, au téléphone ; dans le coin bas droit,
+   au-dessus de ma bande et sous le flanc droit, sur un écran de bureau. */
 .notices {
   position: fixed;
-  inset: auto 0 calc(1rem + env(safe-area-inset-bottom));
+  inset: calc(6.2rem + env(safe-area-inset-top)) 0 auto;
   z-index: var(--z-notices);
   display: flex;
   flex-direction: column;
@@ -2369,6 +2372,13 @@ button:disabled {
   .mine__stack {
     width: 64px;
     height: 90px;
+  }
+
+  .notices {
+    inset: auto calc(0.8rem + env(safe-area-inset-right)) 8.2rem auto;
+    align-items: flex-end;
+    max-width: var(--flank-w, 17rem);
+    padding: 0;
   }
 
   /* Chaque pixel repris aux bandes revient à la carte, qui est la seule chose
