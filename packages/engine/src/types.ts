@@ -96,6 +96,12 @@ export type Action =
   | { type: 'slap'; retard?: readonly number[] }
   | { type: 'timeout-pose' }
   | { type: 'timeout-defi' }
+  /**
+   * La fenêtre de tap s'est fermée sans que personne la gagne (R22). Le
+   * serveur, qui tient l'horloge, l'annonce ; le moteur décide de la suite :
+   * éliminations, fin de partie, puis qui pose.
+   */
+  | { type: 'tap-window-expired' }
   | { type: 'forfait'; seat: number };
 
 export type GameEvent =

@@ -13,6 +13,7 @@ import {
   TAP_ARBITRATION_MS,
   type GameState,
   type GameStep,
+  IllegalActionError,
 } from '@bataillotom/engine';
 
 /* ------------------------------------------------------------------ */
@@ -605,5 +606,89 @@ describe('RoomManager — forfait et revanche', () => {
     expect('error' in res).toBe(false);
     expect(room.state!.phase).toBe('pose');
     expect(room.deadline()?.kind).toBe('turn');
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Blocages de l'audit des règles (12 nov.)                            */
+/* ------------------------------------------------------------------ */
+
+describe('RoomManager — blocages de l’audit', () => {
+  it('A — la fenêtre expirée après la dernière carte termine la partie, sans figer la table', () => {
+    const { mgr, room, s1 } = startedTable();
+    const other = room.state!.hands[1]!.filter((c) => c !== '9S' && c !== '9H' && c !== '7D');
+    room.state = {
+      ...room.state!,
+      turn: 0,
+      phase: 'pose',
+      hands: [['9S'], other],
+      pile: ['9H', '7D'],
+      burned: [],
+    } as GameState;
+    (mgr as any).armTimers(room, null);
+    vi.advanceTimersByTime(TEMPO_MIN_MS);
+    mgr.handlePose(s1);
+    expect(room.state!.phase).toBe('tap-window');
+    vi.advanceTimersByTime(TAP_WINDOW_MS + TAP_ARBITRATION_MS);
+    expect(room.state!.phase).toBe('over');
+    expect(room.state!.winner).toBe(1);
+  });
+
+  it('A — à trois, le joueur suivant qui a des cartes reprend la main', () => {
+    const mgr = new RoomManager();
+    const socks = ['a', 'b', 'c'].map(mockSocket);
+    const code = mgr.createRoom(socks[0], undefined, 'A');
+    mgr.joinRoom(socks[1], code, 'B');
+    mgr.joinRoom(socks[2], code, 'C');
+    for (const s of socks) mgr.setReady(s, true);
+    mgr.startIfReady(code);
+    const room = mgr.getRoom(code)!;
+    room.state = {
+      ...room.state!,
+      turn: 0,
+      phase: 'pose',
+      hands: [['9S'], ['8C', '10C'], ['JD', '8D']],
+      pile: ['9H', '7D'],
+      burned: [],
+    } as GameState;
+    (mgr as any).armTimers(room, null);
+    vi.advanceTimersByTime(TEMPO_MIN_MS);
+    mgr.handlePose(socks[0]);
+    vi.advanceTimersByTime(TAP_WINDOW_MS + TAP_ARBITRATION_MS);
+    expect(room.state!.phase).toBe('pose');
+    expect(room.state!.turn).toBe(1);
+    expect(room.state!.eliminated).toEqual([true, false, false]);
+    expect(room.turnTimer).not.toBeNull();
+  });
+
+  it('B — le challenger ramasse tout de suite quand le répondant n’a plus de carte', () => {
+    const { mgr, room, s1, s2 } = startedTable();
+    room.state = {
+      ...room.state!,
+      turn: 0,
+      phase: 'pose',
+      hands: [['8C', 'KS'], ['7C']],
+      pile: [],
+      burned: [],
+    } as GameState;
+    (mgr as any).armTimers(room, null);
+    vi.advanceTimersByTime(TEMPO_MIN_MS);
+    mgr.handlePose(s1);
+    expect(room.state!.phase).toBe('defi');
+    mgr.handlePose(s2);
+    // Pas de huit secondes d'attente : la partie est déjà jouée.
+    expect(room.state!.phase).toBe('over');
+    expect(room.state!.winner).toBe(0);
+  });
+
+  it('une minuterie refusée par le moteur réarme la table au lieu de la figer', () => {
+    const { mgr, room } = startedTable();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    (mgr as any).clearTimers(room);
+    expect(room.turnTimer).toBeNull();
+    (mgr as any).apply(room, null, () => {
+      throw new IllegalActionError('refus simulé');
+    });
+    expect(room.turnTimer).not.toBeNull();
   });
 });

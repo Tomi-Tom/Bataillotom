@@ -516,6 +516,13 @@ export class RoomManager {
 
     room.lastResolvedAt = winner?.receivedAt ?? room.tapWindowOpenAt;
 
+    // Tous les taps refusés (éliminés sans slap-in) alors que la fenêtre a
+    // déjà expiré pendant l'arbitrage : c'est à nous de la fermer, sinon
+    // plus aucune minuterie ne court et la table se fige.
+    if (winner === null && room.state?.phase === 'tap-window' && room.tapWindowTimer === null) {
+      this.apply(room, null, (st, rng) => applyAction(st, { type: 'tap-window-expired' }, rng));
+    }
+
     const at = room.now();
     for (const tap of taps) {
       tap.ack?.({
@@ -878,11 +885,34 @@ export class RoomManager {
       if (e instanceof IllegalActionError) {
         // Action illégale : la table n'est pas cassée, mais le joueur a droit
         // à une explication — un refus muet est le pire des deux mondes.
-        if (actor !== null) this.onNotice?.(room, actor, e.message, 'error');
+        if (actor !== null) {
+          this.onNotice?.(room, actor, e.message, 'error');
+          return null;
+        }
+        // Une minuterie refusée par le moteur ne doit JAMAIS laisser la table
+        // sans minuterie : c'est ainsi qu'elle se figeait (audit n° 1). On
+        // le trace, et on réarme d'après la phase courante.
+        console.error(`[${room.code}] minuterie refusée par le moteur :`, e.message);
+        this.recover(room);
         return null;
       }
       throw e;
     }
+  }
+
+  /**
+   * Remet une table en état d'attendre quelque chose.
+   *
+   * Filet de sécurité, pas un chemin normal : toutes les minuteries sont
+   * nettoyées puis réarmées d'après la phase, de sorte qu'une partie en cours
+   * a toujours une échéance qui court.
+   */
+  private recover(room: Room): void {
+    this.clearTapWindow(room);
+    this.clearTurnTimer(room);
+    this.clearDefiTimer(room);
+    this.armTimers(room, null);
+    this.scheduleBots(room);
   }
 
   /**
@@ -962,13 +992,11 @@ export class RoomManager {
       this.resolveTaps(room);
       return;
     }
-    // Personne n'a tapé : le tour reprend (R22). Fermer la fenêtre est une
-    // décision du serveur — le moteur est sans horloge et ne peut pas la
-    // prendre : `timeout-pose` appliqué tel quel laisserait la partie en
-    // `tap-window` pour toujours, avec un anneau qui tourne dans le vide.
-    this.apply(room, null, (st, rng) =>
-      applyAction({ ...st, phase: 'pose' }, { type: 'timeout-pose' }, rng),
-    );
+    // Personne n'a tapé : le moteur ferme la fenêtre (R22). Il sait, lui, si
+    // le poseur a encore des cartes, qui est éliminé et si la partie est
+    // finie — forcer la phase d'ici figeait la table quand la dernière carte
+    // venait d'être posée (audit n° 1).
+    this.apply(room, null, (st, rng) => applyAction(st, { type: 'tap-window-expired' }, rng));
   }
 
   /** Timeout de tour : pose automatique (R28). */
