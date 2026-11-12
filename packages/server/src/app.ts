@@ -64,6 +64,15 @@ export function attachGame(
     if (target) io.to(target).emit('notice', { message, tone });
   };
 
+  // Verdict officiel d'un tap : toute la table le reçoit, le client n'a plus
+  // rien à deviner (qui a gagné, qui est doublé et de combien, qui a brûlé).
+  mgr.onVerdict = (room, verdict) => {
+    const serverNow = Date.now();
+    for (const entry of room.seats) {
+      if (entry?.socketId) io.to(entry.socketId).emit('game:verdict', { verdict, serverNow });
+    }
+  };
+
   io.on('connection', (socket) => {
     socket.on('room:join', (payload, ack) => {
       // roomCode vide → créer une table ; sinon rejoindre (ou reprendre).
@@ -135,7 +144,16 @@ export function attachGame(
     socket.on('game:slap', (payload, ack) => {
       // L'accusé est confié au manager : dans une fenêtre ouverte il est retenu
       // le temps de l'arbitrage, puis rendu avec l'écart RÉEL au gagnant.
-      mgr.handleSlap(socket, payload?.retard, ack);
+      mgr.handleSlap(socket, payload, ack);
+    });
+
+    // Horloge et battement de cœur : le client y apprend l'heure du serveur
+    // (pour dater ses taps) et y signale son aller-retour (qui borne la
+    // compensation de son siège).
+    socket.on('clock:sync', (payload, ack) => {
+      const c = typeof payload?.c === 'number' && Number.isFinite(payload.c) ? payload.c : 0;
+      mgr.noteRtt(socket, payload?.r);
+      ack({ ok: true, c, s: Date.now() });
     });
 
     socket.on('room:leave', () => {

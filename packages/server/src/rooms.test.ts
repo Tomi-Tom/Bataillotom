@@ -15,6 +15,8 @@ import {
   type GameStep,
   IllegalActionError,
   TAP_WINDOW_MAX_MS,
+  TAP_MAX_OVERHEAD_MS,
+  TAP_MIN_REACTION_MS,
 } from '@bataillotom/engine';
 
 /* ------------------------------------------------------------------ */
@@ -299,7 +301,8 @@ describe('RoomManager — minuteries', () => {
     (mgr as any).armTimers(room, 'tap-window');
     expect(room.tapDeadline).toBe(deadline);
 
-    vi.advanceTimersByTime(TAP_WINDOW_MS - 520);
+    // La minuterie attend la grâce de fin de fenêtre (TAP_ARBITRATION_MS).
+    vi.advanceTimersByTime(TAP_WINDOW_MS - 520 + TAP_ARBITRATION_MS);
     expect(closed).toBe(0);
     vi.advanceTimersByTime(40);
     // La fenêtre est tombée à l'heure prévue, pas 500 ms plus tard.
@@ -353,76 +356,139 @@ describe('RoomManager — minuteries', () => {
 /* ------------------------------------------------------------------ */
 
 describe('RoomManager — arbitrage du tap', () => {
-  it('désigne le plus petit horodatage et publie les écarts RÉELS', () => {
+  /** Un tap daté comme le ferait un client : carte vue, puis doigt. */
+  function timed(room: Room, vuAfterOpen: number, reaction: number) {
+    const open = room.tapWindowOpenAt!;
+    return { vu: open + vuAfterOpen, at: open + vuAfterOpen + reaction };
+  }
+
+  it('classe sur la réaction compensée, pas sur l’arrivée du paquet', () => {
     const { mgr, room, s1, s2 } = startedTable();
     forceTapWindow(mgr, room);
     const a = collector();
     const b = collector();
-
-    // Les deux joueurs réagissent à 300 et 340 ms de l'ouverture : l'écart
-    // annoncé au second doit être 40, pas ses 340 ms de temps de réaction.
-    vi.advanceTimersByTime(300);
-    mgr.handleSlap(s1, undefined, a.ack);
-    vi.advanceTimersByTime(40);
-    mgr.handleSlap(s2, undefined, b.ack);
-
-    // Rien n'est tranché avant la fin de la fenêtre d'arbitrage.
-    expect(room.state!.phase).toBe('tap-window');
+    // Ange (fibre) voit la carte à +60 ms et réagit en 400 ms : reçu à +480.
+    // Bianca (4G) la voit à +150 ms et réagit en 380 ms : reçue à +600.
+    const ta = timed(room, 60, 400);
+    const tb = timed(room, 150, 380);
+    vi.advanceTimersByTime(480);
+    mgr.handleSlap(s1, ta, a.ack);
+    vi.advanceTimersByTime(120);
+    mgr.handleSlap(s2, tb, b.ack);
     expect(a.calls).toHaveLength(0);
 
-    vi.advanceTimersByTime(TAP_ARBITRATION_MS + 5);
-
-    expect(room.state!.slapWinner).toBe(0);
-    expect(room.state!.retard[0]).toBe(0);
-    expect(room.state!.retard[1]).toBe(40);
-    expect(a.calls[0]).toMatchObject({ ok: true, won: true, retard: 0 });
-    expect(b.calls[0]).toMatchObject({ ok: true, won: false, retard: 40 });
-    // Le temps de rétention est publié pour que le client ne l'impute pas au réseau.
-    expect(b.calls[0].waitedMs).toBeGreaterThanOrEqual(TAP_ARBITRATION_MS - 40);
+    // Arbitrage à ouverture + meilleur score + plafond : 380 + 300.
+    vi.advanceTimersByTime(80);
+    expect(room.state!.slapWinner).toBe(1);
+    expect(b.calls[0]).toMatchObject({ ok: true, outcome: 'gagne', won: true, retard: 0, reactionMs: 380 });
+    expect(a.calls[0]).toMatchObject({ ok: true, outcome: 'double', won: false, retard: 20, reactionMs: 400 });
+    expect(room.state!.retard[0]).toBe(20);
+    expect(a.calls[0].waitedMs).toBeGreaterThan(0);
   });
 
-  it('rend le tas au plus rapide même quand il tape en dernier position de file', () => {
+  it('borne la triche : déclarer 0 ms ne descend pas sous l’allocation ni sous le plancher', () => {
     const { mgr, room, s1, s2 } = startedTable();
     forceTapWindow(mgr, room);
-    vi.advanceTimersByTime(200);
-    mgr.handleSlap(s2);
-    vi.advanceTimersByTime(0);
-    mgr.handleSlap(s1);
-    vi.advanceTimersByTime(TAP_ARBITRATION_MS + 5);
-    // Horodatages identiques : le siège le plus petit tranche, de façon stable.
-    expect(room.state!.slapWinner).toBe(0);
+    const cheat = collector();
+    const honest = collector();
+    // L'honnête : carte vue à +100, réaction 380, reçu à +600 → score 380.
+    vi.advanceTimersByTime(600);
+    mgr.handleSlap(s2, timed(room, 100, 380), honest.ack);
+    // Le tricheur prétend avoir vu la carte à l'instant où il tape, reçu à
+    // +650 : il ne vaut que 650 − 300 (allocation max) = 350, pas 100. Le
+    // mensonge rapporte au plus l'allocation, jamais plus.
+    vi.advanceTimersByTime(50);
+    const now = room.now();
+    mgr.handleSlap(s1, { vu: now - 1, at: now }, cheat.ack);
+    vi.advanceTimersByTime(400);
+    expect(cheat.calls[0].reactionMs).toBe(350);
+    expect(honest.calls[0].reactionMs).toBe(380);
   });
 
-  it('arbitre les taps partis dans la fenêtre même si elle se ferme entre-temps', () => {
+  it('tire au sort les égalités : l’hôte ne les gagne plus toutes', () => {
+    const winners = new Set<number>();
+    for (let i = 0; i < 40; i++) {
+      const { mgr, room, s1, s2 } = startedTable();
+      forceTapWindow(mgr, room);
+      vi.advanceTimersByTime(500);
+      mgr.handleSlap(s1, timed(room, 100, 400));
+      mgr.handleSlap(s2, timed(room, 100, 400));
+      vi.advanceTimersByTime(1000);
+      winners.add(room.state!.slapWinner!);
+      vi.clearAllTimers();
+    }
+    expect([...winners].sort()).toEqual([0, 1]);
+  });
+
+  it('accepte un tap parti avant l’échéance mais arrivé après', () => {
     const { mgr, room, s2 } = startedTable();
     forceTapWindow(mgr, room);
     const b = collector();
-    // Tap 50 ms avant la fermeture : l'arbitrage déborde de la fenêtre.
-    vi.advanceTimersByTime(TAP_WINDOW_MS - 50);
-    mgr.handleSlap(s2, undefined, b.ack);
-    vi.advanceTimersByTime(60);
-    // La fenêtre est tombée, mais le tap ne doit pas être perdu.
-    expect(b.calls).toHaveLength(0);
-    vi.advanceTimersByTime(TAP_ARBITRATION_MS);
-    expect(b.calls[0]).toMatchObject({ ok: true, won: true });
+    const deadline = room.tapDeadline!;
+    vi.advanceTimersByTime(TAP_WINDOW_MS + 40);
+    mgr.handleSlap(s2, { vu: deadline - 500, at: deadline - 20 }, b.ack);
+    vi.advanceTimersByTime(TAP_MAX_OVERHEAD_MS + 50);
+    expect(b.calls[0]).toMatchObject({ ok: true, outcome: 'gagne' });
     expect(room.state!.slapWinner).toBe(1);
+  });
+
+  it('un tap parti après l’échéance est « trop tard », sans carte brûlée', () => {
+    const { mgr, room, s2 } = startedTable();
+    forceTapWindow(mgr, room);
+    const b = collector();
+    const deadline = room.tapDeadline!;
+    const hand = room.state!.hands[1]!.length;
+    vi.advanceTimersByTime(TAP_WINDOW_MS + 40);
+    mgr.handleSlap(s2, { vu: deadline - 300, at: deadline + 30 }, b.ack);
+    expect(b.calls[0]).toMatchObject({ ok: true, outcome: 'trop-tard', brule: false });
+    expect(room.state!.hands[1]).toHaveLength(hand);
   });
 
   it('mesure un « trop tard » sur le tap gagnant, pas sur l’ouverture', () => {
     const { mgr, room, s1, s2 } = startedTable();
     forceTapWindow(mgr, room);
     vi.advanceTimersByTime(400);
-    mgr.handleSlap(s1);
-    vi.advanceTimersByTime(TAP_ARBITRATION_MS + 5);
+    mgr.handleSlap(s1, timed(room, 100, 280));
+    vi.advanceTimersByTime(TAP_MAX_OVERHEAD_MS + 5);
     expect(room.state!.slapWinner).toBe(0);
 
     const late = collector();
     vi.advanceTimersByTime(90);
     mgr.handleSlap(s2, undefined, late.ack);
-    // 90 ms après le gagnant, et non 490 ms après l'ouverture de la fenêtre.
-    expect(late.calls[0]).toMatchObject({ ok: true, won: false });
+    expect(late.calls[0]).toMatchObject({ ok: true, outcome: 'trop-tard', won: false });
     expect(late.calls[0].retard).toBeGreaterThanOrEqual(90);
-    expect(late.calls[0].retard).toBeLessThan(200);
+    expect(late.calls[0].retard).toBeLessThan(500);
+  });
+
+  it('dit « faux tap » et la carte brûlée hors fenêtre, et le diffuse', () => {
+    const { mgr, room, s2 } = startedTable();
+    const verdicts: any[] = [];
+    mgr.onVerdict = (_r, v) => verdicts.push(v);
+    room.state = { ...room.state!, phase: 'pose', pile: ['7S', '8H'], slapWinner: null } as GameState;
+    const b = collector();
+    mgr.handleSlap(s2, undefined, b.ack);
+    expect(b.calls[0]).toMatchObject({ ok: true, outcome: 'faux-tap', brule: true });
+    expect(verdicts[0]).toMatchObject({ kind: 'faux-tap', seat: 1, brule: true, elimine: false });
+  });
+
+  it('diffuse le verdict d’une claque : gagnant, cartes, tous les tappeurs et leurs écarts', () => {
+    const { mgr, room, s1, s2 } = startedTable();
+    const verdicts: any[] = [];
+    mgr.onVerdict = (_r, v) => verdicts.push(v);
+    forceTapWindow(mgr, room);
+    vi.advanceTimersByTime(600);
+    mgr.handleSlap(s1, timed(room, 100, 420));
+    mgr.handleSlap(s2, timed(room, 100, 390));
+    vi.advanceTimersByTime(400);
+    expect(verdicts).toEqual([
+      {
+        kind: 'claque', winner: 1, count: 2,
+        taps: [
+          { seat: 1, outcome: 'gagne', reactionMs: 390, ecartMs: 0 },
+          { seat: 0, outcome: 'double', reactionMs: 420, ecartMs: 30 },
+        ],
+      },
+    ]);
   });
 
   it('ne laisse jamais un accusé sans réponse', () => {
@@ -432,7 +498,7 @@ describe('RoomManager — arbitrage du tap', () => {
     mgr.handleSlap(s1, undefined, a.ack);
     // La table s'arrête net : l'accusé doit quand même revenir.
     (mgr as any).clearTapWindow(room);
-    expect(a.calls[0]).toEqual({ ok: true });
+    expect(a.calls[0]).toMatchObject({ ok: true, outcome: 'trop-tard' });
   });
 });
 
@@ -547,7 +613,8 @@ describe('RoomManager — robots serveur', () => {
     const room = mgr.getRoom(code)!;
     forceTapWindow(mgr, room);
     (mgr as any).scheduleBots(room);
-    vi.advanceTimersByTime(botReactionMs('sale') + TAP_ARBITRATION_MS + 20);
+    // Réaction forcée à 0 : score plancher, arbitrage à 100 + plafond.
+    vi.advanceTimersByTime(botReactionMs('sale') + TAP_MIN_REACTION_MS + TAP_MAX_OVERHEAD_MS + 20);
     expect(room.state!.slapWinner).toBe(1);
   });
 
