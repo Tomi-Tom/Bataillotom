@@ -19,6 +19,7 @@ import { forgetToken, loadToken, recordReaction, saveName, saveToken } from './i
 import { display } from './display.js';
 import { goHome, goToTable } from './router.js';
 import { emitSlap, request, send, type SlapAck } from './socket.js';
+import { pressFeedback } from './pressFeedback.js';
 import { serverNow } from './serverClock.js';
 import { useStore } from './store.js';
 import { alreadyResolved, verdictFromAck, type TapSnapshot } from './table.js';
@@ -199,6 +200,8 @@ export function slap(): void {
   const at = serverNow();
   const vu = useStore.getState().triggerSeenAt;
   emitSlap(vu === null ? { at } : { at, vu }, onSlapAck);
+  // Le retour du geste, peint à l'image suivante, sans attendre React.
+  pressFeedback();
 
   const state = useStore.getState();
   const view = state.view;
@@ -218,7 +221,6 @@ export function slap(): void {
     reactionMs: openedAt === null ? null : Math.max(0, Date.now() - openedAt),
   };
 
-  state.markPress();
   play('tap');
   // Le geste part : la vibration est neutre, elle ne juge pas. Le verdict, lui,
   // aura sa propre secousse — c'est elle qui dit gagné ou faux tap.

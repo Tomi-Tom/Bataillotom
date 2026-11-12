@@ -1420,6 +1420,8 @@ button:disabled {
   position: absolute;
   z-index: var(--z-wave);
   inset: -10%;
+  opacity: 0;
+  will-change: transform, opacity;
   border: 2px solid rgb(255 255 255 / 0.55);
   border-radius: 999px;
   pointer-events: none;

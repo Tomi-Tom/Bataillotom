@@ -61,7 +61,6 @@ function monter(stage: Stage = fixtureStage(), view: GameView = fixtureView()) {
       tapDeadline={null}
       tapDurationMs={null}
       clockOffset={null}
-      pressKey={0}
       seatPoint={() => ({ x: 0, y: -120 })}
       seatRect={() => ({ left: 0, top: 0, width: 200, height: 60 })}
       onTap={() => undefined}

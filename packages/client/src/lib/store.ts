@@ -131,8 +131,6 @@ export interface StoreState {
   tableVerdict: TableVerdictCard | null;
   /** Secousse d'écran en cours : seul le faux tap y a droit. */
   shakeKey: number;
-  /** Retour local du geste, posé avant toute réponse du serveur. */
-  pressKey: number;
 
   deadline: Deadline | null;
   /** Mesures d'aller-retour, fenêtre glissante. */
@@ -179,7 +177,6 @@ export interface StoreState {
 
   showVerdict: (verdict: TapVerdict, rttMs: number | null) => void;
   showTableVerdict: (verdict: ServerVerdict) => void;
-  markPress: () => void;
   recordRtt: (rttMs: number) => void;
 
   pushNotice: (message: string, tone?: 'info' | 'error') => void;
@@ -210,7 +207,6 @@ export const useStore = create<StoreState>((set, get) => ({
   verdict: null,
   tableVerdict: null,
   shakeKey: 0,
-  pressKey: 0,
 
   deadline: null,
   rttSamples: [],
@@ -383,8 +379,6 @@ export const useStore = create<StoreState>((set, get) => ({
 
   showTableVerdict: (verdict) => set({ tableVerdict: { id: nextId(), verdict } }),
 
-  /** Le retour local du geste : « c'est parti », et rien d'autre. */
-  markPress: () => set((state) => ({ pressKey: state.pressKey + 1 })),
 
   recordRtt: (rttMs) => set((state) => ({ rttSamples: pushRtt(state.rttSamples, rttMs) })),
 

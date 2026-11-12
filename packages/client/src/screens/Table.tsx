@@ -47,7 +47,6 @@ export function Table({ view, seat }: TableProps) {
   const tableVerdict = useStore((state) => state.tableVerdict);
   const deadline = useStore((state) => state.deadline);
   const clockOffset = useStore((state) => state.clockOffset);
-  const pressKey = useStore((state) => state.pressKey);
   const shakeKey = useStore((state) => state.shakeKey);
   const rttSamples = useStore((state) => state.rttSamples);
   const tally = useStore((state) => state.tally);
@@ -199,7 +198,6 @@ export function Table({ view, seat }: TableProps) {
           tapDeadline={deadline?.kind === 'tap' ? deadline.at : null}
           tapDurationMs={deadline?.kind === 'tap' ? deadline.durationMs : null}
           clockOffset={clockOffset}
-          pressKey={pressKey}
           seatPoint={seatPoint}
           seatRect={seatRect}
           onTap={slap}

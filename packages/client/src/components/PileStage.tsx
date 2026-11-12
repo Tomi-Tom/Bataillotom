@@ -40,11 +40,13 @@ import {
   PILE_SETTLE_MS,
   RING_CLOSE_MS,
   SPRING,
+  TAP_WAVE_MS,
   prefersReducedMotion,
   seatOf,
 } from '../anim/tokens.js';
 import { RING_URGENT_MS, elapsedRatio } from '../lib/clock.js';
 import { poseOrigin, type Box } from '../lib/flight.js';
+import { setPressFeedback } from '../lib/pressFeedback.js';
 import type { Stage, StageDefi } from '../lib/queue.js';
 import { cardsWord, centerCall, rankName } from '../lib/table.js';
 import { CardBack, CardFace } from './CardFace.js';
@@ -68,8 +70,6 @@ interface PileStageProps {
   tapDeadline: number | null;
   tapDurationMs: number | null;
   clockOffset: number | null;
-  /** Change à chaque geste : relance l'onde de contact. */
-  pressKey: number;
   /** Où se trouve un siège à l'écran, relativement au tas. */
   seatPoint: (seat: number) => Point | null;
   /** La boîte d'un siège à l'écran (ma bande pour mon siège). */
@@ -85,7 +85,6 @@ export function PileStage({
   tapDeadline,
   tapDurationMs,
   clockOffset,
-  pressKey,
   seatPoint,
   seatRect,
   onTap,
@@ -121,6 +120,23 @@ export function PileStage({
    * rejoueraient leur arrivée à chaque pose.
    */
   const settle = useAnimationControls();
+
+  // `tap-press` — l'onde, 220 ms, peinte à l'image suivant le geste.
+  const waveRef = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    setPressFeedback(() => {
+      const node = waveRef.current;
+      if (node === null || typeof node.animate !== 'function') return;
+      node.animate(
+        [
+          { transform: 'scale(0.2)', opacity: 0.55 },
+          { transform: 'scale(1.35)', opacity: 0 },
+        ],
+        { duration: TAP_WAVE_MS, easing: 'ease-out' },
+      );
+    });
+    return () => setPressFeedback(null);
+  }, []);
   useEffect(() => {
     if (cards.length === 0) return;
     void settle.start({
@@ -208,10 +224,9 @@ export function PileStage({
             )}
           </motion.div>
 
-          {/* L'onde du geste : elle ne dit rien du résultat, elle dit « c'est parti ». */}
-          <AnimatePresence>
-            {pressKey > 0 && <PressWave key={pressKey} />}
-          </AnimatePresence>
+          {/* L'onde du geste : elle ne dit rien du résultat, elle dit « c'est
+              parti ». Toujours présente, animée sans React (`pressFeedback`). */}
+          <span ref={waveRef} className="press-wave" aria-hidden="true" />
 
           {/* L'empreinte de la paume, sur son propre tas raflé seulement : la
               trace de la main qu'on vient d'abattre sur le comptoir. */}
@@ -473,19 +488,6 @@ function RingSvg({
 /* ------------------------------------------------------------------ */
 /* Le geste et le vol                                                  */
 /* ------------------------------------------------------------------ */
-
-/** `tap-press` — onde circulaire, 220 ms, depuis le tas. */
-function PressWave() {
-  return (
-    <motion.span
-      className="press-wave"
-      initial={{ scale: 0.2, opacity: 0.55 }}
-      animate={{ scale: 1.35, opacity: 0 }}
-      transition={{ duration: 0.22, ease: 'easeOut' }}
-      aria-hidden="true"
-    />
-  );
-}
 
 /* ------------------------------------------------------------------ */
 /* Autour du tas                                                       */
