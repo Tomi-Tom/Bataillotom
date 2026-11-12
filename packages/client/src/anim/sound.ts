@@ -13,38 +13,34 @@
  * Volontairement absents : la musique de fond, et tout son de plus de 200 ms.
  */
 
+import { bus, contexte, deverrouiller } from '@tombp/arcade';
+
 export type SoundName = 'place' | 'tap' | 'win' | 'burn';
 
-let context: AudioContext | null = null;
 let enabled = false;
 
-/** Le contexte n'existe qu'après un geste de l'utilisateur. */
-function audio(): AudioContext | null {
+/**
+ * Le contexte audio : celui du cadre commun, et aucun autre.
+ *
+ * Le jeu ouvrait le sien au montage de la table, sans geste (« The
+ * AudioContext was not allowed to start », deux fois par onglet), en plus de
+ * celui d'`@tombp/arcade` : deux contextes pour un seul jeu (audit table,
+ * § 9). Il n'y en a plus qu'un, créé au premier geste du joueur — par le
+ * bouton du son du paquet, qui écoute le premier `pointerdown`, ou par le
+ * geste de jeu lui-même (`geste: true`). Un son déclenché sans geste (la pose
+ * d'un adversaire) ne crée jamais rien : sans contexte, il se tait.
+ */
+function audio(geste: boolean): AudioContext | null {
   if (!enabled) return null;
-  if (context !== null) return context;
-  if (typeof window === 'undefined') return null;
-  const Ctor = window.AudioContext;
-  if (typeof Ctor !== 'function') return null;
-  try {
-    context = new Ctor();
-    return context;
-  } catch {
-    return null;
-  }
+  return geste ? deverrouiller() : contexte();
 }
 
 /**
- * Allume ou éteint le son.
- *
- * À appeler depuis un gestionnaire d'évènement : la plupart des navigateurs
- * refusent de créer un contexte audio sans geste préalable, et un bouton
- * « son » qui ne produit rien au premier clic est pire qu'un bouton éteint.
+ * Suit le réglage de la collection (`volume > 0`). N'ouvre aucun contexte :
+ * ce n'est pas un geste du joueur.
  */
 export function setSoundEnabled(value: boolean): void {
   enabled = value;
-  if (!value) return;
-  const ctx = audio();
-  if (ctx !== null && ctx.state === 'suspended') void ctx.resume();
 }
 
 export function isSoundEnabled(): boolean {
@@ -68,7 +64,8 @@ function blip(
   osc.frequency.exponentialRampToValueAtTime(Math.max(30, to), now + ms / 1000);
   amp.gain.setValueAtTime(gain, now);
   amp.gain.exponentialRampToValueAtTime(0.0001, now + ms / 1000);
-  osc.connect(amp).connect(ctx.destination);
+  // Sur le bus du cadre commun : le volume réglé au bouton s'applique aussi.
+  osc.connect(amp).connect(bus() ?? ctx.destination);
   osc.start(now);
   osc.stop(now + ms / 1000 + 0.02);
 }
@@ -83,10 +80,11 @@ function blip(
  * - `win` : le « clac » du tas qu'on rafle. Plus grave et plus fort.
  * - `burn` : mat, étouffé, descendant. Le son d'une carte qu'on perd.
  */
-export function play(name: SoundName): void {
-  const ctx = audio();
+export function play(name: SoundName, { geste = false }: { geste?: boolean } = {}): void {
+  const ctx = audio(geste);
   if (ctx === null) return;
-  if (ctx.state === 'suspended') void ctx.resume();
+  // Sans geste, un contexte endormi le reste : le reprendre ici serait refusé.
+  if (ctx.state === 'suspended' && !geste) return;
   switch (name) {
     case 'place':
       blip(ctx, 'square', 1750, 900, 22, 0.045);

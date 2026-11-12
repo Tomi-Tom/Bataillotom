@@ -149,7 +149,7 @@ export async function removeBot(seat: number): Promise<void> {
 
 export function pose(): void {
   send('game:pose');
-  play('place');
+  play('place', { geste: true });
 }
 
 export const rematch = () =>
@@ -221,7 +221,7 @@ export function slap(): void {
     reactionMs: openedAt === null ? null : Math.max(0, Date.now() - openedAt),
   };
 
-  play('tap');
+  play('tap', { geste: true });
   // Le geste part : la vibration est neutre, elle ne juge pas. Le verdict, lui,
   // aura sa propre secousse — c'est elle qui dit gagné ou faux tap.
   haptic('tap');
