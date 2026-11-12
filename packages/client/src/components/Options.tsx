@@ -11,7 +11,13 @@
  * lecture seule dans le salon, ce que dit le `fieldset` désactivé.
  */
 
-import { DEFAULT_OPTIONS, OPTION_IDS, type RoomOptions } from '@bataillotom/engine';
+import { DEFAULT_OPTIONS, OPTION_IDS, inertOptions, type RoomOptions } from '@bataillotom/engine';
+
+/** Pourquoi une variante cochée ne change rien, avec les réglages en cours. */
+const INERT_WHY: Partial<Record<keyof RoomOptions, string>> = {
+  mariage: 'Sans effet ici : quand les figures paient, le Roi lance un défi et la claque y est interdite.',
+  quatreMemes: 'Sans effet : la paire part toujours avant le quatrième.',
+};
 
 const OPTION_LABELS: Record<keyof RoomOptions, string> = {
   figuresPaient: 'Les figures paient',
@@ -28,13 +34,13 @@ const OPTION_LABELS: Record<keyof RoomOptions, string> = {
 
 const OPTION_HINTS: Record<keyof RoomOptions, string> = {
   figuresPaient:
-    'Une figure posée lance un défi : le suivant a 4 essais pour un As, 3 pour un Roi, 2 pour une Dame, 1 pour un Valet. Pendant un défi, taper est interdit et coûte une carte.',
+    'Une figure posée lance un défi : le suivant a 4 essais pour un As, 3 pour un Roi, 2 pour une Dame, 1 pour un Valet. Sans « Claque en défi », taper pendant un défi coûte une carte.',
   sandwich: 'Deux cartes de même valeur séparées par une troisième déclenchent le tap.',
   suite: 'Trois valeurs qui se suivent, montantes ou descendantes, déclenchent le tap.',
   mariage: 'Un Roi et une Dame posés coup sur coup déclenchent le tap.',
   topBottom: 'La carte du dessus égale celle du dessous du tas : le tas entier se joue.',
   quatreMemes: 'Quatre cartes de même valeur d’affilée déclenchent le tap.',
-  slapIn: 'Un joueur sans carte reste à table et revient en gagnant un tas.',
+  slapIn: 'Un joueur sans carte reste à table et revient en gagnant un tas, tant qu’au moins deux joueurs ont encore des cartes.',
   deuxJeux: '64 cartes au lieu de 32. Les parties durent environ trois fois plus longtemps.',
   claqueEnDefi:
     'Pendant un défi, une paire ou un autre déclencheur se tape aussi : la claque gagne le tas et annule le défi. Si personne ne tape, le défi reprend.',
@@ -58,6 +64,7 @@ interface OptionsProps {
  */
 export function Options({ options, onChange, disabled = false }: OptionsProps) {
   const active = OPTION_IDS.filter((id) => options[id]).length;
+  const inert = new Set(inertOptions(options));
   return (
     <details className="options-disclosure">
       <summary className="options-disclosure__summary">
@@ -67,7 +74,10 @@ export function Options({ options, onChange, disabled = false }: OptionsProps) {
         <legend className="sr-only">Variantes</legend>
         <div className="options__grid">
           {OPTION_IDS.map((id) => (
-            <label key={id} className={`option${options[id] ? ' option--on' : ''}`}>
+            <label
+              key={id}
+              className={`option${options[id] ? ' option--on' : ''}${inert.has(id) ? ' option--inert' : ''}`}
+            >
               <input
                 type="checkbox"
                 checked={options[id]}
@@ -76,7 +86,9 @@ export function Options({ options, onChange, disabled = false }: OptionsProps) {
               />
               <span className="option__body">
                 <span className="option__label">{OPTION_LABELS[id]}</span>
-                <span className="option__hint">{OPTION_HINTS[id]}</span>
+                <span className="option__hint">
+                  {inert.has(id) ? (INERT_WHY[id] ?? OPTION_HINTS[id]) : OPTION_HINTS[id]}
+                </span>
               </span>
             </label>
           ))}

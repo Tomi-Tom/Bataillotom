@@ -143,8 +143,9 @@ export function Home({ initialCode = '' }: { initialCode?: string }) {
               {joinError.includes('commencée') && (
                 <span className="home__error-hint">
                   {' '}
-                  Le serveur ne garde pas encore les sièges : un rechargement en
-                  cours de partie fait perdre sa place définitivement.
+                  Une partie en cours ne s’ouvre qu’à ses joueurs : rouvrez le lien
+                  de la table depuis le même navigateur, votre place vous y attend
+                  une minute.
                 </span>
               )}
             </p>
