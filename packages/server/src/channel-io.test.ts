@@ -279,3 +279,79 @@ describe('channel-io — fermeture', () => {
     expect(b.events('notice')).toHaveLength(1);
   });
 });
+
+describe('ChannelIO — battement de cœur', () => {
+  function clocked() {
+    let now = 0;
+    const jobs: { at: number; run: () => void; dead: boolean }[] = [];
+    const timers = {
+      set: (run: () => void, delay: number) => {
+        const job = { at: now + delay, run, dead: false };
+        jobs.push(job);
+        return job;
+      },
+      clear: (handle: unknown) => {
+        (handle as { dead: boolean }).dead = true;
+      },
+    };
+    const advance = (ms: number): void => {
+      const end = now + ms;
+      for (;;) {
+        const next = jobs.filter((j) => !j.dead && j.at <= end).sort((a, b) => a.at - b.at)[0];
+        if (!next) break;
+        next.dead = true;
+        now = next.at;
+        next.run();
+      }
+      now = end;
+    };
+    const io = new ChannelIO({ now: () => now, timers });
+    return { io, advance };
+  }
+
+  function wire(io: ChannelIO) {
+    const closed = { value: false };
+    let bye = 0;
+    io.on('connection', (socket) => {
+      socket.on('clock:sync', (_payload, ack) => ack({ ok: true }));
+      socket.on('disconnect', () => {
+        bye += 1;
+      });
+    });
+    const session = io.attach({ send: () => undefined, close: () => (closed.value = true) }, '');
+    return { session, closed, byes: () => bye };
+  }
+
+  const sync = (id: number) => encodeFrame({ t: 'req', id, e: 'clock:sync', d: { c: 0 } });
+
+  it('ferme un client qui battait et se tait 5 s : son siège passe absent', () => {
+    const { io, advance } = clocked();
+    const { session, closed, byes } = wire(io);
+    session.receive(sync(1));
+    advance(2_000);
+    session.receive(sync(2));
+    advance(5_000);
+    expect(closed.value).toBe(false);
+    advance(1_100);
+    expect(closed.value).toBe(true);
+    expect(byes()).toBe(1);
+    expect(io.clientsCount).toBe(0);
+  });
+
+  it('garde un client qui bat régulièrement', () => {
+    const { io, advance } = clocked();
+    const { session, closed } = wire(io);
+    for (let i = 1; i <= 20; i++) {
+      session.receive(sync(i));
+      advance(2_000);
+    }
+    expect(closed.value).toBe(false);
+  });
+
+  it('ne ferme jamais un ancien client qui ne bat pas', () => {
+    const { io, advance } = clocked();
+    const { closed } = wire(io);
+    advance(60_000);
+    expect(closed.value).toBe(false);
+  });
+});
