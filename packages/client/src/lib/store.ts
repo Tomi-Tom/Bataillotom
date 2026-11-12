@@ -15,7 +15,7 @@
 
 import { create } from 'zustand';
 
-import type { GameEvent, GameView, SeatInfo } from '@bataillotom/engine';
+import type { GameEvent, GameView, SeatInfo, TapVerdict as ServerVerdict } from '@bataillotom/engine';
 
 import { haptic } from '../anim/haptics.js';
 import { NOTICE_MS } from '../anim/tokens.js';
@@ -49,6 +49,15 @@ export interface VerdictCard {
   readonly verdict: TapVerdict;
   /** Aller-retour de l'accusé, en millisecondes, ou `null` s'il n'est pas revenu. */
   readonly rttMs: number | null;
+}
+
+/**
+ * Le verdict public d'un tap, que toute la table lit (audit table, § 2.4) :
+ * qui rafle, de combien les autres ont été doublés, qui a tapé à faux.
+ */
+export interface TableVerdictCard {
+  readonly id: number;
+  readonly verdict: ServerVerdict;
 }
 
 /** L'échéance courante, dans l'horloge locale. */
@@ -118,6 +127,8 @@ export interface StoreState {
   live: Live | null;
   notices: Notice[];
   verdict: VerdictCard | null;
+  /** Le dernier verdict public, pour tous. */
+  tableVerdict: TableVerdictCard | null;
   /** Secousse d'écran en cours : seul le faux tap y a droit. */
   shakeKey: number;
   /** Retour local du geste, posé avant toute réponse du serveur. */
@@ -167,6 +178,7 @@ export interface StoreState {
   playBeat: (beat: Beat) => void;
 
   showVerdict: (verdict: TapVerdict, rttMs: number | null) => void;
+  showTableVerdict: (verdict: ServerVerdict) => void;
   markPress: () => void;
   recordRtt: (rttMs: number) => void;
 
@@ -196,6 +208,7 @@ export const useStore = create<StoreState>((set, get) => ({
   live: null,
   notices: [],
   verdict: null,
+  tableVerdict: null,
   shakeKey: 0,
   pressKey: 0,
 
@@ -368,6 +381,8 @@ export const useStore = create<StoreState>((set, get) => ({
       };
     }),
 
+  showTableVerdict: (verdict) => set({ tableVerdict: { id: nextId(), verdict } }),
+
   /** Le retour local du geste : « c'est parti », et rien d'autre. */
   markPress: () => set((state) => ({ pressKey: state.pressKey + 1 })),
 
@@ -405,6 +420,7 @@ export const useStore = create<StoreState>((set, get) => ({
       view: null,
       stage: EMPTY_STAGE,
       verdict: null,
+      tableVerdict: null,
       deadline: null,
       kickedReason: null,
       tally: EMPTY_TALLY,

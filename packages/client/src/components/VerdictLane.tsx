@@ -33,17 +33,28 @@ import {
   RETARD_OUT_MS,
   RETARD_ROLL_MS,
   SPRING,
+  seatOf,
   TIMELINE_IN_MS,
   TIMELINE_SPAN_MS,
 } from '../anim/tokens.js';
-import type { VerdictCard } from '../lib/store.js';
+import { seatName, type TableVerdictCard, type VerdictCard } from '../lib/store.js';
+import { cardsWord } from '../lib/table.js';
 import { CountRoll } from './CountRoll.js';
 
 /** Le badge tient 1360 ms en tout, entièrement par-dessus une partie qui a repris. */
 const VERDICT_LIFE_MS = RETARD_ROLL_MS + RETARD_HOLD_MS + RETARD_OUT_MS;
 
-export function VerdictLane({ card }: { card: VerdictCard | null }) {
+export function VerdictLane({
+  card,
+  table,
+  mySeat,
+}: {
+  card: VerdictCard | null;
+  table: TableVerdictCard | null;
+  mySeat: number;
+}) {
   const [shown, setShown] = useState<VerdictCard | null>(null);
+  const [publicShown, setPublicShown] = useState<TableVerdictCard | null>(null);
 
   useEffect(() => {
     if (card === null) return;
@@ -53,12 +64,90 @@ export function VerdictLane({ card }: { card: VerdictCard | null }) {
     return () => clearTimeout(timer);
   }, [card]);
 
+  useEffect(() => {
+    if (table === null) return;
+    // Ce qui me concerne, je le lis dans mon propre verdict, qui arrive avec
+    // l'accusé : l'annoncer deux fois ferait clignoter la bande.
+    const v = table.verdict;
+    if ((v.kind === 'claque' ? v.winner : v.seat) === mySeat) return;
+    setPublicShown(table);
+    const timer = setTimeout(
+      () => setPublicShown((current) => (current?.id === table.id ? null : current)),
+      PUBLIC_LIFE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [table, mySeat]);
+
+  // Mon verdict, quand j'en ai un, passe devant celui de la table : il dit la
+  // même chose, avec mon temps de réaction en plus.
   return (
     <div className="lane">
       <AnimatePresence mode="popLayout">
-        {shown !== null && <VerdictBadge key={shown.id} card={shown} />}
+        {shown !== null ? (
+          <VerdictBadge key={shown.id} card={shown} />
+        ) : publicShown !== null ? (
+          <PublicBadge key={`t${String(publicShown.id)}`} card={publicShown} mySeat={mySeat} />
+        ) : null}
       </AnimatePresence>
     </div>
+  );
+}
+
+/** Le verdict lu par toute la table : court, à la couleur du siège concerné. */
+const PUBLIC_LIFE_MS = 1100;
+
+/**
+ * Le verdict public (audit table, § 2.4).
+ *
+ * Seul celui qui avait tapé voyait un verdict ; les autres n'avaient qu'une
+ * étoile de 10 px près du compteur du gagnant, et la fausse claque d'un
+ * adversaire était invisible. Maintenant : « ▲ Ginette rafle 21 · Marcel
+ * +40 ms », « ✕ Marcel tape à faux », « ● Lulu trop tard +120 ms ».
+ */
+function PublicBadge({ card, mySeat }: { card: TableVerdictCard; mySeat: number }) {
+  const v = card.verdict;
+  const seat = v.kind === 'claque' ? v.winner : v.seat;
+  const identity = seatOf(seat);
+  const who = seat === mySeat ? 'Vous' : seatName(seat);
+  let shape: string;
+  let head: string;
+  let detail: string | null = null;
+  let tone: string;
+  if (v.kind === 'claque') {
+    shape = '▲';
+    tone = 'gagne';
+    head = `${who} ${seat === mySeat ? 'raflez' : 'rafle'} ${cardsWord(v.count)}`;
+    const others = v.taps.filter((tap) => tap.seat !== v.winner && tap.ecartMs > 0).slice(0, 3);
+    if (others.length > 0) {
+      detail = others
+        .map((tap) => `${tap.seat === mySeat ? 'vous' : seatName(tap.seat)} +${String(Math.round(tap.ecartMs))} ms`)
+        .join(' · ');
+    }
+  } else if (v.kind === 'faux-tap') {
+    shape = '✕';
+    tone = 'faux-tap';
+    head = `${who} ${seat === mySeat ? 'tapez' : 'tape'} à faux`;
+    detail = v.elimine ? 'hors jeu' : v.brule ? 'une carte aux brûlées' : null;
+  } else {
+    shape = '●';
+    tone = 'trop-tard';
+    head = `${who} trop tard`;
+    detail = v.ecartMs > 0 ? `+${String(Math.round(v.ecartMs))} ms` : null;
+  }
+  return (
+    <motion.div
+      className={`verdict verdict--public verdict--${tone}`}
+      style={{ '--seat-color': identity.color } as React.CSSProperties}
+      initial={{ y: 8, opacity: 0, scale: 0.96 }}
+      animate={{ y: 0, opacity: 1, scale: 1 }}
+      exit={{ y: -6, opacity: 0 }}
+      transition={SPRING.badge}
+      aria-hidden="true"
+    >
+      <span className="verdict__shape">{shape}</span>
+      <span className="verdict__head">{head}</span>
+      {detail !== null && <span className="verdict__gap">{detail}</span>}
+    </motion.div>
   );
 }
 
@@ -103,10 +192,18 @@ function VerdictBadge({ card }: { card: VerdictCard }) {
         </span>
       )}
 
+      {verdict.ecartMs !== null && (
+        <span className="verdict__gap tnum">+{Math.round(verdict.ecartMs)} ms</span>
+      )}
+
       <span className="verdict__detail">{verdict.detail}</span>
 
       {verdict.reactionMs !== null && (
-        <TapTimeline reactionMs={verdict.reactionMs} won={verdict.outcome === 'gagne'} />
+        <TapTimeline
+          reactionMs={verdict.reactionMs}
+          won={verdict.outcome === 'gagne'}
+          winnerMs={verdict.ecartMs === null ? null : Math.max(0, verdict.reactionMs - verdict.ecartMs)}
+        />
       )}
     </motion.div>
   );
@@ -116,17 +213,21 @@ function VerdictBadge({ card }: { card: VerdictCard }) {
  * `tap-timeline` — la règle graduée, 500 ms de large.
  *
  * Un chiffre s'oublie ; une marque posée sur une règle laisse une trace, et
- * donne envie de refaire le geste.
- *
- * Ce qu'elle NE montre PAS, et pourquoi : la marque du gagnant. Le serveur
- * arbitre dès le premier tap reçu, si bien que le retard renvoyé aux autres
- * est leur propre temps de réaction et non leur écart au gagnant. Tant qu'une
- * fenêtre de grâce d'arbitrage n'existe pas côté serveur, dessiner une seconde
- * marque reviendrait à inventer une distance. On n'affiche pas un retard qu'on
- * n'a pas mesuré : la règle ne porte donc qu'un geste, le vôtre.
+ * donne envie de refaire le geste. Quand on a été doublé, la marque du
+ * gagnant s'y pose aussi, à l'écart que le serveur a mesuré (sa grâce
+ * d'arbitrage collecte tous les taps) : « +40 ms » se voit autant qu'il se
+ * lit.
  */
-function TapTimeline({ reactionMs, won }: { reactionMs: number; won: boolean }) {
-  const ratio = Math.min(1, Math.max(0, reactionMs / TIMELINE_SPAN_MS));
+function TapTimeline({
+  reactionMs,
+  won,
+  winnerMs,
+}: {
+  reactionMs: number;
+  won: boolean;
+  winnerMs: number | null;
+}) {
+  const at = (ms: number): string => `${String(Math.min(1, Math.max(0, ms / TIMELINE_SPAN_MS)) * 100)}%`;
   return (
     <motion.span
       className={`timeline${won ? ' timeline--won' : ''}`}
@@ -137,7 +238,8 @@ function TapTimeline({ reactionMs, won }: { reactionMs: number; won: boolean }) 
       aria-hidden="true"
     >
       <span className="timeline__rule" />
-      <span className="timeline__mark" style={{ left: `${String(ratio * 100)}%` }} />
+      {winnerMs !== null && <span className="timeline__mark timeline__mark--winner" style={{ left: at(winnerMs) }} />}
+      <span className="timeline__mark" style={{ left: at(reactionMs) }} />
       <span className="timeline__zero">0</span>
       <span className="timeline__end">{TIMELINE_SPAN_MS} ms</span>
     </motion.span>

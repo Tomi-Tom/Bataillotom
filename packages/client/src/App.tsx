@@ -14,12 +14,12 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 
-import type { Deadline, GameView, SeatInfo } from '@bataillotom/engine';
+import type { Deadline, GameEvent, GameView, SeatInfo, TapVerdict as ServerVerdict } from '@bataillotom/engine';
 import { BoutonSon, Rideau, useVolume } from '@tombp/arcade';
 
 import { NOTICE_MS, SPRING } from './anim/tokens.js';
 import { setSoundEnabled } from './anim/sound.js';
-import { joinTable } from './lib/actions.js';
+import { joinTable, noteFalseSlap } from './lib/actions.js';
 import { seedFromQuery } from './lib/devSeed.js';
 import { loadName } from './lib/identity.js';
 import { display } from './lib/display.js';
@@ -56,6 +56,8 @@ export default function App() {
 
   useEffect(() => {
     const store = useStore.getState();
+    let serverVerdicts = false;
+    let pendingClaque: Extract<GameEvent, { type: 'slap-resolved' }> | null = null;
 
     const onRoomState = (payload: {
       code: string;
@@ -82,7 +84,35 @@ export default function App() {
     const onGameEvent = (payload: EventPayload & { serverNow?: number; deadline?: Deadline | null }) => {
       // Le seul chemin d'entrée du récit. `payload.event` était jeté : les
       // treize évènements du moteur n'existaient pas côté écran.
+      const event = payload.event;
+      if (event.type === 'false-slap') noteFalseSlap(event.seat);
+      // Un ancien serveur ne diffuse pas `game:verdict` : le verdict public se
+      // reconstruit alors des évènements, pour que toute la table le lise.
+      if (!serverVerdicts) {
+        if (event.type === 'slap-resolved') pendingClaque = event;
+        else if (event.type === 'pile-won' && pendingClaque?.winner === event.winner) {
+          const resolved = pendingClaque;
+          pendingClaque = null;
+          store.showTableVerdict({
+            kind: 'claque',
+            winner: event.winner,
+            count: event.count,
+            taps: resolved.retard
+              .map((ecartMs, seat) => ({ seat, outcome: 'double' as const, reactionMs: 0, ecartMs }))
+              .filter((tap) => tap.ecartMs > 0 && tap.seat !== event.winner)
+              .sort((a, b) => a.ecartMs - b.ecartMs),
+          });
+        } else if (event.type === 'false-slap') {
+          store.showTableVerdict({ kind: 'faux-tap', seat: event.seat, brule: true, elimine: false });
+        }
+      }
       queue.push(payload);
+    };
+
+    /** Le verdict officiel, diffusé à toute la table par le serveur. */
+    const onVerdict = (payload: { verdict: ServerVerdict }) => {
+      serverVerdicts = true;
+      store.showTableVerdict(payload.verdict);
     };
 
     const onGameOver = (payload: { view: GameView; serverNow?: number; deadline?: Deadline | null }) => {
@@ -112,6 +142,7 @@ export default function App() {
 
     socket.on('room:state', onRoomState);
     socket.on('game:event', onGameEvent);
+    socket.on('game:verdict', onVerdict);
     socket.on('game:over', onGameOver);
     socket.on('room:leave', onRoomLeave);
     socket.on('kicked', onKicked);
@@ -122,6 +153,7 @@ export default function App() {
     return () => {
       socket.off('room:state', onRoomState);
       socket.off('game:event', onGameEvent);
+      socket.off('game:verdict', onVerdict);
       socket.off('game:over', onGameOver);
       socket.off('room:leave', onRoomLeave);
       socket.off('kicked', onKicked);

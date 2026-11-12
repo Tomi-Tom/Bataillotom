@@ -301,13 +301,10 @@ export interface TapAck {
   /**
    * Retard renvoyé par le serveur, en millisecondes.
    *
-   * **Jamais affiché.** Le serveur arbitre dès le premier tap reçu
-   * (`resolveTaps`), si bien que le second tappeur passe par `retardArray` et
-   * reçoit `receivedAt - tapWindowOpenAt` : son propre temps de réaction, pas
-   * son écart au gagnant. Un joueur qui réagit en 340 ms et perd de 40 ms y
-   * lirait « +340 ms ». Le champ est gardé pour le jour où une fenêtre de
-   * grâce d'arbitrage sera ouverte côté serveur ; d'ici là, on n'affiche aucun
-   * chiffre plutôt qu'un faux.
+   * Pour un tap dans la fenêtre, c'est l'écart RÉEL au gagnant : le serveur
+   * collecte les taps pendant sa grâce d'arbitrage puis publie les écarts
+   * (`resolveTaps`). C'est le « +40 ms » du doublé (audit des règles,
+   * n° 11).
    */
   retard: number;
 }
@@ -320,8 +317,13 @@ export interface TapVerdict {
   detail: string;
   /** Clé non chromatique du verdict. */
   shape: '▲' | '▼' | '●' | '✕' | '⛔';
-  /** Le seul chiffre qu'on a le droit d'afficher : mesuré ici, pas ailleurs. */
+  /** Le temps de réaction : celui de l'arbitre s'il l'a rendu, sinon mesuré ici. */
   reactionMs: number | null;
+  /**
+   * L'écart au gagnant, quand on a été doublé : « +40 ms ». Mesuré par le
+   * serveur, qui arbitre (R19) ; `null` quand il n'y a rien à comparer.
+   */
+  ecartMs: number | null;
   /** Vrai si l'issue coûte une carte au joueur (R21). */
   burns: boolean;
   /** Vrai si l'issue mérite une secousse d'écran. Une seule y a droit. */
@@ -355,6 +357,7 @@ export function tapVerdict(snapshot: TapSnapshot, ack: TapAck | null): TapVerdic
       detail: 'Les déclencheurs sont désactivés — une carte part aux brûlées.',
       shape: '⛔',
       reactionMs: null,
+      ecartMs: null,
       burns: true,
       shakes: true,
     };
@@ -367,6 +370,7 @@ export function tapVerdict(snapshot: TapSnapshot, ack: TapAck | null): TapVerdic
       detail: 'Le tas est à vous.',
       shape: '▲',
       reactionMs: snapshot.reactionMs,
+      ecartMs: null,
       burns: false,
       shakes: false,
     };
@@ -379,6 +383,7 @@ export function tapVerdict(snapshot: TapSnapshot, ack: TapAck | null): TapVerdic
       detail: 'Quelqu’un a tapé avant vous. Rien de perdu.',
       shape: '▼',
       reactionMs: snapshot.reactionMs,
+      ecartMs: ack !== null && ack.retard > 0 ? ack.retard : null,
       burns: false,
       shakes: false,
     };
@@ -391,6 +396,7 @@ export function tapVerdict(snapshot: TapSnapshot, ack: TapAck | null): TapVerdic
       detail: 'La fenêtre était refermée. Aucune sanction.',
       shape: '●',
       reactionMs: null,
+      ecartMs: null,
       burns: false,
       shakes: false,
     };
@@ -402,6 +408,7 @@ export function tapVerdict(snapshot: TapSnapshot, ack: TapAck | null): TapVerdic
     detail: 'Aucun déclencheur — une carte part aux brûlées.',
     shape: '✕',
     reactionMs: null,
+    ecartMs: null,
     burns: true,
     shakes: true,
   };
@@ -547,4 +554,113 @@ export function seatStatusLabel(info: SeatInfo | undefined): string | null {
   if (info.standIn) return 'remplacé par un robot';
   if (!info.connected) return 'absent';
   return null;
+}
+
+/* ------------------------------------------------------------------ */
+/* L'accusé du serveur, quel que soit le serveur                       */
+/* ------------------------------------------------------------------ */
+
+/** L'accusé d'un tap tel qu'il arrive, champs du nouveau serveur facultatifs. */
+export interface ServerSlapAck {
+  readonly outcome?: 'gagne' | 'double' | 'trop-tard' | 'faux-tap' | 'ignore' | 'refuse';
+  readonly won?: boolean;
+  readonly retard?: number;
+  readonly brule?: boolean;
+  readonly reactionMs?: number | null;
+}
+
+/**
+ * Le verdict d'un tap, dit par le serveur — et deviné seulement s'il se tait.
+ *
+ * Le client devinait l'issue (`tapVerdict`) d'après ce qu'il voyait au moment
+ * du geste. Deux cas faux (audit des règles, n° 10) : un tap parti pendant la
+ * fenêtre mais arrivé après la repose du gagnant BRÛLE une carte, et l'écran
+ * disait « DOUBLÉ — Rien de perdu » ; un tap avalé par l'anti-rafale annonçait
+ * une carte brûlée qui ne l'était pas.
+ *
+ * - Nouveau serveur : `outcome` fait foi, `brule` dit s'il en a coûté une
+ *   carte, `retard` est l'écart au gagnant, `reactionMs` la réaction retenue
+ *   par l'arbitre. `ignore` ne produit aucun badge (`null`).
+ * - Ancien serveur : `won` et `retard` seulement. La brûlure se lit alors
+ *   dans le `false-slap` de mon siège, arrivé avant l'accusé (`burnedSeen`).
+ */
+export function verdictFromAck(
+  snapshot: TapSnapshot,
+  ack: ServerSlapAck | null,
+  burnedSeen: boolean,
+): TapVerdict | null {
+  const outcome = ack?.outcome;
+  if (outcome !== undefined) {
+    const reaction = typeof ack?.reactionMs === 'number' ? ack.reactionMs : snapshot.reactionMs;
+    switch (outcome) {
+      case 'gagne':
+        return { ...tapVerdict(snapshot, { won: true, retard: 0 }), reactionMs: reaction };
+      case 'double':
+        return {
+          outcome: 'double',
+          headline: 'DOUBLÉ',
+          detail: 'Quelqu’un a tapé avant vous. Rien de perdu.',
+          shape: '▼',
+          reactionMs: reaction,
+          ecartMs: typeof ack?.retard === 'number' && ack.retard > 0 ? ack.retard : null,
+          burns: false,
+          shakes: false,
+        };
+      case 'trop-tard':
+        return ack?.brule === true ? lateBurn(snapshot) : tapVerdict({ ...snapshot, resolved: true, armed: false }, null);
+      case 'faux-tap':
+        return ack?.brule === false
+          ? {
+              outcome: 'faux-tap',
+              headline: 'FAUX TAP',
+              detail: 'Plus de carte à brûler : vous êtes hors jeu.',
+              shape: '✕',
+              reactionMs: null,
+              ecartMs: null,
+              burns: false,
+              shakes: true,
+            }
+          : snapshot.armed
+            ? lateBurn(snapshot)
+            : tapVerdict({ ...snapshot, armed: false, resolved: false }, null);
+      case 'refuse':
+        return {
+          outcome: 'trop-tard',
+          headline: 'hors jeu',
+          detail: 'Ce tap ne compte pas.',
+          shape: '●',
+          reactionMs: null,
+          ecartMs: null,
+          burns: false,
+          shakes: false,
+        };
+      case 'ignore':
+        return null;
+    }
+  }
+
+  // Ancien serveur : on devine, mais la brûlure, elle, a été vue.
+  if (ack?.won === true) return tapVerdict(snapshot, { won: true, retard: 0 });
+  if (burnedSeen) {
+    if (snapshot.phase === 'defi') return tapVerdict(snapshot, null);
+    return snapshot.armed ? lateBurn(snapshot) : tapVerdict({ ...snapshot, resolved: false }, null);
+  }
+  const guess = tapVerdict(snapshot, ack === null ? null : { won: false, retard: ack.retard ?? 0 });
+  // Rien n'a brûlé : quoi qu'on ait cru voir, ce n'était pas un faux tap.
+  if (guess.burns) return tapVerdict({ ...snapshot, resolved: true, armed: false }, null);
+  return guess;
+}
+
+/** La fenêtre était affichée, mais le tas était déjà reparti : une carte brûle. */
+function lateBurn(snapshot: TapSnapshot): TapVerdict {
+  return {
+    outcome: 'faux-tap',
+    headline: 'TROP TARD',
+    detail: 'Le tas était déjà reparti : une carte part aux brûlées.',
+    shape: '✕',
+    reactionMs: snapshot.reactionMs,
+    ecartMs: null,
+    burns: true,
+    shakes: true,
+  };
 }

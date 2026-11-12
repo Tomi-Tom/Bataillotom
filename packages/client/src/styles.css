@@ -1671,6 +1671,35 @@ button:disabled {
   text-align: center;
 }
 
+/* L'écart au gagnant : le « +40 ms » du doublé (audit des règles, n° 11). */
+.verdict__gap {
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-ink-hi);
+}
+
+/* Le verdict public : une ligne, à la couleur du siège concerné. */
+.verdict--public {
+  flex-wrap: nowrap;
+  border-color: var(--seat-color);
+}
+
+.verdict--public .verdict__shape,
+.verdict--public .verdict__head {
+  color: var(--seat-color);
+}
+
+.verdict--public .verdict__gap {
+  font-size: 0.82rem;
+  color: var(--color-ink-mid);
+}
+
+.timeline__mark--winner {
+  background: var(--color-ink-hi);
+  opacity: 0.8;
+}
+
 /* `tap-timeline` — la règle graduée. */
 .timeline {
   position: relative;

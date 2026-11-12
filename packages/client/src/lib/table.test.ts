@@ -16,6 +16,7 @@ import {
   rankLabel,
   seatStatusLabel,
   tapVerdict,
+  verdictFromAck,
   triggerIndices,
   triggerLabel,
   type TapSnapshot,
@@ -382,5 +383,44 @@ describe('le mot du centre (audit table, § 2.2)', () => {
   it('ne pousse pas un éliminé à taper s’il ne peut pas revenir', () => {
     const out = view({ phase: 'tap-window', eliminated: [true, false] });
     expect(centerCall(out, [1, 2], 'Paire', 0).variant).toBe('wait');
+  });
+});
+
+describe('le verdict dit par le serveur (audit des règles, n° 10 et 11)', () => {
+  const vu = (patch: Partial<Parameters<typeof verdictFromAck>[0]> = {}) => ({
+    phase: 'tap-window' as const,
+    armed: true,
+    resolved: false,
+    reactionMs: 380,
+    ...patch,
+  });
+
+  it('affiche l’écart au gagnant quand on est doublé', () => {
+    const v = verdictFromAck(vu(), { outcome: 'double', retard: 40, reactionMs: 352 }, false);
+    expect(v).toMatchObject({ outcome: 'double', ecartMs: 40, reactionMs: 352, burns: false });
+  });
+
+  it('dit la carte brûlée d’un tap parti dans la fenêtre mais arrivé trop tard', () => {
+    const v = verdictFromAck(vu(), { outcome: 'faux-tap', brule: true }, false);
+    expect(v).toMatchObject({ headline: 'TROP TARD', burns: true });
+  });
+
+  it('ne montre rien pour un tap avalé par l’anti-rafale', () => {
+    expect(verdictFromAck(vu({ armed: false, phase: 'pose' }), { outcome: 'ignore' }, false)).toBeNull();
+  });
+
+  it('ancien serveur : n’annonce pas de carte brûlée si aucune n’a brûlé', () => {
+    const v = verdictFromAck(vu({ armed: false, phase: 'pose' }), null, false);
+    expect(v?.burns).toBe(false);
+  });
+
+  it('ancien serveur : lit la brûlure dans le faux tap reçu avant l’accusé', () => {
+    const v = verdictFromAck(vu(), { won: false, retard: 0 }, true);
+    expect(v).toMatchObject({ headline: 'TROP TARD', burns: true });
+  });
+
+  it('ancien serveur : garde l’écart réel du doublé', () => {
+    const v = verdictFromAck(vu(), { won: false, retard: 40 }, false);
+    expect(v).toMatchObject({ outcome: 'double', ecartMs: 40 });
   });
 });

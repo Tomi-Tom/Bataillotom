@@ -43,6 +43,7 @@ interface TableProps {
 export function Table({ view, seat }: TableProps) {
   const stage = useStore((state) => state.stage);
   const verdict = useStore((state) => state.verdict);
+  const tableVerdict = useStore((state) => state.tableVerdict);
   const deadline = useStore((state) => state.deadline);
   const clockOffset = useStore((state) => state.clockOffset);
   const pressKey = useStore((state) => state.pressKey);
@@ -193,7 +194,7 @@ export function Table({ view, seat }: TableProps) {
           }}
         />
 
-        <VerdictLane card={verdict} />
+        <VerdictLane card={verdict} table={tableVerdict} mySeat={seat} />
       </main>
 
       <MyBand

@@ -21,7 +21,7 @@ import { goHome, goToTable } from './router.js';
 import { emitSlap, request, send, type SlapAck } from './socket.js';
 import { serverNow } from './serverClock.js';
 import { useStore } from './store.js';
-import { alreadyResolved, tapVerdict, type TapSnapshot } from './table.js';
+import { alreadyResolved, verdictFromAck, type TapSnapshot } from './table.js';
 
 /**
  * Une seule action de salon à la fois.
@@ -210,6 +210,7 @@ export function slap(): void {
   const openedAt =
     deadline !== null && deadline.kind === 'tap' ? deadline.at - deadline.durationMs : null;
 
+  burnedSinceSlap = false;
   pending = {
     phase: view.phase,
     armed: kinds.length > 0,
@@ -227,9 +228,18 @@ export function slap(): void {
 /** Ce que le joueur voyait au moment du dernier tap, en attente de l'accusé. */
 let pending: TapSnapshot | null = null;
 
+/**
+ * Une de mes cartes a brûlé depuis le dernier tap. Un ancien serveur ne le
+ * dit pas dans l'accusé, mais son `false-slap` arrive avant lui.
+ */
+let burnedSinceSlap = false;
+
+/** Appelé à la réception d'un `false-slap` (le canal vérité, pas la file). */
+export function noteFalseSlap(seat: number): void {
+  if (seat === useStore.getState().seat) burnedSinceSlap = true;
+}
+
 function onSlapAck(ack: SlapAck | null, rttMs: number): void {
-  const res =
-    ack !== null && typeof ack.won === 'boolean' ? { won: ack.won, retard: ack.retard ?? 0 } : null;
   const store = useStore.getState();
   store.recordRtt(rttMs);
 
@@ -239,7 +249,10 @@ function onSlapAck(ack: SlapAck | null, rttMs: number): void {
   pending = null;
   if (snapshot === null) return;
 
-  const verdict = tapVerdict(snapshot, res);
+  // Le verdict vient du serveur ; il n'est deviné qu'avec un ancien serveur
+  // qui se tait (audit des règles, n° 10).
+  const verdict = verdictFromAck(snapshot, ack, burnedSinceSlap);
+  if (verdict === null) return;
   store.showVerdict(verdict, rttMs);
 
   if (verdict.outcome === 'gagne') {
