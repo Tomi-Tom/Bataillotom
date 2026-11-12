@@ -21,7 +21,7 @@
  * Ces durées racontent le passé ; elles ne retardent jamais le présent.
  */
 
-import type { GameEvent, TriggerKind } from '@bataillotom/engine';
+import { PACE, POSE_MS, type GameEvent, type TriggerKind } from '@bataillotom/engine';
 import type { Transition } from 'motion/react';
 
 /* ------------------------------------------------------------------ */
@@ -50,7 +50,24 @@ export const CARD_TRAVEL_MS = 70;
 /** `card-drop` : amorti à l'atterrissage. La face est opaque dès la 1re image. */
 export const CARD_LAND_MS = 40;
 /** `pile-settle` : le tas encaisse la carte, 2 px vers le bas et retour. */
-export const PILE_SETTLE_MS = 40;
+export const PILE_SETTLE_MS = PACE.pileAbsorb;
+/** `pile-settle` : l'amplitude du ressaut, en pixels. */
+export const PILE_SETTLE_PX = 2;
+
+/**
+ * `card-drop` d'un adversaire : 160 ms, le tempo partagé du moteur (vol 130
+ * + arrivée 30). À 110 ms et courbe très chargée au départ, la carte faisait
+ * 90 % de son trajet en 45 à 60 ms : l'œil voyait une carte apparaître, pas
+ * une carte partir d'un siège (audit table, § 1.4). Pour un adversaire, il
+ * faut voir QUI a posé.
+ */
+export const POSE_FLIGHT_MS = POSE_MS;
+/** `card-drop` de ma propre pose : immédiat, c'est mon geste. */
+export const MY_POSE_FLIGHT_MS = CARD_TRAVEL_MS + CARD_LAND_MS;
+/** Échelle de départ d'une carte posée : petite, au bord du siège. */
+export const POSE_START_SCALE = 0.35;
+/** Courbe de la pose : moins brutale au départ que l'ancienne [0.22, 0.8, 0.24, 1]. */
+export const POSE_EASE = [0.3, 0.7, 0.3, 1] as const;
 
 /**
  * `card-slam` — l'inclinaison résiduelle d'une carte posée, en degrés.
@@ -77,6 +94,22 @@ export const CAPTURE_CRUSH_MS = 80;
 export const CAPTURE_STAGGER_MS = 18;
 /** `pile-capture` : nombre maximum de dos rendus dans la masse. */
 export const CAPTURE_MAX_BACKS = 6;
+/**
+ * `pile-capture` : l'échelle d'arrivée du paquet sur le siège. Le paquet
+ * partait à taille pleine : six dos de 520×738 px superposés en une seule
+ * dalle bleue, identique pour 2 et pour 21 cartes (audit table, § 3).
+ */
+export const CAPTURE_END_SCALE = 0.28;
+/** `pile-capture` : au-delà, le tas se tasse avant de partir, et le siège rebondit plus fort. */
+export const CAPTURE_BIG_FROM = PACE.pileWonBounceFrom;
+/** `pile-capture` : le temps fort d'une grosse pile, avant le départ. */
+export const CAPTURE_BIG_CRUSH_MS = 150;
+/** `pile-capture` : écart angulaire maximal de l'éventail, en degrés. */
+export const CAPTURE_FAN_MAX_DEG = 16;
+/** `seat-catch` : le siège reçoit le tas — rebond et lueur à sa couleur. */
+export const SEAT_CATCH_MS = 260;
+/** `burn-flight` : la carte du fautif part de SON siège vers les brûlées. */
+export const BURN_FLIGHT_MS = PACE.falseSlap;
 /** `retard-reveal` : le compteur roule de 0 vers sa valeur. */
 export const RETARD_ROLL_MS = 260;
 /** `retard-reveal` : temps de lecture du verdict chiffré. */

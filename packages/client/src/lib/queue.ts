@@ -357,7 +357,10 @@ export function expand(payload: EventPayload, tempo = 1, before?: readonly Card[
           armed: [],
           armedLabel: null,
           lastWinner: event.winner,
-          ...counts,
+          // Les mains ne changent qu'à l'ARRIVÉE du paquet (battement suivant
+          // ou clôture) : le compteur du gagnant roule quand les cartes le
+          // touchent, pas quand elles partent.
+          burnedCount: counts.burnedCount,
         },
         hold,
       });

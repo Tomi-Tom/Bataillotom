@@ -26,9 +26,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { rankOf, triesFor, type Card, type GameView, type Rank } from '@bataillotom/engine';
 
 import {
-  CARD_LAND_MS,
   CARD_TILT_MAX_DEG,
-  CARD_TRAVEL_MS,
+  MY_POSE_FLIGHT_MS,
+  PILE_SETTLE_PX,
+  POSE_EASE,
+  POSE_FLIGHT_MS,
+  POSE_START_SCALE,
   CAPTURE_CRUSH_MS,
   CAPTURE_MAX_BACKS,
   CAPTURE_MS,
@@ -41,6 +44,7 @@ import {
   seatOf,
 } from '../anim/tokens.js';
 import { RING_URGENT_MS, elapsedRatio } from '../lib/clock.js';
+import { poseOrigin, type Box } from '../lib/flight.js';
 import type { Stage, StageDefi } from '../lib/queue.js';
 import { cardsWord, centerCall, rankName } from '../lib/table.js';
 import { CardBack, CardFace } from './CardFace.js';
@@ -67,6 +71,8 @@ interface PileStageProps {
   pressKey: number;
   /** Où se trouve un siège à l'écran, relativement au tas. */
   seatPoint: (seat: number) => Point | null;
+  /** La boîte d'un siège à l'écran (ma bande pour mon siège). */
+  seatRect: (seat: number) => Box | null;
   onTap: () => void;
   pileRef: (node: HTMLDivElement | null) => void;
 }
@@ -80,6 +86,7 @@ export function PileStage({
   clockOffset,
   pressKey,
   seatPoint,
+  seatRect,
   onTap,
   pileRef,
 }: PileStageProps) {
@@ -101,7 +108,6 @@ export function PileStage({
   const fanned = cards.slice(windowStart);
   const buried = windowStart;
 
-  const captureTarget = stage.capture === null ? null : seatPoint(stage.capture.winner);
 
   /**
    * `pile-settle` — le ressaut d'un millimètre quand une carte touche le tas.
@@ -117,7 +123,7 @@ export function PileStage({
   useEffect(() => {
     if (cards.length === 0) return;
     void settle.start({
-      y: [0, 1, 0],
+      y: [0, PILE_SETTLE_PX, 0],
       transition: { duration: PILE_SETTLE_MS / 1000, times: [0, 0.4, 1], ease: 'easeOut' },
     });
   }, [cards.length, settle]);
@@ -184,12 +190,15 @@ export function PileStage({
                   depth={fanned.length - 1 - index}
                   dropping={dropping}
                   fromSeat={dropping && stage.drop !== null ? stage.drop.seat : null}
-                  seatPoint={seatPoint}
+                  mySeat={seat}
+                  seatRect={seatRect}
                 />
               );
             })}
 
-            {cards.length === 0 && stage.capture === null && (
+            {/* L'emplacement vide reste dessiné, même pendant le vol du ramassage :
+                le tas garde sa place (audit table, § 3 et 4.2). */}
+            {cards.length === 0 && (
               <div className="pile__empty" aria-hidden="true">
                 <span>tas vide</span>
               </div>
@@ -199,18 +208,6 @@ export function PileStage({
           {/* L'onde du geste : elle ne dit rien du résultat, elle dit « c'est parti ». */}
           <AnimatePresence>
             {pressKey > 0 && <PressWave key={pressKey} />}
-          </AnimatePresence>
-
-          {/* Le tas qui change de main. Un seul code, trois destinations. */}
-          <AnimatePresence>
-            {stage.capture !== null && (
-              <CaptureFlight
-                key={stage.capture.key}
-                count={stage.capture.count}
-                target={captureTarget}
-                mine={stage.capture.winner === seat}
-              />
-            )}
           </AnimatePresence>
 
           {/* L'empreinte de la paume, sur son propre tas raflé seulement : la
@@ -262,7 +259,8 @@ function PileCard({
   depth,
   dropping,
   fromSeat,
-  seatPoint,
+  mySeat,
+  seatRect,
 }: {
   card: Card;
   armed: boolean;
@@ -272,22 +270,44 @@ function PileCard({
   depth: number;
   dropping: boolean;
   fromSeat: number | null;
-  seatPoint: (seat: number) => Point | null;
+  mySeat: number;
+  seatRect: (seat: number) => Box | null;
 }) {
-  const reduced = prefersReducedMotion();
-  const origin = fromSeat === null ? null : seatPoint(fromSeat);
   const tilt = tiltOf(card);
+  const ref = useRef<HTMLDivElement | null>(null);
+  const controls = useAnimationControls();
 
-  // `card-drop` : la carte quitte la main de son poseur et se pose. La face est
-  // à opacité 1 dès la première image — on DÉPLACE, on ne révèle pas. Un fondu
-  // d'entrée de 150 ms, c'est 150 ms de réflexe volés à toute la table.
-  const initial =
-    dropping && origin !== null && !reduced
-      ? { x: origin.x, y: origin.y, scale: 0.86, opacity: 1, rotate: tilt * 2.5 }
-      : false;
+  // `card-drop` : la carte quitte le BORD du siège de son poseur, petite, et
+  // vient se poser — entièrement dans l'écran (`poseOrigin`). La face est à
+  // opacité 1 dès la première image : on DÉPLACE, on ne révèle pas. Le départ
+  // est mesuré au montage, avant la première peinture : la place de la carte
+  // sur le tas n'existe qu'une fois montée.
+  useLayoutEffect(() => {
+    const node = ref.current;
+    const seatBox = fromSeat === null ? null : seatRect(fromSeat);
+    if (!dropping || node === null || seatBox === null || prefersReducedMotion()) {
+      controls.set({ x: 0, y: 0, scale: 1, rotate: tilt });
+      return;
+    }
+    const slot = node.getBoundingClientRect();
+    const o = poseOrigin(seatBox, slot, { width: window.innerWidth, height: window.innerHeight }, POSE_START_SCALE);
+    controls.set({ x: o.x, y: o.y, scale: POSE_START_SCALE, rotate: tilt + (o.x > 0 ? -12 : 12) });
+    void controls.start({
+      x: 0,
+      y: 0,
+      scale: 1,
+      rotate: tilt,
+      transition: {
+        duration: (fromSeat === mySeat ? MY_POSE_FLIGHT_MS : POSE_FLIGHT_MS) / 1000,
+        ease: [...POSE_EASE],
+      },
+    });
+    // Au montage seulement : une carte déjà posée ne revole jamais.
+  }, []);
 
   return (
     <motion.div
+      ref={ref}
       className={`pile__slot${figureSeat !== null ? ' pile__slot--figure' : ''}`}
       style={
         {
@@ -296,16 +316,7 @@ function PileCard({
           ...(figureSeat !== null ? { '--figure-color': seatOf(figureSeat).color } : {}),
         } as React.CSSProperties
       }
-      initial={initial}
-      animate={{ x: 0, y: 0, scale: 1, opacity: 1, rotate: tilt }}
-      // Une durée franche, pas un ressort : le ressort mettait 250 à 300 ms à
-      // se poser — soit plus du double du temps annoncé, et bien plus que le
-      // `hold` de la carte posée. Une carte qui court encore quand la suivante
-      // arrive brouille le tas au pire moment. 70 ms de course, 40 d'amorti.
-      transition={{
-        duration: (CARD_TRAVEL_MS + CARD_LAND_MS) / 1000,
-        ease: [0.22, 0.8, 0.24, 1],
-      }}
+      animate={controls}
     >
       <CardFace card={card} armed={armed} top={top} />
     </motion.div>
@@ -470,57 +481,6 @@ function PressWave() {
       transition={{ duration: 0.22, ease: 'easeOut' }}
       aria-hidden="true"
     />
-  );
-}
-
-/**
- * `pile-capture` — la masse file vers le siège gagnant.
- *
- * Six dos au maximum, décalés de 18 ms. La partie reprend DÈS le départ des
- * cartes : la main est rendue à 0 ms, pas à 340. Vingt à quarante fois par
- * partie, 300 ms coûtent douze secondes et donnent au jeu sa respiration —
- * 800 ms avec des confettis en coûteraient trente et deviendraient
- * insupportables au dixième tas.
- */
-function CaptureFlight({
-  count,
-  target,
-  mine,
-}: {
-  count: number;
-  target: Point | null;
-  mine: boolean;
-}) {
-  const backs = Math.min(count, CAPTURE_MAX_BACKS);
-  const to = target ?? { x: 0, y: mine ? 220 : -220 };
-  const reduced = prefersReducedMotion();
-
-  return (
-    <div className={`capture${mine ? ' capture--mine' : ''}`} aria-hidden="true">
-      {Array.from({ length: backs }, (_, index) => {
-        // Un tas qui change de main se déverse, il ne défile pas : les dos
-        // s'ouvrent en éventail de part et d'autre du trajet. Le budget de
-        // durée ne bouge pas d'une milliseconde — c'est la forme qui change,
-        // pas le temps.
-        const spread = (index - (backs - 1) / 2) * 6;
-        return (
-        <motion.div
-          key={index}
-          className="capture__card"
-          style={{ '--fan-angle': `${String(spread)}deg` } as React.CSSProperties}
-          initial={{ x: 0, y: 0, rotate: 0, scale: 1, opacity: 1 }}
-          animate={{ x: to.x, y: to.y, rotate: spread, scale: 0.62, opacity: 0 }}
-          transition={{
-            duration: reduced ? 0.06 : (CAPTURE_CRUSH_MS + CAPTURE_MS) / 1000,
-            delay: reduced ? 0 : (index * CAPTURE_STAGGER_MS) / 1000,
-            ease: [0.32, 0, 0.2, 1],
-          }}
-        >
-          <CardBack />
-        </motion.div>
-        );
-      })}
-    </div>
   );
 }
 

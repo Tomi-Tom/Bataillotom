@@ -25,6 +25,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { GameView } from '@bataillotom/engine';
 
 import { SHAKE_MS } from '../anim/tokens.js';
+import { FlightLayer } from '../components/FlightLayer.js';
 import { GameOver } from '../components/GameOver.js';
 import { MyBand } from '../components/MyBand.js';
 import { PileStage, type Point } from '../components/PileStage.js';
@@ -88,6 +89,18 @@ export function Table({ view, seat }: TableProps) {
       y: a.top + a.height / 2 - (b.top + b.height / 2),
     };
   }, []);
+
+  const seatRect = useCallback((target: number) => {
+    const node = seatNodes.current.get(target);
+    return node === undefined ? null : node.getBoundingClientRect();
+  }, []);
+
+  const seatNode = useCallback((target: number) => seatNodes.current.get(target) ?? null, []);
+  const pileRect = useCallback(() => pileNode.current?.getBoundingClientRect() ?? null, []);
+  const burnedRect = useCallback(
+    () => document.querySelector('.burned')?.getBoundingClientRect() ?? null,
+    [],
+  );
 
   /* --- Le clavier --- */
 
@@ -188,6 +201,7 @@ export function Table({ view, seat }: TableProps) {
           clockOffset={clockOffset}
           pressKey={pressKey}
           seatPoint={seatPoint}
+          seatRect={seatRect}
           onTap={slap}
           pileRef={(node) => {
             pileNode.current = node;
@@ -207,6 +221,14 @@ export function Table({ view, seat }: TableProps) {
         shownCount={stage.handCounts[seat]}
         onPose={pose}
         register={registerMine}
+      />
+
+      <FlightLayer
+        stage={stage}
+        seatRect={seatRect}
+        seatNode={seatNode}
+        pileRect={pileRect}
+        burnedRect={burnedRect}
       />
 
       <AnimatePresence>

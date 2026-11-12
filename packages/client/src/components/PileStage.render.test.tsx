@@ -63,6 +63,7 @@ function monter(stage: Stage = fixtureStage(), view: GameView = fixtureView()) {
       clockOffset={null}
       pressKey={0}
       seatPoint={() => ({ x: 0, y: -120 })}
+      seatRect={() => ({ left: 0, top: 0, width: 200, height: 60 })}
       onTap={() => undefined}
       pileRef={() => undefined}
     />,
@@ -91,18 +92,6 @@ describe('PileStage — les gestes du tas', () => {
       (el as HTMLElement).style.getPropertyValue('--tilt'),
     );
     expect(apres).toEqual(avant);
-  });
-
-  it('éparpille les dos du tas en éventail plutôt qu’en ligne (geste 4)', () => {
-    const { container } = monter(
-      fixtureStage({ capture: { winner: 0, count: 6, cards: [], key: 1 } }),
-    );
-
-    const angles = [...container.querySelectorAll('.capture__card')].map((el) =>
-      (el as HTMLElement).style.getPropertyValue('--fan-angle'),
-    );
-    expect(angles.length).toBeGreaterThan(1);
-    expect(new Set(angles).size).toBeGreaterThan(1);
   });
 
   it('empile les brûlées en biais, pas en barre alignée (geste 5)', () => {
