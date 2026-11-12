@@ -14,6 +14,7 @@ import {
   type GameState,
   type GameStep,
   IllegalActionError,
+  TAP_WINDOW_MAX_MS,
 } from '@bataillotom/engine';
 
 /* ------------------------------------------------------------------ */
@@ -629,7 +630,7 @@ describe('RoomManager — blocages de l’audit', () => {
     vi.advanceTimersByTime(TEMPO_MIN_MS);
     mgr.handlePose(s1);
     expect(room.state!.phase).toBe('tap-window');
-    vi.advanceTimersByTime(TAP_WINDOW_MS + TAP_ARBITRATION_MS);
+    vi.advanceTimersByTime(TAP_WINDOW_MAX_MS + TAP_ARBITRATION_MS);
     expect(room.state!.phase).toBe('over');
     expect(room.state!.winner).toBe(1);
   });
@@ -654,7 +655,7 @@ describe('RoomManager — blocages de l’audit', () => {
     (mgr as any).armTimers(room, null);
     vi.advanceTimersByTime(TEMPO_MIN_MS);
     mgr.handlePose(socks[0]);
-    vi.advanceTimersByTime(TAP_WINDOW_MS + TAP_ARBITRATION_MS);
+    vi.advanceTimersByTime(TAP_WINDOW_MAX_MS + TAP_ARBITRATION_MS);
     expect(room.state!.phase).toBe('pose');
     expect(room.state!.turn).toBe(1);
     expect(room.state!.eliminated).toEqual([true, false, false]);
@@ -690,5 +691,38 @@ describe('RoomManager — blocages de l’audit', () => {
       throw new IllegalActionError('refus simulé');
     });
     expect(room.turnTimer).not.toBeNull();
+  });
+});
+
+describe('RoomManager — tempo partagé', () => {
+  it('la fenêtre d’un sandwich dure plus longtemps que celle d’une paire, et l’échéance le dit', () => {
+    const { mgr, room } = startedTable();
+    room.state = { ...room.state!, pile: ['9S', '7H', '9D'], burned: [], phase: 'tap-window' } as GameState;
+    (mgr as any).armTimers(room, 'pose');
+    expect(room.deadline()).toMatchObject({ kind: 'tap', durationMs: 1800 });
+  });
+
+  it('un robot ne pose pas pendant que le récit du pas se joue à l’écran', () => {
+    const mgr = new RoomManager();
+    const s1 = mockSocket('s1');
+    const code = mgr.createRoom(s1, undefined, 'Ange');
+    mgr.addBot(s1, 'correct');
+    mgr.setReady(s1, true);
+    mgr.startIfReady(code);
+    const room = mgr.getRoom(code)!;
+    // L'humain (0) perd un défi Valet contre le robot (1) : le robot ramasse,
+    // puis doit attendre la fin du récit (pose, défi perdu, ramassage).
+    room.state = {
+      ...room.state!, turn: 0, phase: 'defi', challenger: 1, defiSeat: 0, defiTriesLeft: 1, defiRank: 'J',
+      hands: [['8C', '7C'], ['9D', '10D']], pile: ['JS'], burned: [],
+    } as GameState;
+    (mgr as any).armTimers(room, null);
+    vi.advanceTimersByTime(TEMPO_MIN_MS);
+    mgr.handlePose(s1);
+    expect(room.state!.turn).toBe(1);
+    const before = room.state!.hands[1]!.length;
+    // Récit : 160 (pose) + 260 (défi perdu) + 276 (ramassage de 2 cartes) = 696 ms.
+    vi.advanceTimersByTime(650);
+    expect(room.state!.hands[1]!.length).toBe(before);
   });
 });

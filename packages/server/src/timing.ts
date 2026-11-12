@@ -1,4 +1,4 @@
-import type { BotLevel } from '@bataillotom/engine';
+import { DEFI_TIMEOUT_MS, PACE, TEMPO_MIN_MS, TURN_TIMEOUT_MS, type BotLevel } from '@bataillotom/engine';
 
 /**
  * Constantes temporelles et horloge du serveur.
@@ -14,10 +14,12 @@ import type { BotLevel } from '@bataillotom/engine';
  * `now()` est l'horloge du serveur. En pratique c'est `Date.now()` ; les tests
  * peuvent remplacer l'horloge d'une room via `Room.now` (injectable).
  */
-export const TURN_TIMEOUT_MS = 8000;
-export const TEMPO_MIN_MS = 400;
-export const TAP_WINDOW_MS = 1500;
-export const DEFI_TIMEOUT_MS = 8000;
+export { TURN_TIMEOUT_MS, TEMPO_MIN_MS, DEFI_TIMEOUT_MS };
+/**
+ * Fenêtre d'une paire. Les autres déclencheurs durent plus longtemps : la
+ * durée vient de `tapWindowMs` (moteur, `pacing.ts`), source unique du tempo.
+ */
+export const TAP_WINDOW_MS = PACE.tapWindowPaire;
 
 /**
  * Ping Socket.IO : fréquence et délai avant de déclarer une connexion morte.

@@ -10,6 +10,7 @@
 import { describe, it, expect } from 'vitest';
 import { applyAction, createGame, OPTION_IDS } from './game.js';
 import { legalMoves } from './rules.js';
+import { narrate } from './pacing.js';
 import { createSeededRng } from './rng.js';
 import type { Action, GameState, RoomOptions, Rng } from './types.js';
 
@@ -92,7 +93,19 @@ function play(players: number, seed: number): { finished: boolean; actions: numb
     check(state, total);
     if (state.phase === 'over') return { finished: true, actions: i, state };
     const { action, actor } = nextAction(state, pick);
-    state = applyAction(state, action, engineRng, actor).state;
+    const before = state;
+    const step = applyAction(state, action, engineRng, actor);
+    state = step.state;
+    // Le récit découpé retombe exactement sur l'état final : chaque temps
+    // montre donc le vrai tas à son moment.
+    const beats = narrate(before, step.events);
+    const last = beats[beats.length - 1];
+    if (last) {
+      const handCounts = state.hands.map((h) => h.length);
+      if (JSON.stringify(last.pile) !== JSON.stringify(state.pile) || last.burnedCount !== state.burned.length || JSON.stringify(last.handCounts) !== JSON.stringify(handCounts)) {
+        fail(state, `récit faux après ${action.type} : ${JSON.stringify(step.events.map((e) => e.type))}`);
+      }
+    }
   }
   return { finished: false, actions: MAX_ACTIONS, state };
 }
@@ -107,6 +120,6 @@ describe('Fuzz sans tolérance — aucune partie figée, aucune partie infinie',
         lengths.push(result.actions);
       }
       expect(lengths).toHaveLength(3000);
-    });
+    }, 120_000);
   }
 });

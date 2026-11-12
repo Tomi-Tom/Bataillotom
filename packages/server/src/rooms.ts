@@ -7,6 +7,11 @@ import {
   viewFor,
   sanitizeOptions,
   createSeededRng,
+  detectTriggers,
+  displayHold,
+  primaryTrigger,
+  tapWindowMs,
+  TAP_WINDOW_MAX_MS,
   MAX_NAME_LENGTH,
   MAX_PLAYERS,
   MIN_PLAYERS,
@@ -117,6 +122,8 @@ export class Room {
   /** Ouverture de la fenêtre de tap courante, horloge serveur. */
   tapWindowOpenAt: number | null = null;
   tapDeadline: number | null = null;
+  /** Durée pleine de la fenêtre courante : elle dépend du déclencheur. */
+  tapWindowDurationMs: number = TAP_WINDOW_MS;
   pendingTaps: PendingTap[] = [];
   arbitrationTimer: NodeJS.Timeout | null = null;
   tapWindowTimer: NodeJS.Timeout | null = null;
@@ -171,7 +178,7 @@ export class Room {
   deadline(): Deadline | null {
     const phase = this.state?.phase;
     if (phase === 'tap-window' && this.tapDeadline !== null) {
-      return { kind: 'tap', at: this.tapDeadline, durationMs: TAP_WINDOW_MS };
+      return { kind: 'tap', at: this.tapDeadline, durationMs: this.tapWindowDurationMs };
     }
     if (phase === 'defi' && this.defiDeadline !== null) {
       return { kind: 'defi', at: this.defiDeadline, durationMs: DEFI_TIMEOUT_MS };
@@ -218,7 +225,7 @@ export class RoomManager {
    * Diffusion d'un pas de jeu : appelé après chaque mutation d'état (action
    * joueur, minuterie, robot). `app.ts` le branche pour émettre events + vues.
    */
-  onStep: ((room: Room, step: GameStep) => void) | null = null;
+  onStep: ((room: Room, step: GameStep, before: GameState) => void) | null = null;
 
   /**
    * Diffusion d'un changement sans pas de jeu : arrivée, départ, absence,
@@ -567,7 +574,7 @@ export class RoomManager {
     const reference = room.lastResolvedAt ?? room.tapWindowOpenAt;
     if (reference === null || seat >= base.length) return base;
     const gap = receivedAt - reference;
-    if (gap < 0 || gap > TAP_WINDOW_MS * 2) return base;
+    if (gap < 0 || gap > TAP_WINDOW_MAX_MS * 2) return base;
     base[seat] = gap;
     return base;
   }
@@ -723,7 +730,7 @@ export class RoomManager {
    * `chooseAction` (moteur) décide de l'action ; le serveur ne décide que du
    * moment — un robot qui taperait en 0 ms serait imbattable.
    */
-  private scheduleBots(room: Room): void {
+  private scheduleBots(room: Room, holdMs = 0): void {
     for (let seat = 0; seat < room.seats.length; seat++) {
       const entry = room.seats[seat];
       if (!entry) continue;
@@ -738,7 +745,7 @@ export class RoomManager {
       if (action === null) continue;
 
       if (action.type === 'pose') {
-        entry.botTimer = later(() => room.manager?.botPose(room, seat), botPoseMs(entry.level));
+        entry.botTimer = later(() => room.manager?.botPose(room, seat), holdMs + botPoseMs(entry.level));
       } else if (action.type === 'slap') {
         // Un robot ne tape qu'une fois par fenêtre.
         if (room.pendingTaps.some((tap) => tap.seat === seat)) continue;
@@ -873,13 +880,16 @@ export class RoomManager {
     fn: (state: GameState, rng: Rng) => GameStep,
   ): GameStep | null {
     if (!room.state) return null;
-    const previousPhase = room.state.phase;
+    const before = room.state;
+    const previousPhase = before.phase;
     try {
-      const step = fn(room.state, this.rng(room));
+      const step = fn(before, this.rng(room));
       room.state = step.state;
       this.armTimers(room, previousPhase);
-      this.scheduleBots(room);
-      this.onStep?.(room, step);
+      // Un robot attend que le récit du pas soit joué à l'écran (pacing.ts) :
+      // sinon il pose pendant que le tas vole encore vers le gagnant.
+      this.scheduleBots(room, displayHold(step.events));
+      this.onStep?.(room, step, before);
       return step;
     } catch (e) {
       if (e instanceof IllegalActionError) {
@@ -961,9 +971,12 @@ export class RoomManager {
 
   /** Ouvre la fenêtre de tap (R30) et publie son échéance. */
   private openTapWindow(room: Room): void {
+    const st = room.state;
+    const trigger = st ? primaryTrigger(detectTriggers(st.pile, st.burned, st.options)) : null;
+    room.tapWindowDurationMs = tapWindowMs(trigger);
     room.tapWindowOpenAt = room.now();
-    room.tapDeadline = room.tapWindowOpenAt + TAP_WINDOW_MS;
-    room.tapWindowTimer = later(() => room.manager?.onTapWindowTimeout(room), TAP_WINDOW_MS);
+    room.tapDeadline = room.tapWindowOpenAt + room.tapWindowDurationMs;
+    room.tapWindowTimer = later(() => room.manager?.onTapWindowTimeout(room), room.tapWindowDurationMs);
   }
 
   private armTurnTimer(room: Room): void {

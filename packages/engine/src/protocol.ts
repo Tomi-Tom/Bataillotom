@@ -1,5 +1,6 @@
 import type { GameEvent } from './types.js';
 import type { GameView } from './views.js';
+import type { Beat } from './pacing.js';
 
 /**
  * Protocole réseau — contrat typé des events échangés entre le client et le
@@ -332,8 +333,16 @@ export type ServerToClientEvents = {
       reconnectGraceMs: number;
     },
   ) => void;
-  /** Évènement de jeu + vue à jour (carte posée, tap résolu, défi…). */
-  'game:event': (payload: StatePayload & { event: GameEvent; view: GameView }) => void;
+  /**
+   * Évènement de jeu + vue à jour (carte posée, tap résolu, défi…).
+   *
+   * Un pas de jeu en produit plusieurs, émis d'un trait. `view` est l'état
+   * FINAL du pas ; `beat` dit où se place cet évènement dans le récit
+   * (`atMs`, `holdMs` depuis la réception du premier) et ce que montre la
+   * table à ce moment-là (`pile`, `burnedCount`, `handCounts`). Le client
+   * raconte le pas en suivant les `beat`, et n'applique `view` qu'à la fin.
+   */
+  'game:event': (payload: StatePayload & { event: GameEvent; view: GameView; beat?: Beat }) => void;
   /** Un siège a quitté la table. */
   'room:leave': (payload: { seat: number }) => void;
   /** Ce siège a été expulsé. Le client affiche la raison. */
