@@ -60,14 +60,48 @@ export function seedFromQuery(search: string): void {
   const params = new URLSearchParams(search);
   if (params.get('audit-table') !== '1') return;
   const tas = Number.parseInt(params.get('tas') ?? '', 10);
-  const view: GameView =
+  let view: GameView =
     Number.isFinite(tas) && tas > 2 ? { ...FIXTURE_VIEW, pile: pileDe(tas) } : FIXTURE_VIEW;
+  // `?joueurs=8` : la table pleine, pour mesurer la place des sièges.
+  const joueurs = Number.parseInt(params.get('joueurs') ?? '', 10);
+  if (Number.isFinite(joueurs) && joueurs >= 2 && joueurs <= 8) {
+    view = {
+      ...view,
+      playerCount: joueurs,
+      turn: joueurs - 1,
+      handCounts: Array.from({ length: joueurs }, (_, i) => 5 + ((i * 3) % 7)),
+      eliminated: Array.from({ length: joueurs }, () => false),
+    };
+  }
+  // `?defi=K` : un défi de Roi en cours, auquel le dernier siège doit répondre.
+  const defi = params.get('defi');
+  if (defi === 'A' || defi === 'K' || defi === 'Q' || defi === 'J') {
+    const figure = `${defi}S` as Card;
+    view = {
+      ...view,
+      phase: 'defi',
+      pile: [...view.pile.slice(0, -2), figure, '8D'],
+      challenger: 0,
+      defiSeat: view.playerCount - 1,
+      defiRank: defi,
+      defiTriesLeft: defi === 'A' ? 3 : defi === 'K' ? 2 : 1,
+    };
+  }
   useStore.setState({
     seat: 0,
     seatLive: true,
     roomCode: 'AUDT',
     myName: 'Tom',
-    seats: [],
+    seats: Array.from({ length: view.playerCount }, (_, seat) => ({
+      seat,
+      name: seat === 0 ? 'Tom' : ['', 'Ginette', 'Marcel', 'Lulu', 'Bernadette', 'Jean-Pierre', 'Odile', 'Raymond'][seat] ?? '',
+      occupied: true,
+      ready: true,
+      connected: true,
+      isBot: seat > 3,
+      standIn: false,
+      disconnectedUntil: null,
+    })),
   });
   display.settle(view);
 }

@@ -129,6 +129,56 @@ export function opponentOrder(playerCount: number, mySeat: number): number[] {
   return seats;
 }
 
+/** Les adversaires répartis autour du tas : flanc gauche, haut, flanc droit. */
+export interface SeatLayout {
+  /** Du plus proche de moi (en bas) au plus loin. */
+  readonly left: readonly number[];
+  /** De gauche à droite. */
+  readonly top: readonly number[];
+  /** Du plus loin (en haut) au plus proche de moi. */
+  readonly right: readonly number[];
+}
+
+/** Combien de places sur chaque côté, selon le nombre d'adversaires. */
+const SIDES: Record<number, readonly [number, number, number]> = {
+  0: [0, 0, 0],
+  1: [0, 1, 0],
+  2: [1, 0, 1],
+  3: [1, 1, 1],
+  4: [1, 2, 1],
+  5: [2, 1, 2],
+  6: [2, 2, 2],
+  7: [2, 3, 2],
+};
+
+/**
+ * Les places autour de la table, dans le sens du jeu.
+ *
+ * À huit, la rangée unique d'adversaires mesurait 988 px dans 720 : deux
+ * sièges étaient cachés sans barre ni indice, et celui qui devait répondre au
+ * défi pouvait être hors champ (audit table, § 4.3). En 16:9, la place existe
+ * de chaque côté du tas : on s'assied autour, comme à une vraie table.
+ *
+ * Le joueur qui pose après moi est à ma gauche, en bas du flanc gauche ; le
+ * tour remonte ce flanc, traverse le haut de gauche à droite, puis redescend
+ * le flanc droit jusqu'à moi. L'ordre des trois listes, mises bout à bout,
+ * reste donc l'ordre du jeu — c'est aussi l'ordre de lecture au téléphone,
+ * où les trois côtés se replient en rangées.
+ */
+export function seatLayout(opponents: readonly number[]): SeatLayout {
+  const sides = SIDES[opponents.length] ?? [
+    Math.ceil((opponents.length - 3) / 2),
+    3,
+    Math.floor((opponents.length - 3) / 2),
+  ];
+  const [l, t] = sides;
+  return {
+    left: opponents.slice(0, l),
+    top: opponents.slice(l, l + t),
+    right: opponents.slice(l + t),
+  };
+}
+
 /**
  * Part du paquet total détenue par un siège, entre 0 et 1.
  *

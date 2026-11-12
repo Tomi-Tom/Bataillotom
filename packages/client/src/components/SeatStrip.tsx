@@ -1,8 +1,13 @@
 /**
- * La bande haute : les adversaires, en une seule rangée qui se comprime.
+ * Les adversaires, assis autour du tas.
  *
- * Jamais en arc de cercle : à huit joueurs un arc devient illisible, une
- * rangée non. Chaque siège porte, dans cet ordre de lecture : une pastille
+ * Sur un écran de bureau, trois côtés : le flanc gauche, le haut, le flanc
+ * droit (`seatLayout`). La rangée unique d'avant cachait deux sièges sur sept
+ * à huit joueurs, sans barre ni indice (audit table, § 4.3). Au téléphone, les
+ * trois côtés se replient en rangées compactes, dans l'ordre du jeu, et tous
+ * les sièges restent visibles sans défilement.
+ *
+ * Chaque siège porte, dans cet ordre de lecture : une pastille
  * avec son **initiale et son motif** — deux clés non chromatiques, parce que
  * rouge et vert sur un feutre vert est le pire couple possible pour une
  * deutéranopie —, son nom, une **jauge** proportionnelle à son nombre de
@@ -20,7 +25,7 @@ import type { GameView, SeatInfo } from '@bataillotom/engine';
 import { ELIMINATED_MS, SLAP_IN_MS, SPRING, seatOf } from '../anim/tokens.js';
 import { TURN_URGENT_MS, useRemaining } from '../lib/clock.js';
 import type { Stage } from '../lib/queue.js';
-import { cardsWord, gaugeRatio, seatStatusLabel } from '../lib/table.js';
+import { cardsWord, gaugeRatio, seatLayout, seatStatusLabel } from '../lib/table.js';
 import { CountRoll } from './CountRoll.js';
 
 interface SeatStripProps {
@@ -51,24 +56,35 @@ export function SeatStrip({
   seatsInfo,
   register,
 }: SeatStripProps) {
+  const layout = seatLayout(seats);
+  const card = (seat: number) => (
+    <SeatCard
+      key={seat}
+      seat={seat}
+      view={view}
+      stage={stage}
+      mySeat={mySeat}
+      totalCards={totalCards}
+      name={nameOf(seat)}
+      turnDeadline={turnDeadline}
+      clockOffset={clockOffset}
+      seatsInfo={seatsInfo}
+      register={register}
+    />
+  );
+  const many = seats.length > 3;
+
   return (
-    <ul className="seats" aria-label="Les adversaires">
-      {seats.map((seat) => (
-        <SeatCard
-          key={seat}
-          seat={seat}
-          view={view}
-          stage={stage}
-          mySeat={mySeat}
-          totalCards={totalCards}
-          name={nameOf(seat)}
-          turnDeadline={turnDeadline}
-          clockOffset={clockOffset}
-          seatsInfo={seatsInfo}
-          register={register}
-        />
-      ))}
-    </ul>
+    <div
+      className={`seats${many ? ' seats--many' : ''}`}
+      role="group"
+      aria-label="Les adversaires"
+      style={{ '--seat-count': seats.length } as React.CSSProperties}
+    >
+      <ul className="seats__side seats__side--left">{layout.left.map(card)}</ul>
+      <ul className="seats__side seats__side--top">{layout.top.map(card)}</ul>
+      <ul className="seats__side seats__side--right">{layout.right.map(card)}</ul>
+    </div>
   );
 }
 
@@ -147,6 +163,11 @@ function SeatCard({
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
           />
         </span>
+        {/* Une ligne à elle, réservée : « hors jeu » prenait la place du nom
+            et le réduisait à une lettre (audit table, § 4.3). */}
+        <span className="seat__tags" aria-hidden="true">
+          {eliminated ? 'hors jeu' : (status ?? (seat === mySeat ? 'vous' : '\u00a0'))}
+        </span>
       </span>
 
       <span className="seat__count">
@@ -165,9 +186,6 @@ function SeatCard({
           ★
         </motion.span>
       )}
-      {status !== null && <span className="seat__status" aria-hidden="true">{status}</span>}
-      {eliminated && <span className="seat__out" aria-hidden="true">hors jeu</span>}
-      {seat === mySeat && <span className="seat__me" aria-hidden="true">vous</span>}
     </motion.li>
   );
 }

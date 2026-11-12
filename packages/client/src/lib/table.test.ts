@@ -11,6 +11,7 @@ import {
   isRedSuit,
   mineCallLabel,
   opponentOrder,
+  seatLayout,
   rankLabel,
   seatStatusLabel,
   tapVerdict,
@@ -314,5 +315,29 @@ describe('le statut d’un siège (suppléance, P1-4)', () => {
 
   it('ne dit rien pour un siège vide ou inconnu', () => {
     expect(seatStatusLabel(undefined)).toBeNull();
+  });
+});
+
+describe('seatLayout (audit table, § 4.3)', () => {
+  it('assoit tout le monde autour du tas, sans en perdre un seul', () => {
+    for (let n = 0; n <= 7; n++) {
+      const adversaires = Array.from({ length: n }, (_, i) => i + 1);
+      const { left, top, right } = seatLayout(adversaires);
+      expect([...left, ...top, ...right]).toEqual(adversaires);
+      expect(Math.max(left.length, right.length)).toBeLessThanOrEqual(2);
+      expect(top.length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('met le joueur suivant à ma gauche, et le précédent à ma droite', () => {
+    const { left, top, right } = seatLayout([1, 2, 3, 4, 5, 6, 7]);
+    expect(left).toEqual([1, 2]);
+    expect(top).toEqual([3, 4, 5]);
+    expect(right).toEqual([6, 7]);
+  });
+
+  it('met un adversaire seul en face, deux de part et d’autre', () => {
+    expect(seatLayout([1])).toEqual({ left: [], top: [1], right: [] });
+    expect(seatLayout([1, 2])).toEqual({ left: [1], top: [], right: [2] });
   });
 });
