@@ -58,6 +58,8 @@ export const PACE = {
   defiFailedHold: 260,
   /** Joueur éliminé, compteur qui tombe à 0. Posé. */
   eliminated: 500,
+  /** Élimination suivante dans le même pas : elles se chevauchent. */
+  eliminatedNext: 150,
   /** Retour en jeu d'un éliminé. Rebond. */
   slapIn: 500,
   /** Fin de partie. Rebond. */
@@ -108,13 +110,24 @@ export function eventHoldMs(event: GameEvent): number {
 }
 
 /**
+ * Durée de chaque événement dans son pas. Plusieurs éliminations d'affilée
+ * (un gros tas qui vide trois mains à huit) se chevauchent : en série, elles
+ * figeaient la table plus de trois secondes.
+ */
+export function holdsFor(events: readonly GameEvent[]): number[] {
+  return events.map((event, i) =>
+    event.type === 'player-eliminated' && events[i - 1]?.type === 'player-eliminated'
+      ? PACE.eliminatedNext
+      : eventHoldMs(event),
+  );
+}
+
+/**
  * Durée du récit d'un pas : les événements se jouent **l'un après l'autre**
  * (la carte se pose, puis le défi échoue, puis le tas part).
  */
 export function displayHold(events: readonly GameEvent[]): number {
-  let total = 0;
-  for (const event of events) total += eventHoldMs(event);
-  return total;
+  return holdsFor(events).reduce((a, b) => a + b, 0);
 }
 
 /**
@@ -152,6 +165,7 @@ export function narrate(before: GameState, events: readonly GameEvent[]): Beat[]
   const hands = before.hands.map((h) => h.length);
   const beats: Beat[] = [];
   let at = 0;
+  const holds = holdsFor(events);
   events.forEach((event, index) => {
     switch (event.type) {
       case 'card-placed':
@@ -178,7 +192,7 @@ export function narrate(before: GameState, events: readonly GameEvent[]): Beat[]
       default:
         break;
     }
-    const holdMs = eventHoldMs(event);
+    const holdMs = holds[index]!;
     beats.push({ index, count: events.length, atMs: at, holdMs, pile, burnedCount: burned, handCounts: [...hands] });
     at += holdMs;
   });

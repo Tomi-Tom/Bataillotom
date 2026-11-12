@@ -39,3 +39,14 @@ describe('tempo partagé', () => {
     expect(displayHold(step.events)).toBe(POSE_MS + PACE.defiFailedHold + pileWonMs(2));
   });
 });
+
+describe('éliminations en série', () => {
+  it('se chevauchent au lieu de s’additionner', () => {
+    const events = [
+      { type: 'player-eliminated', seat: 1 },
+      { type: 'player-eliminated', seat: 2 },
+      { type: 'player-eliminated', seat: 3 },
+    ] as const;
+    expect(displayHold(events)).toBe(PACE.eliminated + 2 * PACE.eliminatedNext);
+  });
+});
