@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectTriggers } from './triggers.js';
+import { detectTriggers, primaryTrigger, inertOptions } from './triggers.js';
 import type { RoomOptions } from './types.js';
 
 const ALL_ON: RoomOptions = {
@@ -72,5 +72,29 @@ describe('detectTriggers', () => {
     expect(t).toContain('paire');
     expect(t).toContain('sandwich');
     expect(t).toContain('topBottom');
+  });
+});
+
+describe('annonce et options sans effet', () => {
+  it('annonce Quatre mêmes plutôt que la paire qu’il contient', () => {
+    const triggers = detectTriggers(['8S', '8H', '8D', '8C'], [], ALL_ON);
+    expect(triggers).toContain('paire');
+    expect(primaryTrigger(triggers)).toBe('quatreMemes');
+  });
+
+  it('annonce la paire quand elle est seule', () => {
+    expect(primaryTrigger(['paire'])).toBe('paire');
+    expect(primaryTrigger([])).toBeNull();
+  });
+
+  it('dit que le Mariage est inerte quand les figures paient sans claque en défi', () => {
+    expect(inertOptions({ ...ALL_ON, figuresPaient: true, claqueEnDefi: false })).toContain('mariage');
+    expect(inertOptions({ ...ALL_ON, figuresPaient: true, claqueEnDefi: true })).not.toContain('mariage');
+    expect(inertOptions({ ...ALL_ON, figuresPaient: false })).not.toContain('mariage');
+  });
+
+  it('dit que Quatre mêmes n’ouvre aucune fenêtre de plus que la paire', () => {
+    expect(inertOptions({ ...ALL_ON, quatreMemes: true })).toContain('quatreMemes');
+    expect(inertOptions({ ...ALL_ON, quatreMemes: false, mariage: false })).toEqual([]);
   });
 });

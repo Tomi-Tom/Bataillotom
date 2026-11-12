@@ -1,7 +1,7 @@
 import type { RoomOptions, GameState, Action, GameStep, GameEvent, Rng } from './types.js';
 import { IllegalActionError } from './types.js';
 import { createDeck, shuffleDeck, type Card, type Rank } from './deck.js';
-import { detectTriggers } from './triggers.js';
+import { detectTriggers, primaryTrigger } from './triggers.js';
 import { isFigure, triesFor, rankOf } from './deck.js';
 
 export const DEFAULT_OPTIONS: RoomOptions = {
@@ -231,7 +231,7 @@ function doPose(
       const base = defiStep?.state ?? { ...placed, actionCount: state.actionCount + 1 };
       return {
         state: { ...base, phase: 'tap-window' },
-        events: [...(defiStep?.events ?? events), { type: 'trigger-revealed', trigger: triggers[0]!, cards: newPile.slice(-4) }],
+        events: [...(defiStep?.events ?? events), { type: 'trigger-revealed', trigger: primaryTrigger(triggers)!, cards: newPile.slice(-4) }],
       };
     }
   }

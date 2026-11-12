@@ -68,3 +68,46 @@ export function detectTriggers(
 
   return triggers;
 }
+
+/**
+ * Ordre d'annonce des déclencheurs, du plus remarquable au plus courant.
+ *
+ * Quand plusieurs déclencheurs tombent sur la même carte, c'est le plus rare
+ * qu'on annonce. Sans cet ordre, « Quatre mêmes » n'était jamais annoncé : la
+ * paire, toujours présente dans quatre cartes égales, passait devant.
+ */
+export const TRIGGER_PRIORITY: readonly TriggerKind[] = [
+  'quatreMemes',
+  'topBottom',
+  'mariage',
+  'suite',
+  'sandwich',
+  'paire',
+];
+
+/** Le déclencheur à annoncer parmi ceux qui tombent ensemble. */
+export function primaryTrigger(triggers: readonly TriggerKind[]): TriggerKind | null {
+  for (const kind of TRIGGER_PRIORITY) if (triggers.includes(kind)) return kind;
+  return null;
+}
+
+/**
+ * Options cochées qui ne peuvent rien changer à la partie, vu les autres.
+ *
+ * - **Mariage** : quand les figures paient et qu'on ne tape pas en défi, un
+ *   Roi ou une Dame ouvre (ou relaie) toujours un défi, et aucun déclencheur
+ *   n'est évalué pendant un défi. Roi et Dame ne peuvent donc jamais se suivre
+ *   hors défi : 0 occurrence sur 6 000 parties simulées (audit du 12 nov.).
+ * - **Quatre mêmes** : quatre cartes égales contiennent une paire. La fenêtre
+ *   s'ouvre dès la deuxième carte ; l'option ne crée aucune fenêtre que la
+ *   paire n'ouvre déjà. Elle ne change que l'annonce (voir
+ *   {@link TRIGGER_PRIORITY}), quand trois fenêtres de suite ont expiré.
+ *
+ * Le client s'en sert pour griser l'option et dire pourquoi.
+ */
+export function inertOptions(options: RoomOptions): (keyof RoomOptions)[] {
+  const inert: (keyof RoomOptions)[] = [];
+  if (options.mariage && options.figuresPaient && !options.claqueEnDefi) inert.push('mariage');
+  if (options.quatreMemes) inert.push('quatreMemes');
+  return inert;
+}
