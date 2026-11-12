@@ -102,7 +102,7 @@
      Le verdict a sa hauteur réelle : un badge de 88 px dans une bande de 62
      poussait tout le tas de 31 px vers le haut, sur les sièges. */
   --lane-h: 92px;
-  --call-h: 1.6rem;
+  --call-h: 2rem;
   /* Le plafond de la carte du tas. Au-delà, une carte à jouer devient une
      affiche. */
   --card-max: 520px;
@@ -1124,26 +1124,61 @@ button:disabled {
 }
 
 .stage__caption {
-  display: grid;
-  place-items: center;
+  display: flex;
+  gap: 0.8rem;
+  align-items: center;
+  justify-content: center;
   height: var(--call-h);
   margin: 0;
+  white-space: nowrap;
+}
+
+/* La consigne du centre (audit table, § 2.2). Deux mots opposés, deux formes
+   opposées : TAPEZ ! est une enseigne pleine, ATTENDEZ un mot éteint. */
+.call__word,
+.call__reason {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.call--tap .call__word {
+  padding: 0.12em 0.45em 0.06em;
+  font-size: calc(var(--call-h) * 0.78);
+  color: #1b1206;
+  background: var(--color-neon-hi);
+  border-radius: 0.18em;
+  box-shadow: 0 0 22px rgb(255 133 96 / 0.45);
+}
+
+.call--tap .call__reason {
+  font-size: calc(var(--call-h) * 0.7);
+  color: var(--color-neon-hi);
+}
+
+.call--wait .call__word {
+  font-size: calc(var(--call-h) * 0.42);
+  letter-spacing: 0.32em;
+  color: var(--color-ink-lo);
+}
+
+.call__info {
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   color: var(--color-ink-lo);
-  text-align: center;
 }
 
-.stage__caption-armed {
-  font-family: var(--font-display);
+.call--turn .call__word {
+  font-size: calc(var(--call-h) * 0.6);
+  color: var(--color-ink-hi);
+}
+
+.call--turn .call__reason {
+  font-size: calc(var(--call-h) * 0.6);
   color: var(--color-neon-hi);
-  text-transform: uppercase;
-  letter-spacing: 0.16em;
-}
-
-.stage__caption-defi {
-  color: var(--color-warn);
 }
 
 .pile {
@@ -1786,6 +1821,20 @@ button:disabled {
   color: var(--color-neon-hi);
 }
 
+/* Dans ma bande aussi, les deux consignes ne se ressemblent plus : TAPEZ en
+   enseigne pleine, ATTENDEZ éteint (audit table, § 2.2). */
+.mine__call--tap {
+  padding: 0.25rem 0.55rem;
+  color: #1b1206;
+  background: var(--color-neon-hi);
+  border-radius: 6px;
+}
+
+.mine__call--wait,
+.mine__call--out {
+  opacity: 0.55;
+}
+
 .ping {
   display: flex;
   flex-direction: column;
@@ -2038,6 +2087,7 @@ button:disabled {
     --card-w: min(24vw, 108px);
     --card-max: min(24vw, 108px);
     --lane-h: 84px;
+    --call-h: 2.2rem;
   }
 
   .table {
@@ -2157,6 +2207,11 @@ button:disabled {
  * avec un plafond en pixels pour les très grands écrans.
  */
 @media (min-width: 900px) {
+  :root {
+    /* La consigne du centre grandit avec l'écran : 54 px de haut en 1080. */
+    --call-h: clamp(2.2rem, 5vh, 3.6rem);
+  }
+
   /* La taille de la carte du tas se calcule désormais sur la place réelle
      du centre (voir `.stage`) ; ce qui reste ici ne sert qu'aux rares
      éléments hors du centre. */

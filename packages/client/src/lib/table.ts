@@ -478,6 +478,61 @@ export function mineCallLabel(view: GameView, seat: number): MineCall {
 }
 
 /* ------------------------------------------------------------------ */
+/* Le mot du centre : TAPEZ ! ou ATTENDEZ                              */
+/* ------------------------------------------------------------------ */
+
+export interface CenterCall {
+  /**
+   * `tap` : la fenêtre est ouverte et le déclencheur est à l'écran.
+   * `turn` : c'est à moi de poser (ou de répondre au défi).
+   * `wait` : rien à faire, et surtout pas taper.
+   * `over` : la partie est finie, le centre se tait.
+   */
+  readonly variant: 'tap' | 'turn' | 'wait' | 'over';
+  /** Le mot, en grand. */
+  readonly word: string;
+  /** La raison, en grand aussi quand elle existe : « PAIRE », « SANDWICH »… */
+  readonly reason: string | null;
+}
+
+/**
+ * Ce que le centre de la table crie, juste sous le tas.
+ *
+ * « ATTENDEZ » et « TAPEZ ! » étaient le même texte gris de 11 px au bout de
+ * ma bande, à 700 px du tas ; au centre, la fenêtre ne disait que « PAIRE » en
+ * 12 px (audit table, § 2.2). Ce sont pourtant les deux consignes les plus
+ * opposées du jeu : l'une fait gagner un tas, l'autre en fait perdre une
+ * carte.
+ *
+ * `TAPEZ !` ne s'affiche que si le déclencheur est DÉJÀ visible (`armed`, la
+ * scène) et la fenêtre ouverte (`phase`, la vérité) : jamais avant la carte,
+ * sous peine de trahir le coup.
+ */
+export function centerCall(
+  view: GameView,
+  armed: readonly number[],
+  armedLabel: string | null,
+  seat: number,
+): CenterCall {
+  if (view.phase === 'over') return { variant: 'over', word: '', reason: null };
+  const eliminated = view.eliminated[seat] ?? false;
+  if (view.phase === 'tap-window' && armed.length > 0 && (!eliminated || view.options.slapIn)) {
+    return { variant: 'tap', word: 'Tapez !', reason: armedLabel };
+  }
+  const myTurn =
+    (view.phase === 'pose' && view.turn === seat) ||
+    (view.phase === 'defi' && view.defiSeat === seat);
+  if (myTurn && view.myHand.length > 0 && !eliminated) {
+    return {
+      variant: 'turn',
+      word: 'À vous',
+      reason: view.phase === 'defi' && view.defiRank !== null ? `Défi ${rankName(view.defiRank)}` : 'Posez',
+    };
+  }
+  return { variant: 'wait', word: 'Attendez', reason: null };
+}
+
+/* ------------------------------------------------------------------ */
 /* Le statut d'un siège : absent, remplacé, ou rien à dire             */
 /* ------------------------------------------------------------------ */
 

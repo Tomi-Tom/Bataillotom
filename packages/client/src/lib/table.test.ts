@@ -10,6 +10,7 @@ import {
   gaugeRatio,
   isRedSuit,
   mineCallLabel,
+  centerCall,
   opponentOrder,
   seatLayout,
   rankLabel,
@@ -339,5 +340,47 @@ describe('seatLayout (audit table, § 4.3)', () => {
   it('met un adversaire seul en face, deux de part et d’autre', () => {
     expect(seatLayout([1])).toEqual({ left: [], top: [1], right: [] });
     expect(seatLayout([1, 2])).toEqual({ left: [1], top: [], right: [2] });
+  });
+});
+
+describe('le mot du centre (audit table, § 2.2)', () => {
+  const view = (patch: Record<string, unknown>) =>
+    ({
+      phase: 'pose',
+      turn: 1,
+      defiSeat: null,
+      defiRank: null,
+      myHand: ['7S'],
+      eliminated: [false, false],
+      options: { slapIn: false },
+      ...patch,
+    } as unknown as Parameters<typeof centerCall>[0]);
+
+  it('crie TAPEZ ! avec sa raison quand le déclencheur est à l’écran', () => {
+    expect(centerCall(view({ phase: 'tap-window' }), [1, 2], 'Sandwich', 0)).toEqual({
+      variant: 'tap',
+      word: 'Tapez !',
+      reason: 'Sandwich',
+    });
+  });
+
+  it('ne crie rien avant que la carte du déclencheur soit visible', () => {
+    expect(centerCall(view({ phase: 'tap-window' }), [], null, 0).variant).toBe('wait');
+  });
+
+  it('dit ATTENDEZ quand il n’y a rien à faire', () => {
+    expect(centerCall(view({}), [], null, 0)).toMatchObject({ variant: 'wait', word: 'Attendez' });
+  });
+
+  it('dit à qui c’est de poser, défi compris', () => {
+    expect(centerCall(view({ turn: 0 }), [], null, 0)).toMatchObject({ variant: 'turn', reason: 'Posez' });
+    expect(
+      centerCall(view({ phase: 'defi', defiSeat: 0, defiRank: 'K' }), [], null, 0),
+    ).toMatchObject({ variant: 'turn', reason: 'Défi Roi' });
+  });
+
+  it('ne pousse pas un éliminé à taper s’il ne peut pas revenir', () => {
+    const out = view({ phase: 'tap-window', eliminated: [true, false] });
+    expect(centerCall(out, [1, 2], 'Paire', 0).variant).toBe('wait');
   });
 });

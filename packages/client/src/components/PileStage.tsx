@@ -42,7 +42,7 @@ import {
 } from '../anim/tokens.js';
 import { RING_URGENT_MS, elapsedRatio } from '../lib/clock.js';
 import type { Stage } from '../lib/queue.js';
-import { cardsWord, rankLabelOf, rankName, triesWord } from '../lib/table.js';
+import { cardsWord, centerCall, rankLabelOf } from '../lib/table.js';
 import { CardBack, CardFace } from './CardFace.js';
 
 /** Cartes du tas montrées de face. Le sandwich et la suite en demandent 3. */
@@ -220,7 +220,7 @@ export function PileStage({
         </div>
       </div>
 
-      <PileCaption view={view} stage={stage} />
+      <PileCall view={view} stage={stage} seat={seat} />
     </div>
   );
 }
@@ -610,20 +610,20 @@ function triesForDisplay(rank: string): number {
   }
 }
 
-/** Sous le tas : ce qu'il y a dedans, en toutes lettres, pour qui lit. */
-function PileCaption({ view, stage }: { view: GameView; stage: Stage }) {
-  const label = stage.armedLabel;
-  const rank = view.defiRank;
+/**
+ * Sous le tas : la consigne, en grand. `TAPEZ !` et `ATTENDEZ` n'ont ni la
+ * même forme, ni la même couleur, ni la même taille — et la raison de la
+ * claque (« PAIRE », « SANDWICH ») s'écrit à côté, aussi gros. La ligne a sa
+ * hauteur réservée : seuls le texte et la couleur changent, rien ne bouge.
+ */
+function PileCall({ view, stage, seat }: { view: GameView; stage: Stage; seat: number }) {
+  const call = centerCall(view, stage.armed, stage.armedLabel, seat);
   return (
-    <p className="stage__caption">
-      {view.phase === 'defi' && rank !== null ? (
-        <span className="stage__caption-defi">
-          Défi {rankName(rank)} · {triesWord(view.defiTriesLeft)}
-        </span>
-      ) : label !== null ? (
-        <span className="stage__caption-armed">{label}</span>
-      ) : (
-        <span className="stage__caption-idle">
+    <p className={`stage__caption call call--${call.variant}`} aria-hidden="true">
+      {call.variant !== 'over' && <span className="call__word">{call.word}</span>}
+      {call.reason !== null && <span className="call__reason">{call.reason}</span>}
+      {call.variant === 'wait' && (
+        <span className="call__info">
           {cardsWord(stage.pile.length)} au tas
           {stage.burnedCount > 0 ? ` · ${cardsWord(stage.burnedCount)} brûlée${stage.burnedCount > 1 ? 's' : ''}` : ''}
         </span>
