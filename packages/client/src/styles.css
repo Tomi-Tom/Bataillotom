@@ -1588,8 +1588,10 @@ button:disabled {
   user-select: none;
 }
 
-[data-palier='moyen'] .pile .card,
-[data-palier='haut'] .pile .card {
+/* La seconde ombre, large et floue, ne va qu'à l'éventail : sous lui, le
+   désordre n'en a pas besoin, et ces ombres se repeignent quand le tas saute. */
+[data-palier='moyen'] .pile__slot .card,
+[data-palier='haut'] .pile__slot .card {
   box-shadow: var(--ombre-1), var(--ombre-2);
 }
 
