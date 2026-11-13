@@ -161,6 +161,13 @@ export function Claque({ seatRect, pileRect, tableRef }: ClaqueProps) {
       const depart = `translate(${String(vx * largeur)}px, ${String(vy * largeur)}px) rotate(${(ang + 8).toFixed(1)}deg) scale(1.35)`;
       const releve = `translate(${String(vx * largeur * 0.3)}px, ${String(vy * largeur * 0.3)}px) rotate(${(ang - 4).toFixed(1)}deg) scale(1.12)`;
       const total = tombe + pese + leve;
+      // La table n'est pas « calme » tant qu'un gant est en l'air : le palier
+      // automatique attend (voir `main.tsx`).
+      const racine = couche.current;
+      if (racine !== null) {
+        racine.dataset.actif = '';
+        setTimeout(() => delete racine.dataset.actif, total + 400);
+      }
       g.animate(
         [
           { opacity: 0, transform: depart, easing: 'cubic-bezier(.55,0,1,.6)' },

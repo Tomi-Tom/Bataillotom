@@ -3,8 +3,9 @@ import { applyAction, DEFAULT_OPTIONS } from './game.js';
 import { createSeededRng } from './rng.js';
 import type { GameState, RoomOptions } from './types.js';
 
-const OPTS: RoomOptions = { ...DEFAULT_OPTIONS };
-const NO_FIG: RoomOptions = { ...DEFAULT_OPTIONS, figuresPaient: false };
+// Ces tests décrivent la mécanique du défi seule : sans claque pendant le défi.
+const OPTS: RoomOptions = { ...DEFAULT_OPTIONS, claqueEnDefi: false };
+const NO_FIG: RoomOptions = { ...DEFAULT_OPTIONS, figuresPaient: false, claqueEnDefi: false };
 
 function defiState(opts: RoomOptions = OPTS): GameState {
   return {

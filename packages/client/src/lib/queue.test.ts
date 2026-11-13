@@ -273,6 +273,31 @@ describe('la file à deux canaux', () => {
   });
 
   /**
+   * Un récit effondré se montre sans sonner : sinon on entendrait la partie
+   * manquée en une fraction de seconde (`lib/display.ts`).
+   */
+  it('marque les battements d’un effondrement comme un rattrapage', () => {
+    const clock = manualScheduler();
+    const flags: [string, boolean][] = [];
+    const queue = createDisplayQueue(
+      {
+        applyTruth: () => undefined,
+        playBeat: (beat: Beat, rattrapage?: boolean) => void flags.push([beat.event?.type ?? 'fin', rattrapage === true]),
+        setLagging: () => undefined,
+      },
+      { scheduler: clock.schedule, maxLagMs: 200 },
+    );
+
+    queue.push(payload({ type: 'card-placed', seat: 1, card: '10C' }, armedView));
+    expect(flags).toEqual([['card-placed', false]]);
+    queue.push(payload({ type: 'pile-won', winner: 1, count: 6 }, emptyView));
+    expect(flags.slice(1)).toEqual([
+      ['pile-won', true],
+      ['fin', true],
+    ]);
+  });
+
+  /**
    * La fin de partie est la seule exception : plus rien ne se joue, donc un
    * retard ne coûte rien à personne. Sans cette exemption, le plafond
    * effondrerait le seul plein écran du jeu.

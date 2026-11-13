@@ -29,6 +29,7 @@ import { useEffect, useState } from 'react';
 
 import { EcranFin, type ActionFin } from '@tombp/arcade';
 
+import { victoire } from '../audio/bruitages.js';
 import { GAME_OVER_MS, GAME_OVER_STAGGER_MS, SPRING } from '../anim/tokens.js';
 import { loadBestReaction } from '../lib/identity.js';
 import type { Tally } from '../lib/store.js';
@@ -57,6 +58,14 @@ export function GameOver({
 }: GameOverProps) {
   const [left, setLeft] = useState(REMATCH_COUNTDOWN_S);
   const [armed, setArmed] = useState(isHost);
+
+  // La salle applaudit quand l'écran de fin paraît, pas au battement
+  // `game-over` du récit : l'écran suit la vérité et le précède (mesuré en
+  // partie : 1,5 s d'avance). Un peu moins fort quand ce n'est pas moi.
+  useEffect(() => {
+    victoire(youWon);
+    // À l'ouverture seulement.
+  }, []);
 
   useEffect(() => {
     if (!armed) return;

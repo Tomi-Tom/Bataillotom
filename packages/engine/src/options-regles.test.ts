@@ -37,11 +37,11 @@ function table(hands: Card[][], options: Partial<RoomOptions> = {}, over: Partia
 }
 
 describe('les défauts ne changent pas', () => {
-  it('claqueEnDefi et suivantApresFenetre sont désactivées par défaut', () => {
-    expect(DEFAULT_OPTIONS.claqueEnDefi).toBe(false);
+  it('claqueEnDefi est activée par défaut (Tom, 13 nov.) ; suivantApresFenetre reste désactivée', () => {
+    expect(DEFAULT_OPTIONS.claqueEnDefi).toBe(true);
     expect(DEFAULT_OPTIONS.suivantApresFenetre).toBe(false);
-    expect(sanitizeOptions({}).claqueEnDefi).toBe(false);
-    expect(sanitizeOptions({ claqueEnDefi: true }).claqueEnDefi).toBe(true);
+    expect(sanitizeOptions({}).claqueEnDefi).toBe(true);
+    expect(sanitizeOptions({ claqueEnDefi: false }).claqueEnDefi).toBe(false);
   });
 });
 
@@ -55,7 +55,7 @@ describe('R18 — claquer pendant un défi (option « claqueEnDefi »)', () => {
   });
 
   it('désactivée : une paire de 7 en plein défi reste masquée', () => {
-    let st = table([['8D', 'KS'], ['9C', '7C'], ['10D', '9D']]);
+    let st = table([['8D', 'KS'], ['9C', '7C'], ['10D', '9D']], { claqueEnDefi: false });
     st = applyAction(st, { type: 'pose' }, rng, 0).state; // KS
     st = { ...st, pile: [...st.pile, '7H'] };
     st = { ...st, hands: [st.hands[0]!, ['9C', '7C'], st.hands[2]!] };

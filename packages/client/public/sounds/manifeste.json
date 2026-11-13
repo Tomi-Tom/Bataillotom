@@ -1,0 +1,312 @@
+{
+ "version": 1,
+ "format": {
+  "principal": "ogg (Opus, mono, 48 kHz, 48 kb/s ; ambiance 32 kb/s)",
+  "repli": "m4a (AAC, mono, 48 kHz)",
+  "chargement": "essayer .ogg, sinon .m4a (Safari < 18.4 ne lit pas Opus en .ogg)"
+ },
+ "regles": {
+  "rotation": "tirer au hasard parmi les fichiers du moment, sans rejouer celui qui vient de passer",
+  "variationHauteurPct": 4,
+  "gainDb": "gain conseillé par fichier, relatif au volume maître (0 dB = pleine échelle du fichier, crête −3 dB) ; équilibre les moments entre eux",
+  "grossePile": "à partir de 10 cartes (PACE.pileWonBounceFrom) : claque + claque-bois en couche à t = 0, et ramasse-grosse au lieu de ramasse-petite"
+ },
+ "moments": {
+  "pose": {
+   "description": "Carte posée sur la pile (chaque joueur, au contact de la carte)",
+   "fichiers": [
+    {
+     "nom": "pose-1",
+     "ogg": "pose-1.ogg",
+     "m4a": "pose-1.m4a",
+     "dureeS": 0.56,
+     "rmsDb": -28.4,
+     "gainDb": -4.6,
+     "octetsOgg": 3294,
+     "octetsM4a": 5675
+    },
+    {
+     "nom": "pose-2",
+     "ogg": "pose-2.ogg",
+     "m4a": "pose-2.m4a",
+     "dureeS": 0.41,
+     "rmsDb": -34.1,
+     "gainDb": 1.1,
+     "octetsOgg": 2382,
+     "octetsM4a": 4605
+    },
+    {
+     "nom": "pose-3",
+     "ogg": "pose-3.ogg",
+     "m4a": "pose-3.m4a",
+     "dureeS": 0.61,
+     "rmsDb": -32.7,
+     "gainDb": -0.3,
+     "octetsOgg": 3525,
+     "octetsM4a": 6131
+    }
+   ],
+   "volumeDb": -1.3,
+   "variationHauteurPct": 4
+  },
+  "figure": {
+   "description": "Figure posée qui lance ou relaie un défi (remplace la pose)",
+   "fichiers": [
+    {
+     "nom": "figure",
+     "ogg": "figure.ogg",
+     "m4a": "figure.m4a",
+     "dureeS": 0.82,
+     "rmsDb": -29.5,
+     "gainDb": 1.5,
+     "octetsOgg": 4737,
+     "octetsM4a": 7798
+    }
+   ],
+   "volumeDb": 1.5,
+   "variationHauteurPct": 3
+  },
+  "paie": {
+   "description": "Carte payée pendant un défi (remplace la pose)",
+   "fichiers": [
+    {
+     "nom": "paie-1",
+     "ogg": "paie-1.ogg",
+     "m4a": "paie-1.m4a",
+     "dureeS": 0.56,
+     "rmsDb": -28.1,
+     "gainDb": -5.9,
+     "octetsOgg": 3190,
+     "octetsM4a": 5669
+    },
+    {
+     "nom": "paie-2",
+     "ogg": "paie-2.ogg",
+     "m4a": "paie-2.m4a",
+     "dureeS": 0.43,
+     "rmsDb": -27.2,
+     "gainDb": -6.8,
+     "octetsOgg": 2538,
+     "octetsM4a": 4574
+    },
+    {
+     "nom": "paie-3",
+     "ogg": "paie-3.ogg",
+     "m4a": "paie-3.m4a",
+     "dureeS": 0.51,
+     "rmsDb": -32.1,
+     "gainDb": -1.9,
+     "octetsOgg": 3003,
+     "octetsM4a": 5380
+    }
+   ],
+   "volumeDb": -4.9,
+   "variationHauteurPct": 4
+  },
+  "geste": {
+   "description": "Le geste de la claque, joué dans le gestionnaire du pointerdown, avant tout verdict",
+   "fichiers": [
+    {
+     "nom": "geste",
+     "ogg": "geste.ogg",
+     "m4a": "geste.m4a",
+     "dureeS": 0.3,
+     "rmsDb": -21.6,
+     "gainDb": -11.4,
+     "octetsOgg": 1963,
+     "octetsM4a": 3556
+    }
+   ],
+   "volumeDb": -11.4,
+   "variationHauteurPct": 4
+  },
+  "claque": {
+   "description": "Claque gagnante (verdict du serveur) : 5 prises sèches, jamais deux fois la même",
+   "fichiers": [
+    {
+     "nom": "claque-1",
+     "ogg": "claque-1.ogg",
+     "m4a": "claque-1.m4a",
+     "dureeS": 0.43,
+     "rmsDb": -11.1,
+     "gainDb": -10.9,
+     "octetsOgg": 2809,
+     "octetsM4a": 4636
+    },
+    {
+     "nom": "claque-2",
+     "ogg": "claque-2.ogg",
+     "m4a": "claque-2.m4a",
+     "dureeS": 0.19,
+     "rmsDb": -18.9,
+     "gainDb": -3.1,
+     "octetsOgg": 1550,
+     "octetsM4a": 2694
+    },
+    {
+     "nom": "claque-3",
+     "ogg": "claque-3.ogg",
+     "m4a": "claque-3.m4a",
+     "dureeS": 0.24,
+     "rmsDb": -15.5,
+     "gainDb": -6.5,
+     "octetsOgg": 1421,
+     "octetsM4a": 3194
+    },
+    {
+     "nom": "claque-4",
+     "ogg": "claque-4.ogg",
+     "m4a": "claque-4.m4a",
+     "dureeS": 0.27,
+     "rmsDb": -17.8,
+     "gainDb": -4.2,
+     "octetsOgg": 1698,
+     "octetsM4a": 3393
+    },
+    {
+     "nom": "claque-5",
+     "ogg": "claque-5.ogg",
+     "m4a": "claque-5.m4a",
+     "dureeS": 0.26,
+     "rmsDb": -21.6,
+     "gainDb": -0.4,
+     "octetsOgg": 1689,
+     "octetsM4a": 3148
+    }
+   ],
+   "volumeDb": -5.0,
+   "variationHauteurPct": 4
+  },
+  "claque-bois": {
+   "description": "Couche de bois lourd sous la claque, quand la pile fait 10 cartes ou plus",
+   "fichiers": [
+    {
+     "nom": "claque-bois",
+     "ogg": "claque-bois.ogg",
+     "m4a": "claque-bois.m4a",
+     "dureeS": 0.31,
+     "rmsDb": -21.9,
+     "gainDb": -3.1,
+     "octetsOgg": 1539,
+     "octetsM4a": 3682
+    }
+   ],
+   "volumeDb": -3.1,
+   "variationHauteurPct": 4
+  },
+  "fausse-claque": {
+   "description": "Fausse claque : carte brûlée",
+   "fichiers": [
+    {
+     "nom": "fausse-claque",
+     "ogg": "fausse-claque.ogg",
+     "m4a": "fausse-claque.m4a",
+     "dureeS": 0.16,
+     "rmsDb": -23.4,
+     "gainDb": -3.6,
+     "octetsOgg": 1083,
+     "octetsM4a": 2485
+    }
+   ],
+   "volumeDb": -3.6,
+   "variationHauteurPct": 4
+  },
+  "ramasse-petite": {
+   "description": "Ramassage d’une pile de moins de 10 cartes",
+   "fichiers": [
+    {
+     "nom": "ramasse-petite",
+     "ogg": "ramasse-petite.ogg",
+     "m4a": "ramasse-petite.m4a",
+     "dureeS": 0.76,
+     "rmsDb": -32.2,
+     "gainDb": 0.2,
+     "octetsOgg": 4505,
+     "octetsM4a": 7384
+    }
+   ],
+   "volumeDb": 0.2,
+   "variationHauteurPct": 3
+  },
+  "ramasse-grosse": {
+   "description": "Ramassage d’une pile de 10 cartes ou plus",
+   "fichiers": [
+    {
+     "nom": "ramasse-grosse",
+     "ogg": "ramasse-grosse.ogg",
+     "m4a": "ramasse-grosse.m4a",
+     "dureeS": 1.15,
+     "rmsDb": -34.0,
+     "gainDb": 2.0,
+     "octetsOgg": 6492,
+     "octetsM4a": 10687
+    }
+   ],
+   "volumeDb": 2.0,
+   "variationHauteurPct": 3
+  },
+  "elimine": {
+   "description": "Joueur éliminé",
+   "fichiers": [
+    {
+     "nom": "elimine",
+     "ogg": "elimine.ogg",
+     "m4a": "elimine.m4a",
+     "dureeS": 2.0,
+     "rmsDb": -20.9,
+     "gainDb": -5.1,
+     "octetsOgg": 14685,
+     "octetsM4a": 17138
+    }
+   ],
+   "volumeDb": -5.1,
+   "variationHauteurPct": 0,
+   "note": "Son long, joué une fois : pas de variation de hauteur"
+  },
+  "victoire": {
+   "description": "Victoire (fin de partie)",
+   "fichiers": [
+    {
+     "nom": "victoire",
+     "ogg": "victoire.ogg",
+     "m4a": "victoire.m4a",
+     "dureeS": 3.47,
+     "rmsDb": -27.3,
+     "gainDb": 2.0,
+     "octetsOgg": 21706,
+     "octetsM4a": 29835
+    }
+   ],
+   "volumeDb": 2.0,
+   "variationHauteurPct": 0,
+   "note": "Son long, joué une fois : pas de variation de hauteur"
+  },
+  "ambiance": {
+   "description": "Feu de cheminée, en boucle, coupé par défaut",
+   "fichiers": [
+    {
+     "nom": "ambiance",
+     "ogg": "ambiance.ogg",
+     "m4a": "ambiance.m4a",
+     "dureeS": 20.01,
+     "gainDb": -18.0,
+     "octetsOgg": 73496,
+     "octetsM4a": 106719
+    }
+   ],
+   "volumeDb": -18.0,
+   "boucle": true,
+   "boucleS": 20.0,
+   "loudnessLufsFichier": -30,
+   "parDefaut": "coupée",
+   "note": "Boucle de 20 s exactes, fondu enchaîné de 2 s de la queue sur la tête (aucun clic). loop=true, loopStart = silence de tête (amorce AAC), loopEnd = loopStart + 20 s. Fichier à −30 LUFS ; gainDb −18 le place ~15 dB sous les cartes."
+  }
+ },
+ "poidsTotal": {
+  "oggOctets": 157305,
+  "m4aOctets": 238383,
+  "oggKo": 153.6,
+  "m4aKo": 232.8,
+  "nbFichiersParFormat": 20
+ }
+}

@@ -9,16 +9,33 @@
  *
  * Le tempo est lu une fois : `prefers-reduced-motion` divise le temps par
  * quatre sans jamais supprimer d'étape.
+ *
+ * Les bruitages du récit partent d'ici, au battement même qui montre
+ * l'évènement (`audio/declencheurs.ts`) : le son et l'image ont la même
+ * horloge. Un battement de rattrapage se montre sans sonner.
  */
 
-import { currentTempo } from '../anim/tokens.js';
+import { currentTempo, prefersReducedMotion } from '../anim/tokens.js';
+import { sonsDuBattement } from '../audio/declencheurs.js';
 import { createDisplayQueue } from './queue.js';
 import { useStore } from './store.js';
 
 export const display = createDisplayQueue(
   {
     applyTruth: (view, timing) => useStore.getState().applyTruth(view, timing),
-    playBeat: (beat) => useStore.getState().playBeat(beat),
+    playBeat: (beat, rattrapage = false) => {
+      const avant = useStore.getState();
+      avant.playBeat(beat);
+      if (rattrapage || beat.event === null) return;
+      sonsDuBattement(beat.event, {
+        mySeat: avant.seat,
+        playerCount: avant.view?.playerCount ?? 0,
+        options: avant.view?.options ?? null,
+        avant: avant.stage,
+        reduit: prefersReducedMotion(),
+        maintenant: performance.now(),
+      });
+    },
     setLagging: (lagging) => useStore.getState().setLagging(lagging),
   },
   { tempo: currentTempo() },

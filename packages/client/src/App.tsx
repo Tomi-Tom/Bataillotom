@@ -15,10 +15,10 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
 
 import type { Deadline, GameEvent, GameView, SeatInfo, TapVerdict as ServerVerdict } from '@bataillotom/engine';
-import { BoutonSon, Rideau, useVolume } from '@tombp/arcade';
+import { BoutonSon, Rideau } from '@tombp/arcade';
 
 import { NOTICE_MS, SPRING } from './anim/tokens.js';
-import { setSoundEnabled } from './anim/sound.js';
+import { useAmbiance, useReglageAmbiance } from './audio/ambiance.js';
 import { joinTable, noteFalseSlap } from './lib/actions.js';
 import { seedFromQuery } from './lib/devSeed.js';
 import { loadName } from './lib/identity.js';
@@ -358,28 +358,47 @@ function NoticeCard({ notice }: { notice: Notice }) {
 }
 
 /**
- * Le son de l'application, branché sur le réglage de la collection.
+ * Le son de l'application : le bouton de la collection, et l'ambiance.
  *
- * Le jeu portait sa propre clé — `bataillotom.sound`, un booléen — et son
- * propre bouton : couper le son ici ne coupait rien ailleurs, et revenir du
- * hub rallumait ce qu'on venait d'éteindre. Le bouton vient désormais du
- * paquet commun. Il est **autonome** : il lit et écrit `tombp.volume`, et il
- * pose lui-même l'amorce audio sur le premier geste de l'utilisateur.
+ * Le bouton vient du paquet commun. Il est **autonome** : il lit et écrit
+ * `tombp.volume`, et ses bruitages comme ceux du jeu passent par le même bus
+ * (`audio/banque.ts`) — couper le son coupe tout, sans rien faire ici.
  *
- * Il ne reste au jeu qu'une chose à faire : faire suivre ses propres
- * bruitages synthétisés, qui vivent sur leur propre contexte audio.
- * `volume > 0` est la seule question qu'ils sachent poser — zéro veut dire
- * coupé, c'est la convention du paquet.
+ * À côté, l'interrupteur « Ambiance » (le feu de cheminée), coupé par défaut
+ * et mémorisé. Il reprend la forme du bouton du paquet (`arcade-son-bouton`) :
+ * aucune règle de style n'est ajoutée, la refonte artistique s'en chargera.
  */
 function SoundToggle() {
-  const { volume } = useVolume();
+  const [ambiance, setAmbiance] = useReglageAmbiance();
+  useAmbiance();
+  const titre = ambiance ? 'Ambiance : feu de cheminée (couper)' : 'Ambiance : feu de cheminée (allumer)';
 
-  useEffect(() => {
-    setSoundEnabled(volume > 0);
-  }, [volume]);
-
-  // La classe ne fait que placer : le paquet tient la taille (44 px), la
-  // forme et l'état coupé, et c'est ce qui rend le bouton identique aux onze
-  // autres jeux.
-  return <BoutonSon className="sound" />;
+  // La classe `sound` ne fait que placer, en haut à droite, partout.
+  return (
+    <div className="sound arcade-son">
+      <BoutonSon />
+      <button
+        type="button"
+        className="arcade-son-bouton"
+        aria-pressed={ambiance}
+        aria-label="Ambiance"
+        title={titre}
+        onClick={() => setAmbiance(!ambiance)}
+      >
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 16 16"
+          aria-hidden="true"
+          style={{ opacity: ambiance ? 1 : 0.45 }}
+        >
+          <path
+            fill="currentColor"
+            d="M8 1c.4 2.2 3.8 4 3.8 7.6A3.8 3.8 0 0 1 8 12.4a3.8 3.8 0 0 1-3.8-3.8c0-1.6.9-2.6 1.6-3.3.1 1.2.6 2 1.4 2.3C6.9 5.4 7.6 3 8 1Z"
+          />
+          <rect x="3" y="13.2" width="10" height="1.6" rx=".8" fill="currentColor" />
+        </svg>
+      </button>
+    </div>
+  );
 }
