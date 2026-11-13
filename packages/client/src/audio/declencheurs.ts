@@ -11,7 +11,9 @@
  *   (`beat.atMs`, `beat.holdMs`). Jamais à la réception réseau : la file a
  *   souvent du retard sur le serveur, et c'est voulu.
  *
- * Tous les joueurs sonnent, pas seulement moi : on entend la table.
+ * Tous les joueurs sonnent, pas seulement moi : on entend la table. La
+ * victoire, elle, sonne à l'ouverture de l'écran de fin (`GameOver`), qui
+ * paraît dès la vérité, avant la fin du récit.
  *
  * Une exception, mes propres verdicts : l'accusé de ma claque arrive souvent
  * avant le battement (la révélation du déclencheur est tenue à l'écran), et
@@ -121,9 +123,6 @@ export function sonsDuBattement(event: GameEvent | null, table: TableSonore): vo
       break;
     case 'player-eliminated':
       sons.elimine(pan(event.seat));
-      break;
-    case 'game-over':
-      sons.victoire(event.winner === table.mySeat);
       break;
     default:
       break;

@@ -116,13 +116,11 @@ describe('les sons du récit', () => {
     expect(sons.ramasse).toHaveBeenLastCalledWith(0, true);
   });
 
-  it('élimination et victoire', () => {
+  it('l’élimination sonne depuis le siège ; la victoire attend l’écran de fin', () => {
     sonsDuBattement({ type: 'player-eliminated', seat: 1 }, table());
     expect(sons.elimine).toHaveBeenCalledWith(-0.45);
     sonsDuBattement({ type: 'game-over', winner: 0 }, table());
-    expect(sons.victoire).toHaveBeenLastCalledWith(true);
-    sonsDuBattement({ type: 'game-over', winner: 2 }, table());
-    expect(sons.victoire).toHaveBeenLastCalledWith(false);
+    expect(sons.victoire).not.toHaveBeenCalled();
   });
 
   it('les tours qui passent et le défi lui-même ne font pas de bruit', () => {

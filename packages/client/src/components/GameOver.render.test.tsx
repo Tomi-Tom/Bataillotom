@@ -8,9 +8,12 @@
  * emplacement pour le chiffre qui résume la partie : ce test vérifie que
  * c'est bien le meilleur temps qu'on y trouve, et pas une ligne parmi six.
  */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 
+vi.mock('../audio/bruitages.js', () => ({ victoire: vi.fn() }));
+
+import { victoire } from '../audio/bruitages.js';
 import { GameOver } from './GameOver.js';
 
 afterEach(() => cleanup());
@@ -57,5 +60,12 @@ describe('GameOver — écran de fin type (audit table, § 6)', () => {
     expect(screen.getByText('2 faux taps · 2 cartes brûlées')).toBeTruthy();
     expect(screen.getByText(/Réaction moyenne/i)).toBeTruthy();
     expect(screen.getByText(/Fois doublé/i)).toBeTruthy();
+  });
+
+  it('la salle applaudit une fois, à l’ouverture de l’écran', () => {
+    vi.mocked(victoire).mockClear();
+    monter(false);
+    expect(victoire).toHaveBeenCalledTimes(1);
+    expect(victoire).toHaveBeenCalledWith(false);
   });
 });
