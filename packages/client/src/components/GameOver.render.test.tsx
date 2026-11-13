@@ -26,11 +26,12 @@ const tally = {
   cardsBurned: 2,
 };
 
-function monter(youWon = true) {
+function monter(youWon = true, mortSubite: number | null = null) {
   render(
     <GameOver
       youWon={youWon}
       winnerName="Tom"
+      mortSubite={mortSubite}
       tally={tally}
       isHost
       onRematch={() => undefined}
@@ -45,6 +46,14 @@ describe('GameOver — écran de fin type (audit table, § 6)', () => {
     expect(screen.getByText('PERDU')).toBeTruthy();
     const chiffre = screen.getByText('Tom rafle tout');
     expect(chiffre.className).toContain('arcade-fin-chiffre');
+  });
+
+  it('R24 bis — après une mort subite, dit le paquet qui l’emporte', () => {
+    monter(false, 23);
+    expect(screen.getByText('Mort subite : Tom l’emporte avec 23 cartes')).toBeTruthy();
+    cleanup();
+    monter(true, 23);
+    expect(screen.getByText('Mort subite : votre paquet de 23 l’emporte')).toBeTruthy();
   });
 
   it('ne pose plus un temps seul sous « PERDU » : il devient une ligne', () => {

@@ -89,6 +89,10 @@ describe('Fuzz serveur sans tolérance — aucune table figée, aucune partie in
   for (const players of [2, 4, 8]) {
     it(`${String(players)} joueurs, 1000 parties, toutes options, taps parasites`, () => {
       vi.useFakeTimers();
+      // La graine d'une table vient de son code et de l'heure (`seedCounter`) :
+      // sans heure fixe, le tirage changeait à chaque lancement et une partie
+      // trop longue ne se rejouait pas.
+      vi.setSystemTime(new Date('2026-11-13T00:00:00Z'));
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
       // Délais des robots reproductibles : un échec doit se rejouer.
       const noise = createSeededRng(players);

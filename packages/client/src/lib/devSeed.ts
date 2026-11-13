@@ -44,6 +44,7 @@ const FIXTURE_VIEW: GameView = {
   eliminated: [false, false, false],
   winner: null,
   actionCount: 12,
+  poses: 12,
 };
 
 /** Le tas de la fixture, allongé à la demande : `?tas=18` pour le pire cas. */
@@ -91,6 +92,9 @@ export function seedFromQuery(search: string): void {
       defiTriesLeft: defi === 'A' ? 3 : defi === 'K' ? 2 : 1,
     };
   }
+  // `?poses=1880` : la partie approche de la mort subite (R24 bis).
+  const poses = Number.parseInt(params.get('poses') ?? '', 10);
+  if (Number.isFinite(poses) && poses >= 0) view = { ...view, poses, actionCount: poses };
   useStore.setState({
     seat: 0,
     seatLive: true,

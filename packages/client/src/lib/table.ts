@@ -16,7 +16,10 @@
 
 import {
   NATURAL_RANK_ORDER,
+  MORT_SUBITE_POSES,
+  mortSubiteDans,
   rankOf,
+  retourOuvert,
   suitOf,
   type Card,
   type GameView,
@@ -460,6 +463,27 @@ export interface MineCall {
 }
 
 /**
+ * Le préavis de mort subite (R24 bis) : « Mort subite dans 200 cartes », puis
+ * le compte qui descend à chaque pose. Rien tant que la fin est loin, rien
+ * une fois la partie finie.
+ */
+export function mortSubiteLabel(view: GameView): string | null {
+  if (view.phase === 'over') return null;
+  const reste = mortSubiteDans(view);
+  if (reste === null) return null;
+  return reste === 1 ? 'Mort subite à la prochaine carte' : `Mort subite dans ${String(reste)} cartes`;
+}
+
+/**
+ * La partie s'est-elle finie par mort subite ? Rend alors le paquet du
+ * gagnant, que l'écran de fin annonce ; sinon `null`.
+ */
+export function finParMortSubite(view: GameView): number | null {
+  if (view.phase !== 'over' || view.winner === null || view.poses < MORT_SUBITE_POSES) return null;
+  return view.handCounts[view.winner] ?? null;
+}
+
+/**
  * Ce que dit la bande basse, pour le siège qui la regarde.
  *
  * Le bug d'origine (P1-1) tenait à trois branches qui ne couvraient pas la
@@ -476,7 +500,7 @@ export function mineCallLabel(view: GameView, seat: number): MineCall {
 
   if (canPose) return { text: 'Posez', variant: 'pose' };
   if (eliminated) {
-    return view.options.slapIn
+    return retourOuvert(view)
       ? { text: 'Tapez pour revenir', variant: 'tap' }
       : { text: 'hors jeu', variant: 'out' };
   }
@@ -523,7 +547,7 @@ export function centerCall(
 ): CenterCall {
   if (view.phase === 'over') return { variant: 'over', word: '', reason: null };
   const eliminated = view.eliminated[seat] ?? false;
-  if (view.phase === 'tap-window' && armed.length > 0 && (!eliminated || view.options.slapIn)) {
+  if (view.phase === 'tap-window' && armed.length > 0 && (!eliminated || retourOuvert(view))) {
     return { variant: 'tap', word: 'Tapez !', reason: armedLabel };
   }
   const myTurn =

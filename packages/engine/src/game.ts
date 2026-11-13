@@ -3,6 +3,7 @@ import { IllegalActionError } from './types.js';
 import { createDeck, shuffleDeck, type Card, type Rank } from './deck.js';
 import { detectTriggers, primaryTrigger } from './triggers.js';
 import { isFigure, triesFor, rankOf } from './deck.js';
+import { MORT_SUBITE_POSES, retourOuvert } from './rules.js';
 
 export const DEFAULT_OPTIONS: RoomOptions = {
   figuresPaient: true,
@@ -13,10 +14,11 @@ export const DEFAULT_OPTIONS: RoomOptions = {
   quatreMemes: false,
   slapIn: true,
   deuxJeux: false,
-  // Tom, 13 nov. : on peut claquer pendant un défi, par défaut (option désactivable).
-  // « Qui rejoue après une fenêtre » attend encore sa décision.
+  // Tom, 13 nov. : on peut claquer pendant un défi, et après une fenêtre où
+  // personne n'a tapé c'est le joueur suivant qui reprend (usage courant).
+  // Les deux restent désactivables à la table.
   claqueEnDefi: true,
-  suivantApresFenetre: false,
+  suivantApresFenetre: true,
 };
 
 export const OPTION_IDS: readonly (keyof RoomOptions)[] = [
@@ -98,6 +100,7 @@ export function createGame(setup: GameSetup, rng: Rng): GameState {
     winner: null,
     seed: setup.seed ?? '',
     actionCount: 0,
+    poses: 0,
   };
 }
 
@@ -152,7 +155,7 @@ function applyPose(state: GameState, rng: Rng, actor: number | undefined): GameS
 function doPose(
   state: GameState,
   actor: number,
-  _rng: Rng,
+  rng: Rng,
   _forced: boolean,
 ): GameStep {
   const hand = state.hands[actor]!;
@@ -164,7 +167,11 @@ function doPose(
   const newHands = state.hands.map((h, i) => (i === actor ? newHand : h));
   const newPile = [...state.pile, card];
   const events: GameEvent[] = [{ type: 'card-placed', seat: actor, card }];
-  const placed: GameState = { ...state, hands: newHands, pile: newPile };
+  const placed: GameState = { ...state, hands: newHands, pile: newPile, poses: (state.poses ?? 0) + 1 };
+
+  // Mort subite (R24 bis) : la carte qui atteint le seuil termine la partie,
+  // avant tout défi ou déclencheur qu'elle aurait ouvert.
+  if ((placed.poses ?? 0) >= MORT_SUBITE_POSES) return mortSubite(placed, events, rng);
 
   // Ce que la carte fait au défi, s'il y en a un — calculé d'abord, appliqué
   // ensuite : avec « claqueEnDefi », un déclencheur peut s'intercaler.
@@ -297,6 +304,32 @@ function resolveDefiFailed(state: GameState, newHands: readonly (readonly Card[]
   };
 }
 
+/**
+ * Mort subite (R24 bis) : le plus gros paquet gagne. Le tas et les cartes
+ * brûlées ne comptent pour personne. À égalité, le sort départage, tiré du
+ * générateur injecté (graine de la table : la partie se rejoue à l'identique).
+ */
+function mortSubite(state: GameState, events: GameEvent[], rng: Rng): GameStep {
+  const counts = state.hands.map((h) => h.length);
+  const max = Math.max(...counts);
+  const tied = counts.flatMap((n, seat) => (n === max ? [seat] : []));
+  const winner = tied.length === 1 ? tied[0]! : tied[rng.nextInt(tied.length)]!;
+  return {
+    state: {
+      ...state,
+      phase: 'over',
+      winner,
+      challenger: null, defiSeat: null, defiTriesLeft: 0, defiRank: null,
+      actionCount: state.actionCount + 1,
+    },
+    events: [
+      ...events,
+      { type: 'mort-subite', winner, counts, tied: tied.length > 1 },
+      { type: 'game-over', winner },
+    ],
+  };
+}
+
 /** Marque éliminés les sièges dont la main vient de se vider. */
 function checkEliminations(prev: GameState, next: GameState): { eliminated: boolean[]; events: GameEvent[] } {
   const events: GameEvent[] = [];
@@ -337,9 +370,9 @@ function applySlap(
   // --- Cas 1 : tap gagnant (fenêtre ouverte + déclencheur actif) ---
   if (state.phase === 'tap-window' && triggers.length > 0) {
     const eliminated = state.eliminated[actor] ?? false;
-    const activeCount = state.eliminated.filter((e) => !e).length;
-    // Cohérent avec legalMoves : un éliminé ne peut réintégrer que si slapIn ET ≥2 actifs.
-    if (eliminated && (!state.options.slapIn || activeCount < 2)) {
+    // Cohérent avec legalMoves : slapIn, au moins deux actifs, et les retours
+    // (R24).
+    if (eliminated && !retourOuvert(state)) {
       throw new IllegalActionError('slap-in indisponible');
     }
     const won = [...state.pile, ...state.burned];

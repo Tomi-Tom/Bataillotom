@@ -35,7 +35,7 @@ import { SeatStrip } from '../components/SeatStrip.js';
 import { VerdictLane } from '../components/VerdictLane.js';
 import { leaveTable, pose, rematch, slap } from '../lib/actions.js';
 import { medianRtt } from '../lib/clock.js';
-import { cardsInPlay, opponentOrder } from '../lib/table.js';
+import { cardsInPlay, finParMortSubite, mortSubiteLabel, opponentOrder } from '../lib/table.js';
 import { publierScene } from '../decor/scene.js';
 import { nameOfSeat, useStore } from '../lib/store.js';
 
@@ -62,6 +62,7 @@ export function Table({ view, seat }: TableProps) {
     [view.playerCount, seat],
   );
   const total = cardsInPlay(view);
+  const preavis = mortSubiteLabel(view);
   // Lu à l'appel plutôt que capturé : le nom d'un siège ne doit pas faire
   // redessiner la table, et une référence instable casserait les mémos.
   const nameOf = useCallback((s: number) => nameOfSeat(useStore.getState(), s), []);
@@ -233,6 +234,13 @@ export function Table({ view, seat }: TableProps) {
           slap();
         }}
       >
+        {/* R24 bis : la fin annoncée se voit venir, elle ne tombe pas. */}
+        {preavis !== null && (
+          <p className="mort-subite" role="status">
+            {preavis}
+          </p>
+        )}
+
         <PileStage
           view={view}
           stage={stage}
@@ -278,6 +286,7 @@ export function Table({ view, seat }: TableProps) {
           <GameOver
             youWon={view.winner === seat}
             winnerName={nameOf(view.winner ?? 0)}
+            mortSubite={finParMortSubite(view)}
             tally={tally}
             isHost={seat === 0}
             onRematch={() => void rematch()}

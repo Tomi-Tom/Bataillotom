@@ -292,7 +292,9 @@ describe('RoomManager — minuteries', () => {
     const deadline = room.tapDeadline;
     let closed = 0;
     mgr.onStep = (_room, step: GameStep) => {
-      if (step.events.some((e) => e.type === 'card-placed')) closed += 1;
+      // La fenêtre se ferme soit par une pose d'office (R22 désactivée), soit
+      // en passant la main au joueur suivant (R22, défaut depuis le 13 nov.).
+      if (step.events.some((e) => e.type === 'card-placed' || e.type === 'turn-passed')) closed += 1;
     };
 
     vi.advanceTimersByTime(500);

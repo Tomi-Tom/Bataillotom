@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { legalMoves } from './rules.js';
+import { legalMoves, mortSubiteDans, MORT_SUBITE_POSES, MORT_SUBITE_PREAVIS } from './rules.js';
 import type { GameState, RoomOptions } from './types.js';
 
 const OPTS: RoomOptions = {
@@ -79,5 +79,19 @@ describe('legalMoves', () => {
       options: { ...OPTS, slapIn: false },
     });
     expect(legalMoves(s, 0)).not.toContainEqual({ kind: 'stand-in' });
+  });
+
+});
+
+describe('R24 bis — préavis de mort subite', () => {
+  it('se tait tant que la fin est loin', () => {
+    expect(mortSubiteDans({ poses: 0 })).toBeNull();
+    expect(mortSubiteDans({})).toBeNull();
+    expect(mortSubiteDans({ poses: MORT_SUBITE_POSES - MORT_SUBITE_PREAVIS - 1 })).toBeNull();
+  });
+  it('compte les cartes restantes dans le préavis', () => {
+    expect(mortSubiteDans({ poses: MORT_SUBITE_POSES - MORT_SUBITE_PREAVIS })).toBe(MORT_SUBITE_PREAVIS);
+    expect(mortSubiteDans({ poses: MORT_SUBITE_POSES - 1 })).toBe(1);
+    expect(mortSubiteDans({ poses: MORT_SUBITE_POSES })).toBeNull();
   });
 });

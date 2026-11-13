@@ -3,6 +3,7 @@ import { sanitizeOptions, DEFAULT_OPTIONS, OPTION_IDS, createGame, applyAction }
 import { createSeededRng } from './rng.js';
 import { IllegalActionError } from './types.js';
 import type { GameState } from './types.js';
+import { MORT_SUBITE_POSES } from './rules.js';
 
 function twoPlayer(): GameState {
   // 2 joueurs, mains contrôlées : seat 0 = ['7S','8H'], seat 1 = ['9D','KS']
@@ -138,6 +139,14 @@ describe('applyAction slap — tap gagnant', () => {
     expect(step.state.hands[0]!.length).toBeGreaterThan(0);
     expect(step.events.some((e) => e.type === 'slap-in')).toBe(true);
   });
+  it('R24 bis — chaque carte posée compte, pose d\'office comprise ; un état sans compteur part de zéro', () => {
+    const s = twoPlayer();
+    expect(createGame({ playerCount: 2 }, createSeededRng(3)).poses).toBe(0);
+    const un = applyAction(s, { type: 'pose' }, createSeededRng(1), 0).state;
+    expect(un.poses).toBe(1);
+    const deux = applyAction(un, { type: 'timeout-pose' }, createSeededRng(1)).state;
+    expect(deux.poses).toBe(2);
+  });
 });
 
 describe('applyAction slap — trop tard sur vrai déclencheur (pas de burn)', () => {
@@ -231,5 +240,70 @@ describe('R13 — les cartes gagnées vont au fond de la main', () => {
     expect(hand[hand.length - 1]).toEqual(nextUp);
     // Les cartes ramassées sont bien au fond, donc jouées en dernier.
     expect(hand.slice(0, pile.length)).toEqual(pile);
+  });
+});
+
+describe('R24 bis — mort subite à la 2 000ᵉ carte posée', () => {
+  /** Trois joueurs, seat 0 au tour, à une carte du seuil. */
+  function auSeuil(hands: string[][], patch: Partial<GameState> = {}): GameState {
+    return {
+      ...twoPlayer(), playerCount: 3, hands, retard: [0, 0, 0], eliminated: hands.map((h) => h.length === 0),
+      pile: ['9C'], burned: ['8S', '8D'], poses: MORT_SUBITE_POSES - 1, ...patch,
+    } as GameState;
+  }
+
+  it('la carte qui atteint le seuil termine la partie : le plus gros paquet gagne', () => {
+    const s = auSeuil([['7S', '10H'], ['9D', 'KS', 'QH', '8C'], ['7C']]);
+    const step = applyAction(s, { type: 'pose' }, createSeededRng(1), 0);
+    expect(step.state.phase).toBe('over');
+    expect(step.state.winner).toBe(1);
+    expect(step.state.poses).toBe(MORT_SUBITE_POSES);
+    expect(step.events.map((e) => e.type)).toEqual(['card-placed', 'mort-subite', 'game-over']);
+    expect(step.events[1]).toEqual({ type: 'mort-subite', winner: 1, counts: [1, 4, 1], tied: false });
+  });
+
+  it('une carte plus tôt, rien ne change', () => {
+    const s = auSeuil([['7S', '10H'], ['9D', 'KS', 'QH', '8C'], ['7C']], { poses: MORT_SUBITE_POSES - 2 });
+    const step = applyAction(s, { type: 'pose' }, createSeededRng(1), 0);
+    expect(step.state.phase).toBe('pose');
+    expect(step.events.some((e) => e.type === 'mort-subite')).toBe(false);
+  });
+
+  it('passe avant le déclencheur ou le défi que la carte aurait ouvert', () => {
+    // 9 sur 9 : une paire ; et un As aurait ouvert un défi.
+    for (const top of ['9S', 'AS']) {
+      const s = auSeuil([['8H', top], ['9D', 'KS', 'QH'], ['7C']]);
+      const step = applyAction(s, { type: 'pose' }, createSeededRng(1), 0);
+      expect(step.state.phase).toBe('over');
+      expect(step.state.winner).toBe(1);
+      expect(step.events.some((e) => e.type === 'trigger-revealed' || e.type === 'defi-started')).toBe(false);
+    }
+  });
+
+  it('la pose d\'office compte aussi', () => {
+    const s = auSeuil([['7S', '10H'], ['9D', 'KS', 'QH', '8C'], ['7C']]);
+    const step = applyAction(s, { type: 'timeout-pose' }, createSeededRng(1));
+    expect(step.state.phase).toBe('over');
+    expect(step.state.winner).toBe(1);
+  });
+
+  it('à égalité, le sort départage — le même générateur, le même gagnant', () => {
+    // Après la pose, seat 0 garde 2 cartes, seat 1 et seat 2 en ont 2 : trois ex aequo.
+    const s = auSeuil([['7S', '10H', '9H'], ['9D', 'KS'], ['7C', '8C']]);
+    const gagnants = new Set<number>();
+    for (let graine = 1; graine <= 40; graine++) {
+      const a = applyAction(s, { type: 'pose' }, createSeededRng(graine), 0);
+      const b = applyAction(s, { type: 'pose' }, createSeededRng(graine), 0);
+      expect(a.state.winner).toBe(b.state.winner);
+      expect(a.events[1]).toMatchObject({ type: 'mort-subite', tied: true, counts: [2, 2, 2] });
+      gagnants.add(a.state.winner!);
+    }
+    expect([...gagnants].sort()).toEqual([0, 1, 2]);
+  });
+
+  it('un éliminé sans carte ne gagne jamais', () => {
+    const s = auSeuil([['7S', '10H'], [], ['7C', '8C', '9C']]);
+    const step = applyAction(s, { type: 'pose' }, createSeededRng(1), 0);
+    expect(step.state.winner).toBe(2);
   });
 });

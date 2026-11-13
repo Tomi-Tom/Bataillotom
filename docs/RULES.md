@@ -149,8 +149,8 @@ opaques, face cachée, et n'influencent aucun déclencheur.
 - **R22** — **Fenêtre expirée** : si personne ne tape dans le délai (R30), le
   moteur ferme la fenêtre (`tap-window-expired`) : il marque d'abord les
   joueurs sans carte et termine la partie s'il ne reste qu'un joueur avec des
-  cartes. Ensuite, selon l'option `suivantApresFenetre` (désactivée par
-  défaut, décision de Tom en attente) :
+  cartes. Ensuite, selon l'option `suivantApresFenetre` (activée par
+  défaut depuis le 13 novembre, décision de Tom) :
   - **désactivée** : le joueur qui a révélé le déclencheur pose d'office la
     carte suivante de sa main ; s'il n'en a plus, le joueur suivant qui a des
     cartes prend la main ;
@@ -169,6 +169,38 @@ opaques, face cachée, et n'influencent aucun déclencheur.
   joueurs sont encore actifs**. En gagnant le tas, il récupère des cartes et
   n'est plus éliminé. À moins de 2 actifs, le slap-in est interdit (le duel à 2
   sans fin est évité).
+- **R24 bis** — **Mort subite** (garde-fou de fin de partie, choix de Tom du
+  13 novembre) : la **2 000ᵉ carte posée** de la partie (`MORT_SUBITE_POSES`,
+  `rules.ts`) termine la partie, pose d'office comprise.
+  - Le **plus gros paquet gagne**. Le tas et les cartes brûlées ne comptent
+    pour personne. La carte du seuil n'ouvre ni défi ni fenêtre de tap.
+  - **Égalité** : le sort départage, tiré du générateur de la table (graine de
+    la partie et numéro de l'action) ; la partie se rejoue donc à l'identique.
+    L'évènement `mort-subite` dit les paquets (`counts`) et si le sort a
+    tranché (`tied`).
+  - **Préavis** : à partir de 200 cartes du seuil (`MORT_SUBITE_PREAVIS`), un
+    bandeau en haut du feutre annonce « Mort subite dans N cartes », puis « à la
+    prochaine carte ». L'écran de fin dit « Mort subite : X l'emporte avec N
+    cartes ».
+  - Pourquoi : le slap-in (R24) défait presque chaque élimination (97 % dans
+    les longues parties du fuzz serveur). À huit, le nombre de joueurs en lice
+    reste autour de quatre ou cinq au lieu de descendre, et rien ne force la
+    partie à finir. Fermer seulement les retours (essayé d'abord) laissait
+    encore des fins de 35 min à 76 min.
+  - Mesure, joueurs modélisés, défauts de Tom, 1 000 parties par taille (300
+    avec Deux jeux) :
+
+  | table | sans garde-fou | mort subite à 2 000 poses |
+  |---|---|---|
+  | 2 j., un jeu | médiane 1,5 min, max 12 | identique (aucune partie n'y arrive) |
+  | 4 j., un jeu | médiane 5,2 min, p99 31, max 48 | médiane 5,2, max 26,5 ; 1,7 % finies par mort subite |
+  | 8 j., un jeu | médiane 14 min, p99 81, max 160 ; 7 % au-delà de 4 000 poses | médiane 14, max 26,5 ; 28 % finies par mort subite |
+  | 2 j., Deux jeux | médiane 7,3 min, max 66 | médiane 7,2, max 27 ; 4 % |
+  | 4 j., Deux jeux | médiane 48 min, max 7 h 15 | médiane 26 min, max 27 ; 70 % |
+  | 8 j., Deux jeux | médiane **8 h 15**, 4 % jamais finies (200 000 poses) | médiane 26 min, max 27 ; 98 % |
+
+  Entre robots « correct » (vrai serveur, 300 parties) : à huit avec un jeu,
+  médiane 20 min et 23 % de morts subites ; à quatre, aucune.
 - **R25** — **Forfait** : un joueur peut déclarer forfait à tout moment. Ses
   cartes vont dans les **brûlées** (conservation, opaques — elles ne
   déclenchent rien). Il est éliminé.
@@ -178,7 +210,8 @@ opaques, face cachée, et n'influencent aucun déclencheur.
 ## 6. Fin de partie
 
 - **R26** — La partie se termine quand **un seul joueur** a encore des cartes.
-  Il est déclaré **gagnant**.
+  Il est déclaré **gagnant**. Au plus tard, elle se termine à la 2 000ᵉ carte
+  posée, par mort subite (R24 bis).
 - **R27** — **Revanche** : après une partie, les joueurs peuvent relancer une
   revanche dans la même room, avec les mêmes options ou de nouvelles. La room
   ne redescend pas au matchmaking.
@@ -228,9 +261,9 @@ manquantes prennent leur défaut.
 | `topBottom` | Top-Bottom | `false` | Déclencheur dessus = dessous (R11). |
 | `quatreMemes` | Quatre mêmes | `false` | Déclencheur 4 mêmes rangs en haut (R12). |
 | `slapIn` | Slap-in | `true` | Réintégration des éliminés (R24). |
-| `deuxJeux` | Deux jeux | `false` | Joue avec 2 paquets (64 cartes) (R3). Les parties durent **environ trois fois** plus longtemps (mesuré : 2,5 / 3,9 / 4,8 min à 2 / 4 / 8 contre 0,7 / 1,1 / 1,4). |
-| `claqueEnDefi` | Claque en défi | `false` | Les déclencheurs comptent pendant un défi (R18). |
-| `suivantApresFenetre` | Le suivant reprend | `false` | Après une fenêtre expirée, le joueur suivant pose (R22). |
+| `deuxJeux` | Deux jeux | `false` | Joue avec 2 paquets (64 cartes) (R3). Les parties durent bien plus longtemps. Avec les défauts du 13 novembre, médianes mesurées : 7 / 26 / 26 min à 2 / 4 / 8, contre 1,5 / 5 / 14 min avec un seul jeu ; à quatre et huit, la plupart finissent par mort subite (R24 bis). |
+| `claqueEnDefi` | Claque en défi | `true` | Les déclencheurs comptent pendant un défi (R18). |
+| `suivantApresFenetre` | Le suivant reprend | `true` | Après une fenêtre expirée, le joueur suivant pose (R22). |
 
 - **R32** — Les 10 options ci-dessus sont les seules variantes cochables. La paire
   (R7) n'est **pas** une option : elle est toujours active, quelles que soient
@@ -283,7 +316,11 @@ seul arbitre temporel. Elles sont portées par le protocole
     390 ms, `sale` 310 ms sur une paire, plus lente sur un sandwich (×1,12) ou
     une suite (×1,25) ;
   - il **repère** chaque déclencheur avec une probabilité qui dépend de son
-    niveau (paire 85 à 98 %, sandwich 60 à 90 %, suite 38 à 75 %) ;
+    niveau (paire 85 à 98 %, sandwich 60 à 90 %, suite 38 à 75 %). Éliminé,
+    il guette le retour en jeu (R24), un peu moins bien (une fois
+    sur cinq, il ne regarde pas). Avant le 13 novembre, `chooseAction` ne
+    proposait la claque que sur une paire, et jamais à un éliminé : entre
+    robots, la moitié des fenêtres expiraient sans claque ;
   - il fait de **rares faux taps** (0,25 à 0,6 % des poses, ×4 quand le tas
     ressemble à un déclencheur) ;
   - il **pose** à un rythme log-normal de médiane 600 / 700 / 850 ms, entre

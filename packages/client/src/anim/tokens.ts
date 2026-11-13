@@ -235,6 +235,12 @@ export const HOLD: Record<GameEvent['type'], number> = {
   /** Un joueur tombe à zéro carte (R23). Sobre : ce n'est pas forcément fini. */
   'player-eliminated': 320,
 
+  /**
+   * Mort subite (R24 bis) : au plafond. Le bilan de l'écran de fin, qui suit,
+   * dit qui avait le plus gros paquet.
+   */
+  'mort-subite': 320,
+
   /** Fin de partie (R26). La seule exception au plafond, une fois par partie. */
   'game-over': 1600,
 
@@ -248,6 +254,7 @@ export const HOLD: Record<GameEvent['type'], number> = {
 
 /** Plafond dur de la table `HOLD`, hors fin de partie. Testé. */
 export const HOLD_CEILING_MS = 320;
+
 
 /**
  * Retard maximal toléré par la file d'affichage avant effondrement.

@@ -62,6 +62,8 @@ export const PACE = {
   eliminatedNext: 150,
   /** Retour en jeu d'un éliminé. Rebond. */
   slapIn: 500,
+  /** Mort subite (R24 bis) : les paquets se comptent avant la fin. Posé. */
+  mortSubite: 900,
   /** Fin de partie. Rebond. */
   gameOver: 1600,
   /** Message éphémère. Posé. */
@@ -104,6 +106,7 @@ export function eventHoldMs(event: GameEvent): number {
     case 'pile-won': return pileWonMs(event.count);
     case 'slap-in': return PACE.slapIn;
     case 'player-eliminated': return PACE.eliminated;
+    case 'mort-subite': return PACE.mortSubite;
     case 'game-over': return PACE.gameOver;
     case 'turn-passed': return 0;
   }

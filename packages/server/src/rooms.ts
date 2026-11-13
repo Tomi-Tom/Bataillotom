@@ -149,6 +149,11 @@ export class Room {
   readonly code: string;
   seats: (RoomSeat | null)[] = new Array<RoomSeat | null>(MAX_PLAYERS).fill(null);
   state: GameState | null = null;
+  /**
+   * Hasard des robots et des égalités, tiré de la graine de la partie : une même
+   * partie rejouée donne les mêmes gestes (déterminisme), deux parties diffèrent.
+   */
+  hasard: () => number = Math.random;
   options: RoomOptions = sanitizeOptions(undefined);
 
   /** Ouverture de la fenêtre de tap courante, horloge serveur. */
@@ -421,6 +426,7 @@ export class RoomManager {
     if (players.length < MIN_PLAYERS) return null;
     if (!players.every((s) => s.ready)) return null;
     const seed = `${roomCode}-${this.seedCounter()}`;
+    room.hasard = uniteDe(createSeededRng(hashSeed(`${seed}-hasard`)));
     room.state = createGame(
       { playerCount: players.length, options: room.options, seed },
       createSeededRng(hashSeed(seed)),
@@ -722,6 +728,7 @@ export class RoomManager {
     if (players.length < MIN_PLAYERS) return { error: 'Pas assez de joueurs' };
     const seed = `${room.code}-${this.seedCounter()}`;
     this.clearTimers(room);
+    room.hasard = uniteDe(createSeededRng(hashSeed(`${seed}-hasard`)));
     room.state = createGame(
       { playerCount: players.length, options: room.options, seed },
       createSeededRng(hashSeed(seed)),
@@ -873,7 +880,7 @@ export class RoomManager {
         const afterLoss = room.now() - entry.lostAt < 3000;
         entry.botTimer = later(
           () => room.manager?.botPose(room, seat),
-          holdMs + botPoseMs(entry.level, Math.random, afterLoss),
+          holdMs + botPoseMs(entry.level, room.hasard, afterLoss),
         );
       }
       if (room.state.phase === 'tap-window') {
@@ -892,9 +899,9 @@ export class RoomManager {
     const trigger = primaryTrigger(detectTriggers(st.pile, st.burned, st.options)) ?? 'paire';
     // Un éliminé guette moins bien le retour en jeu.
     const eliminated = st.eliminated[seat] ?? false;
-    if (!botSpots(entry.level, trigger, Math.random) || (eliminated && Math.random() < 0.2)) return;
-    const path = botPath(Math.random);
-    const reaction = botReactionMs(entry.level, Math.random, trigger);
+    if (!botSpots(entry.level, trigger, room.hasard) || (eliminated && room.hasard() < 0.2)) return;
+    const path = botPath(room.hasard);
+    const reaction = botReactionMs(entry.level, room.hasard, trigger);
     const openedAt = room.tapWindowOpenAt ?? room.now();
     const vu = openedAt + path.downMs + path.displayMs;
     const at = vu + reaction;
@@ -911,9 +918,9 @@ export class RoomManager {
     const entry = room.seats[seat]!;
     const st = room.state!;
     if ((st.hands[seat]?.length ?? 0) === 0 || (st.eliminated[seat] ?? false)) return;
-    if (!botFalseTaps(entry.level, tempting(st.pile), Math.random)) return;
-    const path = botPath(Math.random);
-    const delay = path.downMs + path.displayMs + botReactionMs(entry.level, Math.random, 'suite') + path.upMs;
+    if (!botFalseTaps(entry.level, tempting(st.pile), room.hasard)) return;
+    const path = botPath(room.hasard);
+    const delay = path.downMs + path.displayMs + botReactionMs(entry.level, room.hasard, 'suite') + path.upMs;
     const actionCount = st.actionCount;
     entry.tapTimer = later(() => {
       entry.tapTimer = null;
@@ -1336,4 +1343,9 @@ function tempting(pile: readonly string[]): boolean {
   if (Math.abs(top - prev) === 1) return true;
   if (n >= 3 && rankOf(pile[n - 2] as never) === rankOf(pile[n - 3] as never)) return true;
   return false;
+}
+
+/** Tire un réel dans [0, 1) d'un générateur à graine, comme `Math.random`. */
+function uniteDe(rng: Rng): () => number {
+  return () => rng.nextInt(2 ** 30) / 2 ** 30;
 }

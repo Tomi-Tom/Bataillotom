@@ -530,6 +530,8 @@ export function announcementFor(
       return `${nameOf(event.seat)} revient dans la partie.`;
     case 'player-eliminated':
       return `${nameOf(event.seat)} est éliminé.`;
+    case 'mort-subite':
+      return `Mort subite : ${nameOf(event.winner)} a le plus gros paquet, ${cardsWord(event.counts[event.winner] ?? 0)}${event.tied ? ', départagé au sort' : ''}.`;
     case 'game-over':
       return `Partie terminée : ${nameOf(event.winner)} gagne.`;
     case 'turn-passed':

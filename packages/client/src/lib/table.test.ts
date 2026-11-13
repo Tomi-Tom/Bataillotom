@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Card } from '@bataillotom/engine';
+import { MORT_SUBITE_POSES, type Card } from '@bataillotom/engine';
 
 import {
   alreadyResolved,
@@ -10,6 +10,8 @@ import {
   gaugeRatio,
   isRedSuit,
   mineCallLabel,
+  mortSubiteLabel,
+  finParMortSubite,
   centerCall,
   opponentOrder,
   seatLayout,
@@ -286,8 +288,12 @@ describe('ce que dit la bande basse', () => {
   });
 
   it('propose de revenir en tapant si éliminé et slapIn actif', () => {
-    const eliminated = view({ turn: 1, eliminated: [true, false] });
+    const eliminated = view({ turn: 1, eliminated: [true, false, false] });
     expect(mineCallLabel(eliminated, 0).text).toBe('Tapez pour revenir');
+  });
+
+  it('dit hors jeu si un seul joueur reste en lice (R24)', () => {
+    expect(mineCallLabel(view({ turn: 1, eliminated: [true, false] }), 0).text).toBe('hors jeu');
   });
 
   it('dit hors jeu si éliminé sans slapIn', () => {
@@ -422,5 +428,30 @@ describe('le verdict dit par le serveur (audit des règles, n° 10 et 11)', () =
   it('ancien serveur : garde l’écart réel du doublé', () => {
     const v = verdictFromAck(vu(), { won: false, retard: 40 }, false);
     expect(v).toMatchObject({ outcome: 'double', ecartMs: 40 });
+  });
+});
+
+describe('la mort subite (R24 bis)', () => {
+  const view = (patch: Record<string, unknown>) =>
+    ({
+      phase: 'pose',
+      poses: 0,
+      winner: null,
+      handCounts: [10, 12, 0],
+      ...patch,
+    } as unknown as Parameters<typeof mortSubiteLabel>[0]);
+
+  it('se tait tant que la fin est loin', () => {
+    expect(mortSubiteLabel(view({ poses: 100 }))).toBeNull();
+  });
+  it('prévient deux cents cartes avant, puis compte à rebours', () => {
+    expect(mortSubiteLabel(view({ poses: MORT_SUBITE_POSES - 200 }))).toBe('Mort subite dans 200 cartes');
+    expect(mortSubiteLabel(view({ poses: MORT_SUBITE_POSES - 2 }))).toBe('Mort subite dans 2 cartes');
+    expect(mortSubiteLabel(view({ poses: MORT_SUBITE_POSES - 1 }))).toBe('Mort subite à la prochaine carte');
+  });
+  it('dit, à la fin, le paquet du gagnant', () => {
+    expect(finParMortSubite(view({ phase: 'over', winner: 1, poses: MORT_SUBITE_POSES }))).toBe(12);
+    expect(finParMortSubite(view({ phase: 'over', winner: 1, poses: 300 }))).toBeNull();
+    expect(mortSubiteLabel(view({ phase: 'over', winner: 1, poses: MORT_SUBITE_POSES }))).toBeNull();
   });
 });
