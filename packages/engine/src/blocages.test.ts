@@ -13,7 +13,7 @@ const rng = createSeededRng(1);
 function table(hands: Card[][], over: Partial<GameState> = {}): GameState {
   const n = hands.length;
   return {
-    options: { ...DEFAULT_OPTIONS },
+    options: { ...DEFAULT_OPTIONS, claqueEnDefi: false },
     playerCount: n,
     turn: 0,
     direction: 1,
