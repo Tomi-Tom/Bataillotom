@@ -44,6 +44,7 @@ const FIXTURE_VIEW: GameView = {
   eliminated: [false, false, false],
   winner: null,
   actionCount: 12,
+  poses: 12,
 };
 
 /** Le tas de la fixture, allongé à la demande : `?tas=18` pour le pire cas. */

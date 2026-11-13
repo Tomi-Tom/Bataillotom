@@ -17,6 +17,7 @@
 import {
   NATURAL_RANK_ORDER,
   rankOf,
+  retourOuvert,
   suitOf,
   type Card,
   type GameView,
@@ -476,7 +477,7 @@ export function mineCallLabel(view: GameView, seat: number): MineCall {
 
   if (canPose) return { text: 'Posez', variant: 'pose' };
   if (eliminated) {
-    return view.options.slapIn
+    return retourOuvert(view)
       ? { text: 'Tapez pour revenir', variant: 'tap' }
       : { text: 'hors jeu', variant: 'out' };
   }
@@ -523,7 +524,7 @@ export function centerCall(
 ): CenterCall {
   if (view.phase === 'over') return { variant: 'over', word: '', reason: null };
   const eliminated = view.eliminated[seat] ?? false;
-  if (view.phase === 'tap-window' && armed.length > 0 && (!eliminated || view.options.slapIn)) {
+  if (view.phase === 'tap-window' && armed.length > 0 && (!eliminated || retourOuvert(view))) {
     return { variant: 'tap', word: 'Tapez !', reason: armedLabel };
   }
   const myTurn =

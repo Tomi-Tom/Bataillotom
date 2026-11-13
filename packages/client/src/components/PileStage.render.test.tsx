@@ -39,6 +39,7 @@ function fixtureView(patch: Partial<GameView> = {}): GameView {
     eliminated: [false, false],
     winner: null,
     actionCount: 4,
+    poses: 4,
     ...patch,
   };
 }

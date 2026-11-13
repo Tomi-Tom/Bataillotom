@@ -3,6 +3,7 @@ import { IllegalActionError } from './types.js';
 import { createDeck, shuffleDeck, type Card, type Rank } from './deck.js';
 import { detectTriggers, primaryTrigger } from './triggers.js';
 import { isFigure, triesFor, rankOf } from './deck.js';
+import { retourOuvert } from './rules.js';
 
 export const DEFAULT_OPTIONS: RoomOptions = {
   figuresPaient: true,
@@ -99,6 +100,7 @@ export function createGame(setup: GameSetup, rng: Rng): GameState {
     winner: null,
     seed: setup.seed ?? '',
     actionCount: 0,
+    poses: 0,
   };
 }
 
@@ -165,7 +167,7 @@ function doPose(
   const newHands = state.hands.map((h, i) => (i === actor ? newHand : h));
   const newPile = [...state.pile, card];
   const events: GameEvent[] = [{ type: 'card-placed', seat: actor, card }];
-  const placed: GameState = { ...state, hands: newHands, pile: newPile };
+  const placed: GameState = { ...state, hands: newHands, pile: newPile, poses: (state.poses ?? 0) + 1 };
 
   // Ce que la carte fait au défi, s'il y en a un — calculé d'abord, appliqué
   // ensuite : avec « claqueEnDefi », un déclencheur peut s'intercaler.
@@ -338,9 +340,9 @@ function applySlap(
   // --- Cas 1 : tap gagnant (fenêtre ouverte + déclencheur actif) ---
   if (state.phase === 'tap-window' && triggers.length > 0) {
     const eliminated = state.eliminated[actor] ?? false;
-    const activeCount = state.eliminated.filter((e) => !e).length;
-    // Cohérent avec legalMoves : un éliminé ne peut réintégrer que si slapIn ET ≥2 actifs.
-    if (eliminated && (!state.options.slapIn || activeCount < 2)) {
+    // Cohérent avec legalMoves : slapIn, au moins deux actifs, et les retours
+    // pas encore clos (R24, R24 bis).
+    if (eliminated && !retourOuvert(state)) {
       throw new IllegalActionError('slap-in indisponible');
     }
     const won = [...state.pile, ...state.burned];

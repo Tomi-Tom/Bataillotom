@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Card } from '@bataillotom/engine';
+import { RETOURS_CLOS_APRES_POSES, type Card } from '@bataillotom/engine';
 
 import {
   alreadyResolved,
@@ -286,8 +286,17 @@ describe('ce que dit la bande basse', () => {
   });
 
   it('propose de revenir en tapant si éliminé et slapIn actif', () => {
-    const eliminated = view({ turn: 1, eliminated: [true, false] });
+    const eliminated = view({ turn: 1, eliminated: [true, false, false] });
     expect(mineCallLabel(eliminated, 0).text).toBe('Tapez pour revenir');
+  });
+
+  it('R24 bis — dit hors jeu une fois les retours clos', () => {
+    const clos = view({ turn: 1, eliminated: [true, false, false], poses: RETOURS_CLOS_APRES_POSES });
+    expect(mineCallLabel(clos, 0).text).toBe('hors jeu');
+  });
+
+  it('dit hors jeu si un seul joueur reste en lice (R24)', () => {
+    expect(mineCallLabel(view({ turn: 1, eliminated: [true, false] }), 0).text).toBe('hors jeu');
   });
 
   it('dit hors jeu si éliminé sans slapIn', () => {

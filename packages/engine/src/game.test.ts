@@ -3,6 +3,7 @@ import { sanitizeOptions, DEFAULT_OPTIONS, OPTION_IDS, createGame, applyAction }
 import { createSeededRng } from './rng.js';
 import { IllegalActionError } from './types.js';
 import type { GameState } from './types.js';
+import { RETOURS_CLOS_APRES_POSES } from './rules.js';
 
 function twoPlayer(): GameState {
   // 2 joueurs, mains contrôlées : seat 0 = ['7S','8H'], seat 1 = ['9D','KS']
@@ -137,6 +138,25 @@ describe('applyAction slap — tap gagnant', () => {
     expect(step.state.eliminated[0]).toBe(false);
     expect(step.state.hands[0]!.length).toBeGreaterThan(0);
     expect(step.events.some((e) => e.type === 'slap-in')).toBe(true);
+  });
+  it('R24 bis — passé RETOURS_CLOS_APRES_POSES cartes posées, un éliminé ne revient plus', () => {
+    const s: GameState = {
+      ...twoPlayer(), playerCount: 3, pile: ['7H', '7S'], phase: 'tap-window' as const,
+      hands: [[], ['9D'], ['8C']], eliminated: [true, false, false], retard: [0, 0, 0],
+      poses: RETOURS_CLOS_APRES_POSES,
+    };
+    expect(() => applyAction(s, { type: 'slap' }, createSeededRng(1), 0)).toThrow(IllegalActionError);
+    // Une pose de moins : le retour est encore ouvert.
+    const avant = applyAction({ ...s, poses: RETOURS_CLOS_APRES_POSES - 1 }, { type: 'slap' }, createSeededRng(1), 0);
+    expect(avant.events.some((e) => e.type === 'slap-in')).toBe(true);
+  });
+  it('R24 bis — chaque carte posée compte, pose d\'office comprise ; un état sans compteur part de zéro', () => {
+    const s = twoPlayer();
+    expect(createGame({ playerCount: 2 }, createSeededRng(3)).poses).toBe(0);
+    const un = applyAction(s, { type: 'pose' }, createSeededRng(1), 0).state;
+    expect(un.poses).toBe(1);
+    const deux = applyAction(un, { type: 'timeout-pose' }, createSeededRng(1)).state;
+    expect(deux.poses).toBe(2);
   });
 });
 

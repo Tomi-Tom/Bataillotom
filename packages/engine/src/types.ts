@@ -101,6 +101,11 @@ export interface GameState {
   readonly seed: string;
   /** Compteur monotone (anti exactement-simultané). */
   readonly actionCount: number;
+  /**
+   * Cartes posées depuis la distribution (R24 bis). Absent d'un état sauvé
+   * avant le 13 novembre : on compte alors à partir de zéro.
+   */
+  readonly poses?: number;
 }
 
 export type Action =

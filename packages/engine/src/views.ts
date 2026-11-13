@@ -29,6 +29,8 @@ export interface GameView {
   readonly eliminated: readonly boolean[];
   readonly winner: number | null;
   readonly actionCount: number;
+  /** Cartes posées depuis la distribution (R24 bis). */
+  readonly poses: number;
 }
 
 /**
@@ -62,5 +64,6 @@ export function viewFor(state: GameState, seat: number): GameView {
     eliminated: state.eliminated,
     winner: state.winner,
     actionCount: state.actionCount,
+    poses: state.poses ?? 0,
   };
 }
