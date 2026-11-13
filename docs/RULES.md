@@ -17,8 +17,8 @@ répondre. Le dernier joueur avec des cartes gagne.
 1. À son tour, le joueur courant **pose** la carte du dessus de sa main sur le
    tas.
 2. **Si la carte est une figure** et que l'option `figuresPaient` est active, un
-   **défi** s'ouvre : le joueur suivant doit répondre (R14–R18). Par défaut, les
-   déclencheurs de tap sont désactivés pendant le défi (R18, D5) ; l'option
+   **défi** s'ouvre : le joueur suivant doit répondre (R14–R18). Par défaut (choix de Tom, 13 nov.),
+   on peut taper pendant le défi (R18, option `claqueEnDefi`, désactivable) ; l'option
    `claqueEnDefi` les réactive.
 3. **Sinon, on détecte les déclencheurs de tap** sur le tas (R7–R12).
    - S'il y en a au moins un, une **fenêtre de tap** s'ouvre (R13). Le premier
@@ -109,7 +109,7 @@ opaques, face cachée, et n'influencent aucun déclencheur.
   poser de figure, le challenger ramasse le tas (plus les cartes brûlées) et
   entame le tour suivant.
 - **R18** — **Taper pendant un défi** dépend de l'option `claqueEnDefi`
-  (désactivée par défaut, décision de Tom en attente) :
+  (activée par défaut depuis le 13 novembre, décision de Tom) :
   - **désactivée** (règle maison D5) : les déclencheurs ne sont pas évalués
     pendant un défi ; taper y est un faux tap (R21) ;
   - **activée** (usage courant) : chaque pose, défi compris, est évaluée. Un

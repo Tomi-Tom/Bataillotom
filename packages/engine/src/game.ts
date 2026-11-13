@@ -13,8 +13,9 @@ export const DEFAULT_OPTIONS: RoomOptions = {
   quatreMemes: false,
   slapIn: true,
   deuxJeux: false,
-  // En attente de la décision de Tom (audit des règles, n° 4 et n° 5).
-  claqueEnDefi: false,
+  // Tom, 13 nov. : on peut claquer pendant un défi, par défaut (option désactivable).
+  // « Qui rejoue après une fenêtre » attend encore sa décision.
+  claqueEnDefi: true,
   suivantApresFenetre: false,
 };
 
