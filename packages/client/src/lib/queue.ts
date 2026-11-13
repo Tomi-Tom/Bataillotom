@@ -456,8 +456,13 @@ export interface QueueSink {
    * appartient à la file, et à elle seule (audit table, § 1.3).
    */
   applyTruth: (view: GameView, timing?: TruthTiming) => void;
-  /** Joue un battement : la scène avance. */
-  playBeat: (beat: Beat) => void;
+  /**
+   * Joue un battement : la scène avance.
+   *
+   * `rattrapage` vaut vrai quand le battement est appliqué d'un coup par un
+   * effondrement, sans être étalé : il se montre, mais il ne sonne pas.
+   */
+  playBeat: (beat: Beat, rattrapage?: boolean) => void;
   /**
    * Signale que le récit a du retard.
    *
@@ -587,7 +592,7 @@ export function createDisplayQueue(
     const rest = beats;
     beats = [];
     holdingProtected = false;
-    for (const beat of rest) sink.playBeat(beat);
+    for (const beat of rest) sink.playBeat(beat, true);
     narrated = null;
     setLagging(false);
   };
