@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 
 import App from './App.js';
 import { applyZTokens } from './anim/tokens.js';
+import { qualite } from './lib/qualite/index.js';
+import { prechargerCartes } from './vestiaire/cartes.js';
 // Le cadre commun d'abord, la feuille du jeu ensuite : elle redéfinit les
 // quatre variables `--arcade-*` et doit donc venir après.
 import '@tombp/arcade/arcade.css';
@@ -10,6 +12,20 @@ import './styles.css';
 
 // La table des calques z, publiée en variables CSS avant le premier rendu.
 applyZTokens();
+
+/*
+ * Le palier de rendu : estimé tout de suite, mesuré une seconde et demie plus
+ * tard (le tableau se cuit pendant ce temps), surveillé ensuite. Un
+ * changement décidé par l'automatique attend que la table soit calme : aucune
+ * carte en vol, aucun gant en l'air.
+ */
+qualite({
+  estCalme: () => document.querySelector('.flight, .gant') === null,
+}).demarrer();
+
+// Les 32 faces et le dos, décodés d'avance : une claque ne construit plus
+// une figure de soixante chemins dans la même image (rapport de la DA).
+prechargerCartes();
 
 const container = document.getElementById('root');
 if (container === null) {

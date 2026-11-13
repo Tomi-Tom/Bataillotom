@@ -1,25 +1,22 @@
 /**
- * Une carte, dessinée.
+ * Une carte du Vestiaire : papier blanc, points ou figure imprimés, index de
+ * coin à l'encre de la table.
  *
- * Les anciens assets `public/cards/classic/*.webp`, hérités de Belotom, sont
- * abandonnés : le 9 de pique et le 10 de cœur y sont des pictogrammes
- * d'anneaux concentriques, sans index, sans chiffre, sans lettre. Pour
- * distinguer un 9 d'un 10 il fallait **compter les anneaux**, et le Roi était
- * une couronne rouge sans « R ». Dans un jeu qui est une comparaison de rangs
- * sous 300 ms, le temps de reconnaissance de la carte dépassait le temps de
- * réaction : on ne jouait plus au réflexe, on jouait à l'inventaire.
+ * Le dessin (points, As, figure en double tête) est une image SVG faite à la
+ * main, décodée d'avance (`vestiaire/cartes.ts`) : poser une figure au moment
+ * d'une claque ne coûte plus soixante chemins à construire. Les index restent
+ * en texte : nets à toute taille, et c'est eux qu'on lit.
  *
- * Ce qui les remplace tient en une règle : **l'index de rang occupe le centre
- * et plus de la moitié de la hauteur**, en noir ou en rouge selon l'enseigne ;
- * l'enseigne se réduit à un sigle en coin. Les règles disent que les enseignes
- * ne déclenchent jamais rien (R7–R12) — elles n'ont donc aucun droit au centre.
- *
- * Aucune image, aucun réseau, aucun préchargement : le rendu est du texte.
+ * L'index occupe un bon cinquième de la largeur : dans l'éventail du tas, une
+ * carte recouverte ne montre que sa marge gauche, et c'est là qu'on lit le
+ * rang d'un sandwich. Les enseignes ne déclenchent jamais rien (R7–R12) :
+ * elles restent petites, sous le rang.
  */
 
-import type { Card } from '@bataillotom/engine';
+import { rankOf, suitOf, type Card } from '@bataillotom/engine';
 
-import { cardName, isRedSuit, rankLabel, suitSymbol } from '../lib/table.js';
+import { cardName, isRedSuit, rankLabel } from '../lib/table.js';
+import { faceUrl, SUIT_PATHS } from '../vestiaire/cartes.js';
 
 interface CardFaceProps {
   card: Card;
@@ -30,32 +27,36 @@ interface CardFaceProps {
   className?: string;
 }
 
-export function CardFace({ card, armed = false, top = false, className = '' }: CardFaceProps) {
-  const red = isRedSuit(card);
+function Index({ card, corner }: { card: Card; corner: 'tl' | 'br' }) {
   const label = rankLabel(card);
   return (
+    <span className={`card__idx card__idx--${corner}`} aria-hidden="true">
+      <b className={`card__rank${label.length > 1 ? ' card__rank--wide' : ''}`}>{label}</b>
+      <svg className="card__suit" viewBox="0 0 20 20">
+        <path d={SUIT_PATHS[suitOf(card)]} />
+      </svg>
+    </span>
+  );
+}
+
+export function CardFace({ card, armed = false, top = false, className = '' }: CardFaceProps) {
+  const red = isRedSuit(card);
+  const rank = rankOf(card);
+  const figure = rank === 'J' || rank === 'Q' || rank === 'K';
+  return (
     <div
-      className={`card card--face${red ? ' card--red' : ''}${armed ? ' card--armed' : ''}${top ? ' card--top' : ''} ${className}`}
+      className={`card card--face${red ? ' card--red' : ''}${figure ? ' card--figure' : ''}${armed ? ' card--armed' : ''}${top ? ' card--top' : ''} ${className}`}
       role="img"
       aria-label={cardName(card)}
     >
-      <span className="card__corner card__corner--tl" aria-hidden="true">
-        {suitSymbol(card)}
-      </span>
-      <span
-        className={`card__index${label.length > 1 ? ' card__index--wide' : ''}`}
-        aria-hidden="true"
-      >
-        {label}
-      </span>
-      <span className="card__corner card__corner--br" aria-hidden="true">
-        {suitSymbol(card)}
-      </span>
+      <img className="card__art" src={faceUrl(card)} alt="" draggable={false} decoding="sync" />
+      <Index card={card} corner="tl" />
+      <Index card={card} corner="br" />
     </div>
   );
 }
 
-/** Un dos de carte. Sert à la main, aux brûlées et à la masse qui s'envole. */
+/** Un dos de carte : le maillot rayé de l'A.S. Cyrnos. Une seule image, partout. */
 export function CardBack({ className = '', muted = false }: { className?: string; muted?: boolean }) {
   return (
     <div

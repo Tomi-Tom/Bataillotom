@@ -315,14 +315,16 @@ export interface SeatIdentity {
 
 /** Les huit sièges, dans l'ordre. Huit teintes distinctes en luminance. */
 export const SEATS: readonly SeatIdentity[] = [
-  { seat: 0, color: '#3b82c4', shade: '#1d4c7a', ink: '#f2f8ff', name: 'Bleu', mark: 'A', motif: 'plein' },
-  { seat: 1, color: '#d94f3d', shade: '#8f2b1e', ink: '#fff3ef', name: 'Rouge', mark: 'B', motif: 'points' },
-  { seat: 2, color: '#e0a83a', shade: '#8d6413', ink: '#2a1d05', name: 'Ocre', mark: 'C', motif: 'rayures' },
-  { seat: 3, color: '#57b98a', shade: '#26714f', ink: '#042315', name: 'Menthe', mark: 'D', motif: 'quadrille' },
-  { seat: 4, color: '#a97ad0', shade: '#61397f', ink: '#f8f1ff', name: 'Prune', mark: 'E', motif: 'chevrons' },
-  { seat: 5, color: '#4ec5cf', shade: '#1d6f77', ink: '#042225', name: 'Lagune', mark: 'F', motif: 'anneau' },
-  { seat: 6, color: '#e07fae', shade: '#8a3560', ink: '#2c0a1a', name: 'Rose', mark: 'G', motif: 'croix' },
-  { seat: 7, color: '#9aa7b4', shade: '#4d5966', ink: '#0d1319', name: 'Ardoise', mark: 'H', motif: 'vagues' },
+  // Les huit maillots du vestiaire : couleurs de club, franches, lisibles sur
+  // le tableau blanc. Le motif reste la clé non colorée.
+  { seat: 0, color: '#F4C21B', shade: '#9c7a08', ink: '#1A1D21', name: 'Jaune', mark: 'A', motif: 'plein' },
+  { seat: 1, color: '#C7322B', shade: '#7d1d18', ink: '#FBFBF8', name: 'Rouge', mark: 'B', motif: 'rayures' },
+  { seat: 2, color: '#1F4FA0', shade: '#12305f', ink: '#FBFBF8', name: 'Bleu', mark: 'C', motif: 'points' },
+  { seat: 3, color: '#2E8B57', shade: '#1a5333', ink: '#FBFBF8', name: 'Vert', mark: 'D', motif: 'quadrille' },
+  { seat: 4, color: '#7B4BA6', shade: '#4a2b66', ink: '#FBFBF8', name: 'Violet', mark: 'E', motif: 'chevrons' },
+  { seat: 5, color: '#E8742A', shade: '#8f4413', ink: '#1A1D21', name: 'Orange', mark: 'F', motif: 'croix' },
+  { seat: 6, color: '#1595A3', shade: '#0c5a63', ink: '#FBFBF8', name: 'Turquoise', mark: 'G', motif: 'vagues' },
+  { seat: 7, color: '#B83A6E', shade: '#6e2141', ink: '#FBFBF8', name: 'Grenat', mark: 'H', motif: 'anneau' },
 ];
 
 /**
@@ -400,6 +402,8 @@ export const Z = {
   seats: 20,
   /** Ma bande. */
   mine: 30,
+  /** Le gant, l'empreinte et les éclats : au-dessus des sièges, sous les vols. */
+  claque: 45,
   /** Toute carte en vol entre une place et le tas : rien ne la recouvre. */
   flight: 50,
   /** Le bouton du son, en haut à droite partout. */

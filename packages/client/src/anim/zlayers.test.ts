@@ -32,6 +32,7 @@ describe('calques z', () => {
       'stage',
       'seats',
       'mine',
+      'claque',
       'flight',
       'sound',
       'over',

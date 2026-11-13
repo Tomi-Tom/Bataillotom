@@ -30,6 +30,8 @@ import { shouldResumeSeat, useStore, type Notice } from './lib/store.js';
 import { Home } from './screens/Home.js';
 import { Lobby } from './screens/Lobby.js';
 import { Table } from './screens/Table.js';
+import { Menu } from './components/Menu.js';
+import { Decor } from './decor/Decor.js';
 
 export default function App() {
   const route = useRoute();
@@ -224,6 +226,10 @@ export default function App() {
       */}
       <Rideau sens="ouverture" />
 
+      {/* Le vestiaire : carrelage, tableau tactique, lumière. Monté une fois,
+          sous tous les écrans : du salon à la table, il ne bouge pas. */}
+      <Decor />
+
       {/*
         Les écrans se remplacent en fondu, jamais en coup sec. Le `mode="wait"`
         ferme le sortant avant d'ouvrir l'entrant : sans lui, deux écrans
@@ -247,6 +253,7 @@ export default function App() {
       <Notices />
       {/* Le bouton vient du paquet : en haut à droite, partout, toujours. */}
       <SoundToggle />
+      <Menu atTable={seat !== null} />
 
       <AnimatePresence>
         {!connected && (

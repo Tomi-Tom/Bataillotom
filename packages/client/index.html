@@ -9,25 +9,23 @@
       le navigateur borde la page de noir et le tapis s'arrête à mi-chemin.
     -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#08180e" />
+    <meta name="theme-color" content="#d9dcd3" />
     <title>Bataillotom — bataille corse en ligne</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 
     <!--
-      La typographie du bar (tâche 5.2) : Bebas Neue pour l'enseigne, Inter
-      Tight pour le texte, Space Mono pour les chiffres, Playfair Display pour
-      le rang des cartes. Elle est demandée ici et non dans `styles.css` : un
-      `@import url(…)` placé après `@import 'tailwindcss'` arrive, une fois
-      Tailwind dépilé, après des milliers de règles — l'optimiseur CSS le
-      signale puis le jette, et les quatre familles retombent en silence sur
-      Impact, system-ui, monospace et Georgia. `display=swap` pour que le texte
-      existe avant la police : un jeu de réflexe ne s'ouvre pas sur du blanc.
+      La typographie du vestiaire : Graduate pour le flocage et la feuille de
+      match, Permanent Marker pour le feutre du coach, Public Sans pour le
+      texte, les chiffres et le rang des cartes. Demandée ici et non dans
+      `styles.css` : un `@import url(…)` placé après `@import 'tailwindcss'`
+      est jeté par l'optimiseur. `display=swap` : le texte existe avant la
+      police.
     -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&amp;family=Inter+Tight:wght@400;600;700&amp;family=Space+Mono:wght@400;700&amp;family=Playfair+Display:wght@700&amp;display=swap"
+      href="https://fonts.googleapis.com/css2?family=Graduate&amp;family=Permanent+Marker&amp;family=Public+Sans:wght@500;600;700;800;900&amp;display=swap"
     />
   </head>
   <body>

@@ -25,6 +25,8 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { GameView } from '@bataillotom/engine';
 
 import { SHAKE_MS } from '../anim/tokens.js';
+import { Claque } from '../components/Claque.js';
+import { Enseigne } from '../components/Enseigne.js';
 import { FlightLayer } from '../components/FlightLayer.js';
 import { GameOver } from '../components/GameOver.js';
 import { MyBand } from '../components/MyBand.js';
@@ -34,6 +36,7 @@ import { VerdictLane } from '../components/VerdictLane.js';
 import { leaveTable, pose, rematch, slap } from '../lib/actions.js';
 import { medianRtt } from '../lib/clock.js';
 import { cardsInPlay, opponentOrder } from '../lib/table.js';
+import { publierScene } from '../decor/scene.js';
 import { nameOfSeat, useStore } from '../lib/store.js';
 
 interface TableProps {
@@ -114,6 +117,8 @@ export function Table({ view, seat }: TableProps) {
       // Une touche maintenue ne mitraille pas le serveur : R21 brûlerait une
       // carte à chaque répétition.
       if (event.repeat) return;
+      // Menu ouvert : le clavier lui appartient.
+      if (document.querySelector('.fenetre') !== null) return;
       const target = event.target;
       if (target instanceof HTMLElement) {
         const tag = target.tagName;
@@ -149,6 +154,29 @@ export function Table({ view, seat }: TableProps) {
     return () => clearTimeout(timer);
   }, [shakeKey]);
 
+  /* --- Ce que le tableau doit savoir : où est le tas, qui a la main --- */
+  const activeSeat =
+    view.phase === 'over' ? null : view.phase === 'defi' ? view.defiSeat : view.phase === 'pose' ? view.turn : null;
+  useEffect(() => {
+    const publier = (): void => {
+      const box = pileNode.current?.getBoundingClientRect();
+      const tas = box === undefined || box.width === 0 ? null : { x: box.left, y: box.top, w: box.width, h: box.height };
+      const a = activeSeat === null ? null : (seatNodes.current.get(activeSeat)?.getBoundingClientRect() ?? null);
+      publierScene({ tas, actif: a === null ? null : { x: a.left + a.width / 2, y: a.top + a.height / 2 } });
+    };
+    publier();
+    const node = pileNode.current;
+    window.addEventListener('resize', publier);
+    const observer = typeof ResizeObserver === 'undefined' || node === null ? null : new ResizeObserver(publier);
+    if (node !== null) observer?.observe(node);
+    return () => {
+      window.removeEventListener('resize', publier);
+      observer?.disconnect();
+    };
+  }, [activeSeat]);
+  // En quittant la table, le tableau reprend le rond central par défaut.
+  useEffect(() => () => publierScene({ tas: null, actif: null }), []);
+
   return (
     <div
       ref={zincRef}
@@ -165,6 +193,9 @@ export function Table({ view, seat }: TableProps) {
         et poser la carte du dessus quand c’est votre tour. Le tas, le feutre et
         la bande du bas sont aussi des zones de tap.
       </p>
+
+      {/* Le panneau du quatrième arbitre, dans le coin : rouge, vert, ambre. */}
+      <Enseigne view={view} stage={stage} seat={seat} />
 
       <SeatStrip
         view={view}
@@ -220,6 +251,8 @@ export function Table({ view, seat }: TableProps) {
         onPose={pose}
         register={registerMine}
       />
+
+      <Claque seatRect={seatRect} pileRect={pileRect} tableRef={zincRef} />
 
       <FlightLayer
         stage={stage}

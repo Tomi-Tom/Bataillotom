@@ -36,7 +36,6 @@ import {
   CAPTURE_MAX_BACKS,
   CAPTURE_MS,
   CAPTURE_STAGGER_MS,
-  PALM_MS,
   PILE_SETTLE_MS,
   RING_CLOSE_MS,
   SPRING,
@@ -49,11 +48,14 @@ import { poseOrigin, type Box } from '../lib/flight.js';
 import { setPressFeedback } from '../lib/pressFeedback.js';
 import type { Stage, StageDefi } from '../lib/queue.js';
 import { cardsWord, centerCall, rankName } from '../lib/table.js';
+import { Plot } from '../vestiaire/objets.js';
 import { CardBack, CardFace } from './CardFace.js';
 import { CountRoll } from './CountRoll.js';
 
 /** Cartes du tas montrées de face. Le sandwich et la suite en demandent 3. */
 const FAN = 3;
+/** Cartes enfouies dessinées en désordre sous l'éventail. */
+const BURIED_SHOWN = 6;
 /** Au-delà, les brûlées deviennent un compteur. */
 const MAX_BURNED = 6;
 
@@ -186,7 +188,12 @@ export function PileStage({
             locked={false}
           />
 
-          <motion.div className="pile__fan" animate={settle}>
+          <motion.div
+            className="pile__fan"
+            animate={settle}
+            // Le tas monte d'autant que sa tranche s'épaissit.
+            style={{ top: `${String(-Math.min(Math.ceil(buried / 2), 14) * 1.6)}px` }}
+          >
             {/* Les cartes enfouies : une épaisseur sous l'éventail, une tranche
                 par carte. Leurs « liserés » de 4 px sur toute la hauteur de la
                 carte faisaient une barre sombre de 738 px en 1920, détachée du
@@ -194,6 +201,25 @@ export function PileStage({
             {buried > 0 && (
               <span className="pile__depth" style={{ boxShadow: depthShadow(buried) }} aria-hidden="true" />
             )}
+
+            {/* Le dessous du tas, en désordre : les six dernières cartes
+                enfouies, chacune à sa place tirée d'elle-même — stable, rien
+                ne tremble d'un rendu à l'autre. Des dos de face cachée par
+                l'éventail : on ne voit que leurs bords qui dépassent. */}
+            {cards.slice(Math.max(0, windowStart - BURIED_SHOWN), windowStart).map((card, index, all) => {
+              const position = windowStart - all.length + index;
+              const m = messOf(card, position);
+              return (
+                <span
+                  key={`b${String(position)}-${card}`}
+                  className="pile__buried"
+                  style={{ transform: `translate(${m.x.toFixed(1)}%, ${m.y.toFixed(1)}%) rotate(${m.r.toFixed(1)}deg)` }}
+                  aria-hidden="true"
+                >
+                  <CardFace card={card} />
+                </span>
+              );
+            })}
 
             {fanned.map((card, index) => {
               const position = windowStart + index;
@@ -219,7 +245,7 @@ export function PileStage({
                 le tas garde sa place (audit table, § 3 et 4.2). */}
             {cards.length === 0 && (
               <div className="pile__empty" aria-hidden="true">
-                <span>tas vide</span>
+                <span>rond central</span>
               </div>
             )}
           </motion.div>
@@ -228,20 +254,7 @@ export function PileStage({
               parti ». Toujours présente, animée sans React (`pressFeedback`). */}
           <span ref={waveRef} className="press-wave" aria-hidden="true" />
 
-          {/* L'empreinte de la paume, sur son propre tas raflé seulement : la
-              trace de la main qu'on vient d'abattre sur le comptoir. */}
-          <AnimatePresence>
-            {stage.capture !== null && stage.capture.winner === seat && (
-              <motion.span
-                key={stage.capture.key}
-                className="palm"
-                initial={{ opacity: 0.5, scale: 0.7 }}
-                animate={{ opacity: 0, scale: 1.15 }}
-                transition={{ duration: PALM_MS / 1000, ease: 'easeOut' }}
-                aria-hidden="true"
-              />
-            )}
-          </AnimatePresence>
+          {/* L'empreinte du gant vit dans la couche de la claque (`Claque`). */}
 
         </div>
       </div>
@@ -267,6 +280,20 @@ function tiltOf(card: Card): number {
   let h = 0;
   for (const ch of card) h = (h * 31 + ch.charCodeAt(0)) % 997;
   return Number(((((h % 100) / 100 - 0.5) * 2 * CARD_TILT_MAX_DEG).toFixed(2)));
+}
+
+/**
+ * Le désordre d'une carte enfouie, tiré de la carte et de sa place : décalage
+ * en pourcentage de la carte (±15 % / ±9 %), rotation ±9°. Stable par
+ * construction, comme `tiltOf`.
+ */
+export function messOf(card: Card, position: number): { x: number; y: number; r: number } {
+  let h = position * 131 + 7;
+  for (const ch of card) h = (h * 31 + ch.charCodeAt(0)) % 100003;
+  const a = (h % 997) / 997;
+  const b = ((h * 7) % 991) / 991;
+  const c = ((h * 13) % 983) / 983;
+  return { x: (a - 0.5) * 30, y: (b - 0.5) * 18, r: (c - 0.5) * 18 };
 }
 
 function PileCard({
@@ -356,6 +383,7 @@ function PileCard({
  * diamètre en 1920, au-delà du bas de l'écran (audit table, § 2.1).
  */
 export function ringPath(width: number, height: number, inset = 3, radius = 18): string {
+  // Un trait de feutre autour du tas : coins très arrondis, à la main.
   const l = inset;
   const t = inset;
   const r = Math.max(l, width - inset);
@@ -466,7 +494,7 @@ function RingSvg({
     return () => cancelAnimationFrame(frame);
   }, [deadline, durationMs, offset, size]);
 
-  const d = size === null ? '' : ringPath(size.w, size.h);
+  const d = size === null ? '' : ringPath(size.w, size.h, 6, Math.min(size.w, size.h) * 0.32);
   return (
     <svg
       ref={svgRef}
@@ -511,14 +539,15 @@ function PileCount({ count }: { count: number }) {
  * plutôt que 24 éléments : rien de plus à animer quand le tas bouge.
  */
 export function depthShadow(buried: number): string {
-  const layers = Math.min(buried, 24);
+  // Une tranche par paire de cartes, jusqu'à quatorze : le tas monte.
+  const layers = Math.min(Math.ceil(buried / 2), 14);
   const parts: string[] = [];
   for (let k = 1; k <= layers; k++) {
-    const x = (-k * 1.1).toFixed(1);
-    const y = (k * 1.5).toFixed(1);
+    const x = (-k * 0.8).toFixed(1);
+    const y = (k * 1.6).toFixed(1);
     parts.push(`${x}px ${y}px 0 0 ${k % 2 === 0 ? 'var(--depth-edge)' : 'var(--depth-line)'}`);
   }
-  parts.push(`${(-layers * 1.1 - 2).toFixed(1)}px ${(layers * 1.5 + 8).toFixed(1)}px 18px -6px rgb(2 8 5 / 0.7)`);
+  parts.push(`${(-layers * 0.8 - 8).toFixed(1)}px ${(layers * 1.6 + 12).toFixed(1)}px 20px -6px rgb(30 30 25 / 0.42)`);
   return parts.join(', ');
 }
 
@@ -588,9 +617,16 @@ function DefiMark({ defi }: { defi: StageDefi }) {
               key={index}
               className={`defi__pip${spent ? ' defi__pip--spent' : ''}`}
               initial={{ scale: 0.4, opacity: 0 }}
-              animate={{ scale: spent ? 0.55 : 1, opacity: spent ? 0.3 : 1 }}
+              // Un essai raté : le plot tombe sur le côté et reste là, couché.
+              animate={
+                spent
+                  ? { scale: 0.9, opacity: 0.5, rotate: 74, x: 6, y: 5 }
+                  : { scale: 1, opacity: 1, rotate: 0, x: 0, y: 0 }
+              }
               transition={{ ...SPRING.badge, delay: (index * 40) / 1000 }}
-            />
+            >
+              <Plot />
+            </motion.span>
           );
         })}
       </span>

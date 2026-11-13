@@ -1,113 +1,95 @@
 @import 'tailwindcss';
 
-/* Quatre familles, une voix. Bebas Neue est l'enseigne au néon : condensée,
-   capitales seulement, elle ne sert qu'aux quatre endroits où le jeu hausse la
-   voix. Inter Tight parle. Space Mono compte — les chiffres de ce jeu sont des
-   millisecondes, ils doivent s'aligner. Playfair Display porte le rang des
-   cartes, et c'est sa seule raison d'être ici : un roi de pique gravé, pas un
-   caractère d'interface.
+/* Trois familles, une voix (direction « Le Vestiaire »). Graduate est le
+   flocage des maillots et la feuille de match. Permanent Marker est le feutre
+   du coach : les noms au tableau, ATTENDEZ et TAPEZ !. Public Sans parle et
+   compte, chiffres tabulaires compris, et porte le rang des cartes.
 
-   Elles sont demandées depuis `index.html`, pas d'ici. Un `@import` doit
-   précéder toute règle ; `@import 'tailwindcss'` est dépilé sur place en
-   milliers de règles, donc un `@import url(…)` écrit ici se retrouve après
-   elles, et l'optimiseur le supprime sans rien casser d'autre que la
-   typographie — la feuille livrée n'a porté ni `@import` ni `@font-face`
-   pendant tout le temps où cette ligne était ici. Le `<link>` du HTML ne peut
-   ni être réordonné ni disparaître, et le navigateur le découvre avant même
-   d'avoir lu cette feuille. */
+   Elles sont demandées depuis `index.html`, pas d'ici : un `@import url(…)`
+   placé après `@import 'tailwindcss'` arrive après des milliers de règles et
+   l'optimiseur le jette (voir `styles.fonts.test.ts`). */
 
 /**
- * Bataillotom — direction artistique.
+ * Bataillotom — direction artistique « Le Vestiaire ».
  *
- * La bataille corse se joue sur la table de la cuisine : un feutre vert usé,
- * une lampe au-dessus, des parties qui s'emballent. Une seule règle de
- * composition, et elle vient du gameplay : **le tas est le centre optique**.
- * Tout ce qui n'est pas le tas est plus sombre, plus petit, plus calme.
+ * Mi-temps au stade du village. Le coach est sorti ; on joue sur son tableau
+ * tactique posé à plat sur le carrelage. Le décor (carrelage, tableau,
+ * lumière) est peint au canvas par `decor/` et vit sous tous les écrans ; ce
+ * fichier habille ce qui est posé dessus. Une règle de composition, venue du
+ * gameplay : **le tas est le centre optique**, au milieu du rond central.
  *
  * Deux invariants de mouvement, valables partout dans ce fichier :
  *
- *  1. on n'anime que `transform` et `opacity`. Aucune propriété qui déclenche
- *     un recalcul de mise en page — une seule image sautée pendant une fenêtre
- *     de tap coûte 16 ms à un joueur ;
+ *  1. on n'anime que `transform` et `opacity` ;
  *  2. rien ne change de taille ni de position pendant une fenêtre de tap.
- *     Seuls la couleur, l'ombre et l'anneau bougent.
+ *
+ * Les paliers de rendu (`data-palier` sur la racine : bas, moyen, haut) ne
+ * changent que des effets — ombres, vapeur, matériel qui rebondit —, jamais
+ * la mise en page. Le mouvement réduit (`data-mouvement="reduit"`, ou la
+ * préférence du système) est un axe à part.
  */
 
 @theme {
-  --font-display: 'Bebas Neue', 'Impact', sans-serif;
-  --font-sans: 'Inter Tight', ui-rounded, 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'Space Mono', ui-monospace, SFMono-Regular, monospace;
-  --font-card: 'Playfair Display', Georgia, serif;
+  --font-display: 'Graduate', 'Rockwell', Georgia, serif;
+  --font-sans: 'Public Sans', ui-sans-serif, 'Segoe UI', system-ui, sans-serif;
+  --font-marker: 'Permanent Marker', 'Comic Sans MS', cursive;
+  --font-mono: 'Public Sans', ui-sans-serif, system-ui, sans-serif;
+  --font-card: 'Public Sans', Arial, sans-serif;
 
-  /* Le zinc du comptoir, dans l'ombre. Fini le feutre vert : il disait « jeu
-     de cartes » en général, jamais celui-ci. Le vert reste, mais comme accent
-     de vert-de-gris (`--color-verdigris`), jamais comme fond. */
-  --color-zinc-900: #1a1614;
-  --color-zinc-800: #241d19;
-  --color-zinc-700: #2e251f;
-  --color-zinc-600: #3d3229;
-  --color-zinc-500: #4a3d31;
+  /* Les encres du tableau tactique. */
+  --color-tableau: #eef0ec;
+  --color-carrelage: #d9dcd3;
+  --color-feutre-bleu: #1f4fa0;
+  --color-feutre-rouge: #c7322b;
+  --color-feutre-vert: #2e8b57;
+  --color-encre: #1a1d21;
+  --color-plot: #e8742a;
+  --color-carton: #f4c21b;
+  --color-alu: #b7bcbf;
+  --color-casier: #a9ccc1;
+  --color-papier: #fbfbf8;
 
-  --color-surface-1: #17130f;
-  --color-surface-2: #1f1913;
-  --color-surface-3: #2a221a;
+  --color-ink-hi: #1a1d21;
+  --color-ink-mid: #3d434a;
+  --color-ink-lo: #6b737b;
 
-  --color-ink-hi: #f2ece2;
-  --color-ink-mid: #c9bcab;
-  --color-ink-lo: #8f8172;
-
-  /* L'enseigne. Un seul accent pour tout le jeu — ce qui compte est orange,
-     le reste ne l'est pas. */
-  --color-neon: #e8613c;
-  --color-neon-hi: #ff8560;
-  --color-verdigris: #4fa8a0;
-  --color-good: #4fa8a0;
-  --color-warn: #e8a13a;
-  --color-bad: #e0503f;
-
-  --color-paper: #ede4d3;
-  --color-suit-red: #c8302c;
-  --color-suit-black: #241d19;
+  --color-good: #2e8b57;
+  --color-warn: #e8742a;
+  --color-bad: #c7322b;
+  --color-suit-red: #c7322b;
+  --color-suit-black: #1a1d21;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Le cadre commun (`@tombp/arcade`) n'écrit aucune couleur en dur : il lit
-     ces quatre variables, et c'est ainsi qu'il porte la couleur du jeu et pas
-     celle du hub. */
-  --arcade-encre: var(--color-ink-mid);
-  --arcade-fond: rgb(255 255 255 / 0.05);
-  --arcade-trait: var(--border-subtle);
-  --arcade-accent: var(--color-neon);
-  --arcade-fond-sur-accent: var(--color-zinc-900);
+  /* Le cadre commun (`@tombp/arcade`) lit ces variables. */
+  --arcade-encre: var(--color-encre);
+  --arcade-fond: rgb(255 255 255 / 0.7);
+  --arcade-trait: rgb(26 29 33 / 0.22);
+  --arcade-accent: var(--color-feutre-rouge);
+  --arcade-fond-sur-accent: #fff;
 
-  --border-subtle: rgb(255 255 255 / 0.09);
-  --border-strong: rgb(255 255 255 / 0.18);
-  --glass: rgb(9 20 14 / 0.78);
+  --trait: rgb(26 29 33 / 0.18);
+  --ombre-1: 0 2px 3px rgb(30 30 25 / 0.35);
+  --ombre-2: -8px 14px 22px -8px rgb(30 30 25 / 0.45);
+  --ombre-objet: -6px 10px 14px rgb(30 30 25 / 0.38);
 
-  --shadow-card: 0 1px 2px rgb(2 8 5 / 0.5), 0 8px 18px -8px rgb(2 8 5 / 0.7);
-  --shadow-lift: 0 8px 14px rgb(2 8 5 / 0.4), 0 26px 48px -16px rgb(2 8 5 / 0.75);
-  --shadow-panel: 0 2px 4px rgb(0 0 0 / 0.35), 0 22px 48px -24px rgb(0 0 0 / 0.8);
+  /* L'échelle des objets : 1 en 1080 de haut (publiée par le décor). */
+  --k: 1;
 
-  /* La carte : 45 % plus large qu'avant. On lit un rang, on ne l'inventorie pas. */
   --card-w: min(21vh, 152px);
   --card-h: calc(var(--card-w) * 1.42);
-  /* Décalage de l'éventail : 48 % de la largeur visible par carte couverte,
-     contre 15 % auparavant. On demande au joueur de reconnaître un motif à
-     trois termes : il faut que trois termes soient lisibles. */
-  --fan-gap: calc(var(--card-w) * -0.52);
+  /* L'éventail : 45 % de chaque carte recouverte reste visible, de quoi
+     lire l'index de coin et les points du bord. */
+  --fan-gap: calc(var(--card-w) * -0.55);
 
-  /* Les bandes du centre, réservées une fois pour toutes (audit table, § 4.1).
-     Le verdict a sa hauteur réelle : un badge de 88 px dans une bande de 62
-     poussait tout le tas de 31 px vers le haut, sur les sièges. */
   --lane-h: 92px;
   --call-h: 2rem;
-  /* La ligne du défi, au-dessus du tas. */
   --mark-h: 1.7rem;
-  /* Le plafond de la carte du tas. Au-delà, une carte à jouer devient une
+  /* Plafond de la carte du tas : une carte posée sur un tableau, pas une
      affiche. */
-  --card-max: 520px;
+  --card-max: min(250px, 23.5vh);
 }
 
 * {
@@ -124,20 +106,13 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   color: var(--color-ink-hi);
-  background: var(--color-zinc-900);
+  background: #9aa096;
   -webkit-font-smoothing: antialiased;
   overscroll-behavior: none;
-  /* Le tas se frappe : la sélection de texte n'a rien à faire là. */
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
-  /*
-   * `manipulation` : le navigateur cesse d'attendre un second tap pour décider
-   * s'il doit zoomer. Ce jeu demande littéralement de frapper l'écran vite et
-   * deux fois de suite — sans cette ligne, une paire suivie d'une autre paire
-   * agrandit la page en pleine manche, et le tas sort du champ. C'était posé
-   * sur le seul tas ; ça doit l'être partout, puisque tout le feutre tape.
-   */
+  /* Pas d'attente d'un double tap pour zoomer : ce jeu se frappe vite. */
   touch-action: manipulation;
   -webkit-touch-callout: none;
 }
@@ -161,12 +136,11 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-neon);
-  outline-offset: 2px;
+  outline: 3px solid var(--color-feutre-bleu);
+  outline-offset: 3px;
 }
 
 .tnum {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -184,23 +158,12 @@ button:disabled {
 
 .app {
   position: relative;
-  /* Répété ici : certains navigateurs ignorent `touch-action` posé sur `body`. */
   touch-action: manipulation;
   height: 100%;
-  /*
-   * La barre d'adresse d'un téléphone se rétracte et revient. `100%` se règle
-   * sur la fenêtre au chargement, pas sur celle du moment : la bande du bas —
-   * celle qui pose la carte — finissait derrière la barre du navigateur.
-   * `dvh` suit le mouvement ; `100%` reste en repli.
-   */
   height: 100dvh;
+  overflow: hidden;
 }
 
-/*
- * Le conteneur de transition d'écran : il occupe toute la place et laisse le
- * feutre remplir. L'opacité seule est animée — jamais la taille, jamais la
- * position, pour ne pas perturber la mise en page pendant le fondu.
- */
 .app__screen {
   position: absolute;
   inset: 0;
@@ -210,92 +173,352 @@ button:disabled {
 }
 
 /* ------------------------------------------------------------------ */
-/* Le zinc                                                             */
+/* Le décor : carrelage, tableau, lumière, matériel                    */
 /* ------------------------------------------------------------------ */
 
-.zinc {
-  position: relative;
-  min-height: 100%;
-  background:
-    radial-gradient(115% 78% at 50% 40%, var(--color-zinc-500) 0%, var(--color-zinc-700) 46%, var(--color-zinc-900) 100%);
+.decor {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--color-carrelage);
 }
 
-/**
- * `neon-buzz` — l'enseigne du bar, qui grésille quand la fenêtre s'ouvre.
- *
- * Le seul évènement du jeu qui teinte l'écran entier, et il ne teinte rien
- * d'autre : une fenêtre de tap ouverte. La lueur est orange, posée en haut
- * comme une enseigne au-dessus du comptoir, et elle a le clignotement irrégulier
- * d'un tube fatigué. Aucune taille, aucune position ne bouge — la règle du jeu
- * (« rien ne change de taille ni de position pendant une fenêtre de tap ») tient :
- * seule l'opacité d'un calque déjà présent varie.
- */
-@keyframes neon-buzz {
-  0%, 92%, 100% { opacity: 1; }
-  94% { opacity: 0.85; }
-  96% { opacity: 1; }
-  98% { opacity: 0.9; }
-}
-
-.zinc--neon::after {
-  background-image:
-    radial-gradient(ellipse at 50% 20%, rgb(232 97 60 / 0.16), transparent 65%),
-    radial-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px);
-  /* La lueur couvre, le grain se répète : sans cette ligne, `background-size`
-     de la règle de base (4 px) carrelait aussi l'enseigne. */
-  background-size: cover, 4px 4px;
-  animation: neon-buzz 2400ms ease-in-out infinite;
-  transition: background 80ms ease-out;
-}
-
-.zinc::after {
-  content: '';
+.decor__tex,
+.decor__gl {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  background-image: radial-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px);
-  background-size: 4px 4px;
+  width: 100%;
+  height: 100%;
+}
+
+.decor__gl {
+  display: none;
+}
+
+[data-palier='haut'][data-decor='gl'] .decor__gl {
+  display: block;
+}
+
+[data-palier='haut'][data-decor='gl'] .decor__tex {
+  display: none;
+}
+
+/* La vapeur des douches, qui dérive depuis la droite : Splendide seulement. */
+.decor__vapeur {
+  display: none;
+}
+
+[data-palier='haut'] .decor__vapeur {
+  display: block;
+}
+
+.decor__vapeur i {
+  position: absolute;
+  width: 36vw;
+  height: 40vh;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.26), rgb(255 255 255 / 0));
+  animation: vapeur 14s linear infinite;
+}
+
+.decor__vapeur i:nth-child(1) { left: 78vw; top: 55vh; }
+.decor__vapeur i:nth-child(2) { left: 83vw; top: 18vh; animation-delay: -5s; animation-duration: 18s; }
+.decor__vapeur i:nth-child(3) { left: 73vw; top: 80vh; animation-delay: -9s; }
+
+@keyframes vapeur {
+  from { transform: translate(10vw, 0) scale(0.8); opacity: 0; }
+  20% { opacity: 1; }
+  to { transform: translate(-47vw, -15vh) scale(1.4); opacity: 0; }
+}
+
+[data-mouvement='reduit'] .decor__vapeur i {
+  animation: none;
   opacity: 0.6;
 }
 
-/* `false-tap-burn` — 90 ms. Le SEUL évènement du jeu qui secoue l'écran,
-   parce que c'est le seul qui coûte une carte par la faute du joueur. */
-@keyframes zinc-shake {
-  0% { transform: translate3d(0, 0, 0); }
-  25% { transform: translate3d(-6px, 1px, 0); }
-  55% { transform: translate3d(5px, -1px, 0); }
-  80% { transform: translate3d(-2px, 0, 0); }
-  100% { transform: translate3d(0, 0, 0); }
+.decor__objet {
+  position: absolute;
+  display: block;
+  filter: drop-shadow(-3px 5px 3px rgb(30 30 25 / 0.3));
 }
 
-.zinc--shake {
-  animation: zinc-shake 90ms ease-out;
+.decor__objet svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Le matériel n'apparaît qu'autour de la table et du salon : l'accueil a
+   ses propres murs, opaques. */
+.decor__objet--feutre { left: 30vw; top: calc(10.5vh); width: calc(120px * var(--k)); height: calc(46px * var(--k)); rotate: -14deg; }
+.decor__objet--marqueur { right: 9vw; top: 2.5vh; width: calc(170px * var(--k)); height: calc(70px * var(--k)); rotate: -12deg; }
+.decor__objet--chrono { left: 17.5vw; top: 58vh; width: calc(110px * var(--k)); height: calc(128px * var(--k)); }
+.decor__objet--sifflet { right: 17vw; bottom: 16vh; width: calc(110px * var(--k)); height: calc(70px * var(--k)); rotate: 18deg; }
+
+@media (max-width: 640px) {
+  .decor__objets {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------------------ */
-/* Éléments communs                                                    */
+/* Le panneau LED du quatrième arbitre                                 */
 /* ------------------------------------------------------------------ */
 
-.panel {
+.led-panneau {
   position: relative;
-  z-index: 1; /* ordre interne : au-dessus du décor de l'accueil */
-  background: var(--glass);
-  border: 1px solid var(--border-subtle);
-  border-radius: 22px;
-  box-shadow: var(--shadow-panel);
-  backdrop-filter: blur(10px);
+  display: grid;
+  place-items: center;
+  width: calc(300px * var(--k));
+  height: calc(128px * var(--k));
+  overflow: hidden;
+  background: #15171a;
+  border: calc(6px * var(--k)) solid #2b2f33;
+  border-radius: calc(10px * var(--k));
+  box-shadow: -8px 14px 20px rgb(0 0 0 / 0.45);
 }
 
-.section-title {
+/* Les lettres tramées en diodes : un masque de points sur un texte plein. */
+.led-panneau__mot {
+  grid-area: 1 / 1;
+  font: 900 calc(46px * var(--k)) / 1 var(--font-sans);
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  -webkit-mask: radial-gradient(circle, #000 1.9px, transparent 2.3px) 0 0 / 5px 5px;
+  mask: radial-gradient(circle, #000 1.9px, transparent 2.3px) 0 0 / 5px 5px;
+}
+
+.led-panneau::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle, rgb(255 255 255 / 0.05) 1.9px, transparent 2.3px) 0 0 / 5px 5px;
+  pointer-events: none;
+}
+
+.led-panneau__poignee {
+  position: absolute;
+  bottom: -2px;
+  left: 50%;
+  width: calc(46px * var(--k));
+  height: calc(12px * var(--k));
+  margin-left: calc(-23px * var(--k));
+  background: #2b2f33;
+  border-radius: 4px 4px 0 0;
+}
+
+.led-panneau--rouge .led-panneau__mot { color: #ff3b2f; text-shadow: 0 0 10px rgb(255 59 47 / 0.6); }
+.led-panneau--vert .led-panneau__mot { color: #3dff6a; font-size: calc(60px * var(--k)); text-shadow: 0 0 12px rgb(61 255 106 / 0.7); }
+.led-panneau--ambre .led-panneau__mot { color: #ffb02e; text-shadow: 0 0 10px rgb(255 176 46 / 0.55); }
+
+.enseigne {
+  position: fixed;
+  top: calc(1.4vh + env(safe-area-inset-top));
+  left: calc(1.4vw + env(safe-area-inset-left));
+  z-index: var(--z-seats);
+  pointer-events: none;
+  transform-origin: 50% 100%;
+}
+
+@media (max-width: 899px) {
+  /* Au téléphone, le mot du centre suffit ; le panneau prendrait la place
+     des sièges. */
+  .enseigne:not(.enseigne--salon) {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Le sifflet du menu, et le bouton du son                             */
+/* ------------------------------------------------------------------ */
+
+.sound {
+  position: fixed;
+  top: calc(0.6rem + env(safe-area-inset-top));
+  right: calc(0.6rem + env(safe-area-inset-right));
+  z-index: var(--z-sound);
+}
+
+.sound {
+  display: flex;
+  gap: 0.45rem;
+}
+
+/* Le son et l'ambiance : deux pastilles blanches cerclées de feutre noir,
+   comme les aimants du tableau. */
+.sound .arcade-son-bouton,
+.sound button {
+  color: var(--color-encre);
+  background: rgb(251 251 248 / 0.92);
+  border: 2px solid var(--color-encre);
+  box-shadow: var(--ombre-objet);
+}
+
+.sound .arcade-son-bouton[aria-pressed='true'] {
+  color: #fff;
+  background: var(--color-plot);
+}
+
+.menu-bouton {
+  position: fixed;
+  top: calc(0.6rem + env(safe-area-inset-top));
+  right: calc(6.8rem + env(safe-area-inset-right));
+  z-index: var(--z-sound);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  background: rgb(251 251 248 / 0.92);
+  border: 2px solid var(--color-encre);
+  border-radius: 999px;
+  box-shadow: var(--ombre-objet);
+}
+
+.menu-bouton svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ------------------------------------------------------------------ */
+/* Les fenêtres : la planchette du coach                               */
+/* ------------------------------------------------------------------ */
+
+.planchette {
+  position: relative;
+  padding: 2.6rem 1.8rem 1.6rem;
+  color: var(--color-encre);
+  background: var(--color-papier);
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 14px #8b6a45,
+    -14px 20px 30px 12px rgb(0 0 0 / 0.4);
+}
+
+.planchette__pince {
+  position: absolute;
+  top: -22px;
+  left: 50%;
+  width: 9rem;
+  height: 3.2rem;
+  margin-left: -4.5rem;
+  background: linear-gradient(#c9ced1, #8e9599);
+  border-radius: 10px;
+  box-shadow: 0 6px 8px rgb(0 0 0 / 0.35);
+}
+
+.planchette__titre,
+.home__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 3.6vh, 2.9rem);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--color-feutre-bleu);
+}
+
+.planchette__titre-2 {
   margin: 0 0 0.5rem;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--color-ink-lo);
+  font-weight: 800;
 }
 
-/* Tout bouton fait au moins une pulpe de pouce de haut. */
+.planchette__note {
+  margin: 0.6rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--color-ink-mid);
+}
+
+.planchette__feutre,
+.feuille__feutre {
+  font-family: var(--font-marker);
+  font-size: 1.25rem;
+  line-height: 1.25;
+  color: var(--color-feutre-rouge);
+}
+
+.planchette__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin-top: 1.2rem;
+}
+
+.fenetre {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-over);
+  display: grid;
+  justify-items: end;
+  align-items: center;
+  padding: 1.5rem 2.5rem;
+}
+
+.fenetre__voile {
+  position: absolute;
+  inset: 0;
+  background: rgb(26 29 33 / 0.35);
+}
+
+.planchette--menu {
+  width: min(30rem, calc(100vw - 3rem));
+  max-height: calc(100dvh - 3rem);
+  overflow-y: auto;
+}
+
+.onglets {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.onglet {
+  min-height: 40px;
+  padding: 0.3rem 0.9rem;
+  font-weight: 800;
+  border: 2px solid var(--color-encre);
+  border-radius: 8px;
+}
+
+.onglet[aria-selected='true'] {
+  color: #fff;
+  background: var(--color-feutre-bleu);
+}
+
+.rendu__choix {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.rendu__bouton {
+  min-height: 44px;
+  padding: 0.4rem 0.6rem;
+  font-weight: 700;
+  border: 2px solid var(--color-encre);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.rendu__bouton[aria-pressed='true'] {
+  color: #fff;
+  background: var(--color-feutre-vert);
+  box-shadow: 0 4px 0 var(--color-encre);
+}
+
+.aide__liste {
+  margin: 0.8rem 0 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.aide__liste li + li {
+  margin-top: 0.4rem;
+}
+
+.bouton-feuille,
 .button {
   display: inline-flex;
   align-items: center;
@@ -303,221 +526,301 @@ button:disabled {
   min-height: 44px;
   gap: 0.4rem;
   padding: 0.7rem 1.15rem;
-  font-size: 0.9rem;
-  font-weight: 700;
-  border-radius: 12px;
-  border: 1px solid var(--border-subtle);
-  transition: transform 120ms ease, background 120ms ease, opacity 120ms ease;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: var(--color-encre);
+  background: #fff;
+  border: 3px solid var(--color-encre);
+  border-radius: 10px;
+  transition: transform 120ms ease, opacity 120ms ease;
 }
 
-.button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
+.bouton-feuille--vert,
 .button--primary {
-  background: linear-gradient(180deg, var(--color-neon-hi), var(--color-neon));
-  color: #22160a;
-  border-color: rgb(255 255 255 / 0.28);
+  color: #fff;
+  background: var(--color-feutre-vert);
+  box-shadow: 0 5px 0 var(--color-encre);
+}
+
+.button:active:not(:disabled),
+.bouton-feuille:active {
+  transform: translateY(2px);
 }
 
 .button--ghost {
-  background: rgb(255 255 255 / 0.05);
-  color: var(--color-ink-hi);
+  background: #fff;
 }
 
 .button:disabled {
-  opacity: 0.42;
+  opacity: 0.45;
 }
+
+/* ------------------------------------------------------------------ */
+/* Formulaires                                                         */
+/* ------------------------------------------------------------------ */
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.3rem;
 }
 
 .field--inline {
   flex: 1 1 10rem;
 }
 
-.field__label {
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.13em;
+.field__label,
+.section-title {
+  margin: 0;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--color-ink-lo);
+  color: var(--color-ink-mid);
+}
+
+.section-title {
+  margin: 0 0 0.45rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 2px solid var(--color-encre);
 }
 
 .field__input {
   width: 100%;
-  padding: 0.65rem 0.85rem;
+  padding: 0.55rem 0.75rem;
   font: inherit;
-  color: var(--color-ink-hi);
-  background: rgb(0 0 0 / 0.28);
-  border: 1px solid var(--border-subtle);
-  border-radius: 11px;
+  color: var(--color-encre);
+  background: #fff;
+  border: 2px solid var(--color-encre);
+  border-radius: 8px;
+}
+
+.field__input--feutre {
+  padding: 0.1rem 0.2rem;
+  font-family: var(--font-marker);
+  font-size: 1.6rem;
+  color: var(--color-feutre-bleu);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px dashed var(--color-feutre-bleu);
+  border-radius: 0;
 }
 
 .field__input--code {
-  font-size: 1.5rem;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
   letter-spacing: 0.3em;
   text-align: center;
 }
 
 .tabs {
   display: flex;
-  gap: 0.3rem;
-  padding: 0.25rem;
-  background: rgb(0 0 0 / 0.28);
-  border-radius: 13px;
+  gap: 0.5rem;
 }
 
 .tab {
   min-height: 44px;
   flex: 1;
-  padding: 0.55rem;
-  font-size: 0.84rem;
-  font-weight: 700;
-  color: var(--color-ink-mid);
-  border-radius: 10px;
+  padding: 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 800;
+  border: 2px solid var(--color-encre);
+  border-radius: 8px;
+  background: #fff;
 }
 
 .tab--on {
-  background: rgb(255 255 255 / 0.1);
-  color: var(--color-ink-hi);
+  color: #fff;
+  background: var(--color-feutre-bleu);
 }
 
-/* Les pastilles de siège : couleur + initiale + motif. Trois clés, dont deux
-   non chromatiques, parce que le verdict de ce jeu est rouge ou vert. */
-.chip {
-  position: relative;
-  display: grid;
+.brassard {
+  display: inline-grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 26px;
-  height: 26px;
-  overflow: hidden;
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: var(--seat-ink, #fff);
-  background: var(--seat-color, #444);
-  border-radius: 999px;
+  width: 2.2rem;
+  height: 1.7rem;
+  font: 1.05rem / 1 var(--font-display);
+  color: var(--color-encre);
+  background: var(--color-carton);
+  border: 2px solid var(--color-encre);
 }
-
-.chip--sm {
-  width: 18px;
-  height: 18px;
-  font-size: 0.6rem;
-}
-
-.chip__mark {
-  position: relative;
-  z-index: 1; /* ordre interne : la lettre au-dessus du motif */
-}
-
-.chip::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  opacity: 0.42;
-}
-
-.motif-plein::before { background: none; }
-.motif-points::before { background-image: radial-gradient(rgb(0 0 0 / 0.55) 1.2px, transparent 1.2px); background-size: 5px 5px; }
-.motif-rayures::before { background-image: repeating-linear-gradient(45deg, rgb(0 0 0 / 0.45) 0 2px, transparent 2px 5px); }
-.motif-quadrille::before { background-image: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.4) 0 1px, transparent 1px 5px), repeating-linear-gradient(90deg, rgb(0 0 0 / 0.4) 0 1px, transparent 1px 5px); }
-.motif-chevrons::before { background-image: repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.45) 0 2px, transparent 2px 6px); }
-.motif-anneau::before { background: radial-gradient(circle, transparent 42%, rgb(0 0 0 / 0.5) 44%, rgb(0 0 0 / 0.5) 58%, transparent 60%); }
-.motif-croix::before { background-image: repeating-linear-gradient(45deg, rgb(0 0 0 / 0.4) 0 2px, transparent 2px 6px), repeating-linear-gradient(-45deg, rgb(0 0 0 / 0.4) 0 2px, transparent 2px 6px); }
-.motif-vagues::before { background-image: repeating-radial-gradient(circle at 0 100%, transparent 0 3px, rgb(0 0 0 / 0.4) 3px 4px); }
 
 /* ------------------------------------------------------------------ */
-/* Accueil                                                             */
+/* Le maillot                                                          */
 /* ------------------------------------------------------------------ */
 
-/* Le panneau et sa signature forment un seul bloc centré : sans
-   `align-content`, les deux rangées se partagent la hauteur et le nom se
-   retrouve seul en bas de l'écran. */
+.maillot {
+  display: block;
+  flex: 0 0 auto;
+  width: calc(52px * var(--k));
+  height: calc(48px * var(--k));
+  overflow: visible;
+  filter: drop-shadow(-3px 4px 2px rgb(30 30 25 / 0.32));
+}
+
+.maillot__initiale {
+  font: 400 21px / 1 var(--font-display);
+  fill: #fff;
+  stroke: var(--color-encre);
+  stroke-width: 3px;
+  paint-order: stroke;
+}
+
+.maillot__numero {
+  font: 800 9px / 1 var(--font-sans);
+  fill: var(--color-encre);
+}
+
+/* ------------------------------------------------------------------ */
+/* Accueil : le mur des casiers et la feuille de match                 */
+/* ------------------------------------------------------------------ */
+
 .home {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  gap: 1.1rem;
-  padding: calc(1.25rem + env(safe-area-inset-top)) calc(1.25rem + env(safe-area-inset-right))
-    calc(1.25rem + env(safe-area-inset-bottom)) calc(1.25rem + env(safe-area-inset-left));
-}
-
-/**
- * La signature de l'auteur, posée sur le feutre sous le panneau.
- *
- * Au survol, un trait d'or se pose sous le nom, de la gauche vers la droite,
- * comme une carte qu'on glisse sur la table. C'est le seul geste que s'autorise
- * cet écran : il se contente d'un `transform`, ne déplace pas la ligne de texte
- * et ne redessine rien autour. Sur mobile où le survol n'existe pas, il ne
- * manque rien — le nom se lit et se touche pareil.
- */
-.sign {
-  margin: 0;
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
-  color: var(--color-ink-lo);
-}
-
-.sign__name {
   position: relative;
-  font-weight: 700;
-  color: var(--color-ink-mid);
-  text-decoration: none;
-  transition: color 180ms ease;
+  display: grid;
+  min-height: 100%;
+  overflow: hidden;
+  background: #3a3f42;
 }
 
-.sign__name::after {
-  content: '';
+.casiers {
+  position: absolute;
+  inset: 0 0 28% 0;
+  display: flex;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.casier {
+  position: relative;
+  flex: 1;
+  background: linear-gradient(90deg, #9fc3b8, #b5d4ca 40%, #93b8ad);
+  border-radius: 0 0 4px 4px;
+  box-shadow: inset 0 -6px 0 rgb(0 0 0 / 0.15);
+}
+
+.casier__num {
+  position: absolute;
+  top: 4vh;
+  left: 50%;
+  padding: 2px 12px;
+  font: 1.8rem var(--font-display);
+  color: #2b3a36;
+  background: var(--color-tableau);
+  border-radius: 3px;
+  transform: translateX(-50%);
+}
+
+.casier__fentes {
+  position: absolute;
+  top: 11vh;
+  right: 30%;
+  left: 30%;
+  height: 9vh;
+  background: repeating-linear-gradient(#2e3d39 0 5px, transparent 5px 14px);
+  opacity: 0.55;
+}
+
+.casier__maillot {
+  position: absolute;
+  top: 26vh;
+  right: 18%;
+  left: 18%;
+  height: 26vh;
+  background: repeating-linear-gradient(90deg, var(--color-feutre-bleu) 0 18%, var(--color-papier) 18% 36%);
+  clip-path: polygon(20% 0, 38% 0, 50% 8%, 62% 0, 80% 0, 100% 18%, 88% 34%, 80% 28%, 80% 100%, 20% 100%, 20% 28%, 12% 34%, 0 18%);
+  filter: drop-shadow(-4px 6px 4px rgb(0 0 0 / 0.3));
+}
+
+.banc {
+  position: absolute;
+  inset: 70% 0 0 0;
+  background: #8a6a45 repeating-linear-gradient(0deg, #9c7a52 0 56px, #6e5233 56px 62px);
+  box-shadow: 0 -16px 30px rgb(0 0 0 / 0.4);
+}
+
+.home__led {
+  position: absolute;
+  top: 8vh;
+  left: 5vw;
+  rotate: -3deg;
+}
+
+.home__led .led-panneau {
+  width: min(40vw, 700px);
+  height: min(14vh, 150px);
+}
+
+.home__led .led-panneau__mot {
+  font-size: min(5.6vw, 9vh, 92px);
+  animation: clignote 2.4s steps(1) infinite;
+}
+
+@keyframes clignote {
+  0%, 80% { color: #ffb02e; }
+  90% { color: #3dff6a; }
+}
+
+[data-mouvement='reduit'] .home__led .led-panneau__mot {
+  animation: none;
+}
+
+.ardoise {
+  position: absolute;
+  top: 31vh;
+  right: 3vw;
+  display: grid;
+  place-items: center;
+  width: min(18vw, 340px);
+  height: min(40vh, 420px);
+  background: var(--color-tableau);
+  border: 12px solid var(--color-alu);
+  border-radius: 8px;
+  box-shadow: -8px 14px 20px rgb(0 0 0 / 0.45);
+  rotate: -3deg;
+  --card-w: min(8vw, 120px);
+  --card-h: calc(var(--card-w) * 1.42);
+}
+
+.ardoise__tas {
+  position: relative;
+  width: calc(var(--card-w) * 1.5);
+  height: var(--card-h);
+}
+
+.ardoise__carte {
+  position: absolute;
+  top: 0;
+}
+
+.ardoise__carte--a { left: 0; rotate: -6deg; }
+.ardoise__carte--b { left: calc(var(--card-w) * 0.45); rotate: 4deg; }
+
+.ardoise__carte .card--face {
+  box-shadow: 0 0 0 4px var(--color-feutre-rouge), var(--ombre-1);
+}
+
+.ardoise__mot {
   position: absolute;
   right: 0;
-  bottom: -3px;
+  bottom: 1rem;
   left: 0;
-  height: 1px;
-  background: var(--color-neon);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 280ms cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-
-/*
- * La zone du doigt, portée par `::before` — `::after` est déjà pris par le
- * filet qui se déroule au survol.
- *
- * Quinze pixels de haut : ce jeu est la référence tactile de la maison, et
- * c'est le seul objet de son accueil qui n'avait pas son carré de pouce. Il y
- * échappait pour la raison que le document donne — il ne ressemble pas à une
- * commande. Le mot garde son échelle, qui est voulue : il ne doit rien
- * disputer au panneau.
- */
-.sign__name::before {
-  content: '';
-  position: absolute;
-  inset: -0.95rem -0.6rem;
-}
-
-.sign__name:hover,
-.sign__name:focus-visible {
-  color: var(--color-neon-hi);
-}
-
-.sign__name:hover::after,
-.sign__name:focus-visible::after {
-  transform: scaleX(1);
+  font: 1.5rem / 1.1 var(--font-marker);
+  color: var(--color-feutre-rouge);
+  text-align: center;
 }
 
 .home__panel {
-  width: min(30rem, 100%);
-  padding: 1.9rem 1.7rem;
+  align-self: center;
+  justify-self: center;
+  width: min(36rem, calc(100vw - 4rem));
+  max-height: calc(100dvh - 4rem);
+  margin: 2rem 0;
+  overflow-y: auto;
+  rotate: 1.5deg;
 }
 
-/* La barre du haut : le lien de retour à gauche, comme sur les onze jeux
-   (`@tombp/arcade`, « la règle du placement »). Le composant ne se
-   positionne pas lui-même : c'est l'écran qui lui réserve sa place. */
 .home__bar {
   display: flex;
   align-items: center;
@@ -525,57 +828,87 @@ button:disabled {
   margin-bottom: 0.6rem;
 }
 
-.home__title {
-  margin: 0.4rem 0 0.35rem;
-  font-family: var(--font-display);
-  font-size: 3.2rem;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  line-height: 0.95;
-}
-
-.home__title-accent {
-  color: var(--color-neon);
+.home__club {
+  margin: 0.5rem 0 0.4rem;
+  font-weight: 700;
 }
 
 .home__lead {
-  margin: 0 0 1.4rem;
-  font-size: 0.88rem;
-  line-height: 1.5;
+  margin: 0 0 0.8rem;
+  font-size: 0.84rem;
+  line-height: 1.45;
   color: var(--color-ink-mid);
 }
 
 .home__form {
   display: flex;
   flex-direction: column;
-  gap: 0.9rem;
+  gap: 0.8rem;
+}
+
+.feuille__ligne {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: center;
+  padding: 0.35rem 0 0.55rem;
+  border-bottom: 2px solid var(--color-encre);
+}
+
+.feuille__entete {
+  font-weight: 800;
+}
+
+.feuille__champ {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
 }
 
 .home__missing {
   margin: 0;
-  font-size: 0.78rem;
-  color: var(--color-ink-lo);
+  font-size: 0.82rem;
+  color: var(--color-ink-mid);
   text-align: center;
 }
 
 .home__error {
   margin: 0;
   padding: 0.7rem 0.85rem;
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   line-height: 1.45;
-  color: #ffe6e1;
-  background: rgb(224 80 63 / 0.16);
-  border: 1px solid rgb(224 80 63 / 0.4);
-  border-radius: 11px;
+  color: #fff;
+  background: var(--color-feutre-rouge);
+  border: 2px solid var(--color-encre);
+  border-radius: 8px;
 }
 
-.home__error-hint {
-  color: #ffc9c0;
-  opacity: 0.85;
+.sign {
+  margin: 1rem 0 0;
+  font-size: 0.75rem;
+  color: var(--color-ink-lo);
+  text-align: center;
+}
+
+.sign__name {
+  font-weight: 800;
+  color: var(--color-feutre-bleu);
+}
+
+@media (max-width: 899px) {
+  .ardoise,
+  .home__led {
+    display: none;
+  }
+
+  .home__panel {
+    width: calc(100vw - 2.4rem);
+    rotate: 0deg;
+  }
 }
 
 /* ------------------------------------------------------------------ */
-/* Variantes                                                           */
+/* Le règlement (variantes)                                            */
 /* ------------------------------------------------------------------ */
 
 .options {
@@ -584,13 +917,8 @@ button:disabled {
   border: 0;
 }
 
-/* Le repli des variantes (P1-6). La cible fait 44 px de haut : c'est un vrai
-   bouton, pas une ligne de texte qu'on vise au pixel. Le marqueur natif est
-   remplacé par un chevron qui pivote, pour que l'état se lise sans lire. */
 .options-disclosure {
-  margin: 0 0 0.2rem;
-  border-top: 1px solid var(--border-subtle);
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 2px solid var(--color-encre);
 }
 
 .options-disclosure__summary {
@@ -598,10 +926,8 @@ button:disabled {
   align-items: center;
   gap: 0.5rem;
   min-height: 44px;
-  padding: 0.6rem 0.2rem;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--color-ink-mid);
+  font-weight: 800;
+  color: var(--color-feutre-bleu);
   cursor: pointer;
   list-style: none;
 }
@@ -612,7 +938,6 @@ button:disabled {
 
 .options-disclosure__summary::before {
   content: '▸';
-  color: var(--color-neon);
   transition: transform 140ms ease-out;
 }
 
@@ -633,10 +958,10 @@ button:disabled {
 .option {
   display: flex;
   gap: 0.55rem;
-  padding: 0.55rem 0.65rem;
-  background: rgb(0 0 0 / 0.22);
-  border: 1px solid var(--border-subtle);
-  border-radius: 11px;
+  padding: 0.5rem 0.6rem;
+  background: #fff;
+  border: 2px solid var(--trait);
+  border-radius: 8px;
   cursor: pointer;
 }
 
@@ -645,8 +970,8 @@ button:disabled {
 }
 
 .option--on {
-  background: rgb(217 165 60 / 0.12);
-  border-color: rgb(217 165 60 / 0.4);
+  border-color: var(--color-feutre-vert);
+  background: rgb(46 139 87 / 0.08);
 }
 
 .options:disabled .option {
@@ -656,7 +981,7 @@ button:disabled {
 
 .option__box {
   margin-top: 0.15rem;
-  accent-color: var(--color-neon);
+  accent-color: var(--color-feutre-vert);
 }
 
 .option__body {
@@ -666,60 +991,64 @@ button:disabled {
 }
 
 .option__label {
-  font-size: 0.82rem;
-  font-weight: 700;
+  font-size: 0.85rem;
+  font-weight: 800;
 }
 
 .option__hint {
-  font-size: 0.7rem;
+  font-size: 0.74rem;
   line-height: 1.35;
-  color: var(--color-ink-lo);
+  color: var(--color-ink-mid);
 }
 
 .options-summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.3rem;
+  gap: 0.35rem;
   margin: 0;
 }
 
 .options-summary__none {
-  font-size: 0.8rem;
-  color: var(--color-ink-lo);
+  font-size: 0.85rem;
+  color: var(--color-ink-mid);
 }
 
 .options-summary__chip {
-  padding: 0.2rem 0.55rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--color-neon-hi);
-  background: rgb(217 165 60 / 0.14);
+  padding: 0.15rem 0.55rem;
+  font-family: var(--font-marker);
+  font-size: 1rem;
+  color: var(--color-feutre-rouge);
+  border: 2px solid var(--color-feutre-rouge);
   border-radius: 999px;
+  rotate: -1.5deg;
 }
 
 /* ------------------------------------------------------------------ */
-/* Salon                                                               */
+/* Salon : la feuille de match posée sur le tableau                    */
 /* ------------------------------------------------------------------ */
 
 .lobby {
-  padding: calc(1.1rem + env(safe-area-inset-top)) calc(1.1rem + env(safe-area-inset-right))
-    calc(1.1rem + env(safe-area-inset-bottom)) calc(1.1rem + env(safe-area-inset-left));
+  position: relative;
+  display: grid;
+  min-height: 100%;
+  padding: 3rem 1.2rem 2rem;
   overflow-y: auto;
 }
 
 .lobby__panel {
   display: flex;
   flex-direction: column;
-  gap: 1.15rem;
-  width: min(46rem, 100%);
-  margin: 0 auto;
-  padding: 1.4rem;
+  gap: 1rem;
+  align-self: center;
+  justify-self: center;
+  width: min(44rem, 100%);
+  rotate: -1deg;
 }
 
 .lobby__head {
   display: flex;
   flex-direction: column;
-  gap: 0.8rem;
+  gap: 0.5rem;
 }
 
 .lobby__bar {
@@ -730,138 +1059,101 @@ button:disabled {
 }
 
 .lobby__label {
-  margin: 0 0 0.25rem;
-  font-size: 0.66rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--color-ink-lo);
-}
-
-.lobby__link {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  align-items: flex-start;
-  padding: 0.5rem 0.8rem;
-  text-align: left;
-  background: rgb(0 0 0 / 0.3);
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-}
-
-.lobby__code {
-  font-size: 1.7rem;
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  color: var(--color-neon-hi);
-}
-
-/* Quatre lettres, et c'est tout ce qu'un salon a à faire : les porter jusqu'à
-   quelqu'un qui n'est pas là. Elles se dictent au téléphone à cette taille-là,
-   pas à 1,7 rem sous un libellé. L'enseigne, parce que c'est un panneau. */
-.lobby__code--big {
-  font-family: var(--font-display);
-  font-size: clamp(2.4rem, 13vw, 3.4rem);
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0.16em;
 }
 
 .lobby__url {
-  max-width: 22rem;
-  overflow: hidden;
-  font-size: 0.7rem;
-  color: var(--color-ink-lo);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-ink-mid);
+  overflow-wrap: anywhere;
+}
+
+.lobby__link {
+  cursor: pointer;
+}
+
+.lobby__code {
+  letter-spacing: 0.24em;
+}
+
+.lobby__code--big {
+  font-size: calc(62px * var(--k));
 }
 
 .lobby__copy {
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  position: absolute;
+  right: 0.7rem;
+  bottom: 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--color-neon);
+  color: rgb(255 176 46 / 0.75);
 }
 
 .lobby__seats {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-/* Huit sièges empilés faisaient 51 px chacun, soit 408 px : le code passait
-   sous la ligne de flottaison dès la quatrième place. En grille, les mêmes
-   huit tiennent en quatre rangs, et chaque siège garde ses 44 px de cible. */
-.lobby__seats--compact {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
-  gap: 0.4rem;
-}
-
-.lobby__seats--compact .lobby__seat {
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  min-height: 44px;
-  padding: 0.4rem 0.5rem;
-}
-
-.lobby__seats--compact .lobby__seat-name {
-  flex: 1 1 100%;
-  font-size: 0.78rem;
-}
-
-.lobby__seats--compact .lobby__seat-state {
-  font-size: 0.6rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .lobby__seat {
   display: flex;
-  gap: 0.6rem;
+  gap: 0.55rem;
   align-items: center;
-  padding: 0.55rem 0.7rem;
-  background: rgb(0 0 0 / 0.22);
-  border: 1px solid var(--border-subtle);
-  border-radius: 11px;
-}
-
-.lobby__seat--ready {
-  border-color: rgb(79 188 124 / 0.45);
-  background: rgb(79 188 124 / 0.1);
+  min-height: 3rem;
+  padding: 0.2rem 0;
+  border-bottom: 1px dashed var(--trait);
 }
 
 .lobby__seat--free {
-  opacity: 0.5;
-  border-style: dashed;
+  opacity: 0.55;
+}
+
+.lobby__maillot {
+  width: 40px;
+  height: 37px;
 }
 
 .lobby__seat-name {
   flex: 1;
-  font-size: 0.86rem;
-  font-weight: 600;
+  overflow: hidden;
+  font-family: var(--font-marker);
+  font-size: 1.15rem;
+  color: var(--color-feutre-bleu);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .lobby__host {
-  padding: 0.1rem 0.45rem;
-  font-size: 0.6rem;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--color-neon-hi);
-  background: rgb(217 165 60 / 0.15);
-  border-radius: 999px;
+  width: 1.8rem;
+  height: 1.4rem;
+  font-size: 0.85rem;
 }
 
 .lobby__seat-state {
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: 0.72rem;
+  font-weight: 800;
   text-transform: uppercase;
-  color: var(--color-ink-lo);
+  color: var(--color-ink-mid);
+}
+
+.lobby__seat--ready .lobby__seat-state {
+  color: var(--color-feutre-vert);
+}
+
+.lobby__seat-drop {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-feutre-rouge);
+  text-decoration: underline;
 }
 
 .lobby__bot-row {
@@ -871,38 +1163,45 @@ button:disabled {
   align-items: flex-end;
 }
 
-.lobby__note {
-  margin: 0.5rem 0 0;
-  font-size: 0.72rem;
-  line-height: 1.4;
-  color: var(--color-ink-lo);
+.lobby__note,
+.lobby__hint {
+  margin: 0.4rem 0 0;
+  font-size: 0.8rem;
+  color: var(--color-ink-mid);
 }
 
 .lobby__foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.7rem;
+  gap: 0.8rem;
   align-items: center;
 }
 
-.lobby__hint {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--color-ink-mid);
+@media (max-width: 640px) {
+  .lobby__seats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 899px) {
+  .enseigne--salon {
+    position: relative;
+    top: auto;
+    left: auto;
+    justify-self: center;
+    margin-bottom: 1.6rem;
+  }
 }
 
 /* ------------------------------------------------------------------ */
 /* La table : quatre bandes sur un axe vertical unique                 */
 /* ------------------------------------------------------------------ */
 
-/**
- * Les quatre bandes s'écartent des bords physiques de l'appareil.
- *
- * En bas, la barre de gestes n'est pas une décoration : c'est une zone où un
- * balayage vers le haut quitte l'application. La bande de pose y touchait à
- * onze pixels près — soit un jeu où poser une carte un peu vivement renvoie à
- * l'écran d'accueil. En haut, l'encoche mangeait le premier siège en paysage.
- */
+.zinc {
+  position: relative;
+  min-height: 100%;
+}
+
 .table {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -912,24 +1211,28 @@ button:disabled {
   gap: 0.5rem;
 }
 
-/* --- Bande 1 : les adversaires --- */
+/* Un faux tap à moi : la table refuse, de gauche à droite. */
+@keyframes zinc-shake {
+  0% { transform: translate3d(0, 0, 0); }
+  25% { transform: translate3d(-9px, 0, 0); }
+  55% { transform: translate3d(7px, 0, 0); }
+  80% { transform: translate3d(-4px, 0, 0); }
+  100% { transform: translate3d(0, 0, 0); }
+}
 
-/**
- * Au téléphone : une grille de places compactes, jamais une rangée qui défile.
- *
- * Les trois côtés (`seats__side`) n'existent que sur un écran de bureau ;
- * ici ils s'effacent (`display: contents`) et toutes les places se rangent
- * dans une seule grille, dans l'ordre du jeu. À huit joueurs, la rangée
- * défilante n'en montrait que trois sur sept (audit table, § 4.3).
- */
+.zinc--shake {
+  animation: zinc-shake 90ms ease-out;
+}
+
+/* --- Les adversaires --- */
+
 .seats {
   position: relative;
   z-index: var(--z-seats);
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
   gap: 0.4rem;
-  /* La place du bouton du son, qui flotte au-dessus de cette grille. */
-  padding: 0 2.9rem 0 0;
+  padding: 0 6.4rem 0 0;
 }
 
 .seats--many {
@@ -943,40 +1246,43 @@ button:disabled {
   list-style: none;
 }
 
+/**
+ * Un siège : son paquet posé devant lui, puis son maillot, son nom au feutre
+ * bleu et son compte. Pas de boîte : on est sur le tableau, pas dans une
+ * interface.
+ */
 .seat {
   position: relative;
-  display: flex;
-  gap: 0.45rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'pack pack pack'
+    'shirt body count';
+  column-gap: 0.4rem;
+  row-gap: 0.2rem;
   align-items: center;
-  padding: 0.42rem 0.55rem;
-  background: rgb(6 16 10 / 0.6);
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  justify-items: center;
+  padding: 0.3rem 0.4rem;
 }
 
-/* `turn-glow` — 900 ms, amplitude très faible. Un état, pas un évènement : il
-   ne doit jamais attirer l'œil loin du tas. */
-@keyframes turn-glow {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 1; }
-}
-
-.seat--active {
-  border-color: var(--seat-color);
-  background: color-mix(in srgb, var(--seat-color) 16%, rgb(6 16 10 / 0.7));
+/* `turn-glow` : à qui le tour, entouré au feutre rouge. Un état, pas un
+   évènement : il ne bat pas, il est tracé. */
+.seat::before {
+  content: '';
+  position: absolute;
+  inset: -0.4rem -0.6rem;
+  border: 5px solid transparent;
+  border-radius: 48% 52% 45% 55%;
+  rotate: -4deg;
+  pointer-events: none;
+  transition: border-color 140ms ease;
 }
 
 .seat--active::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border: 1px solid var(--seat-color);
-  border-radius: 12px;
-  animation: turn-glow 900ms ease-in-out infinite;
-  pointer-events: none;
+  border-color: rgb(199 50 43 / 0.85);
+  border-left-color: rgb(199 50 43 / 0.25);
 }
 
-/* `turn-urgent` — 2000 ms, et rien du tout pendant les six premières secondes. */
 @keyframes turn-urgent {
   from { transform: scaleX(1); }
   to { transform: scaleX(0); }
@@ -985,9 +1291,10 @@ button:disabled {
 .seat--urgent::after {
   content: '';
   position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  background: var(--color-bad);
+  inset: auto 10% -0.2rem;
+  height: 4px;
+  background: var(--color-feutre-rouge);
+  border-radius: 2px;
   transform-origin: left;
   animation: turn-urgent 2000ms linear forwards;
 }
@@ -996,34 +1303,55 @@ button:disabled {
   filter: grayscale(1);
 }
 
-.seat--winner {
-  box-shadow: inset 0 0 0 1px rgb(217 165 60 / 0.55);
+.seat__pack {
+  position: relative;
+  grid-area: pack;
+  display: block;
+  width: calc(54px * var(--k));
+  height: calc(76px * var(--k));
+  filter: drop-shadow(-4px 6px 3px rgb(30 30 25 / 0.32));
+}
+
+.seat__pack .seat__back {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.seat__back--1 { transform: translate(-3px, -3.5px) rotate(2.5deg); }
+.seat__back--2 { transform: translate(-6px, -7px) rotate(-2deg); }
+.seat__back--3 { transform: translate(-9px, -10.5px) rotate(3deg); }
+.seat__back--4 { transform: translate(-12px, -14px) rotate(-2.5deg); }
+
+.seat__maillot {
+  grid-area: shirt;
 }
 
 .seat__body {
+  grid-area: body;
   display: flex;
-  flex: 1;
   flex-direction: column;
-  gap: 0.22rem;
+  gap: 0.15rem;
+  justify-self: stretch;
   min-width: 0;
 }
 
 .seat__name {
   overflow: hidden;
-  font-size: 0.74rem;
-  font-weight: 700;
+  font: calc(26px * var(--k)) / 1.05 var(--font-marker);
+  color: var(--color-feutre-bleu);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* La jauge : le rapport de force, à la même échelle que la mienne en bas. */
 .seat__gauge,
 .mine__gauge {
   position: relative;
   display: block;
-  height: 5px;
+  height: 4px;
   overflow: hidden;
-  background: rgb(255 255 255 / 0.09);
+  background: rgb(26 29 33 / 0.1);
   border-radius: 999px;
 }
 
@@ -1031,56 +1359,54 @@ button:disabled {
 .mine__fill {
   position: absolute;
   inset: 0;
-  background: var(--seat-color, var(--color-neon));
+  background: var(--seat-color);
   border-radius: 999px;
   transform-origin: left;
 }
 
-.seat__count {
-  font-size: 1.05rem;
-  font-weight: 800;
-}
-
-.seat__crown {
-  color: var(--color-neon-hi);
-}
-
 .seat__tags {
   overflow: hidden;
-  font-size: 0.58rem;
+  font-size: 0.66rem;
   font-weight: 800;
   line-height: 1.2;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
   text-overflow: ellipsis;
   text-transform: uppercase;
   white-space: nowrap;
-  color: var(--color-ink-lo);
+  color: var(--color-ink-mid);
 }
 
 .seat--defi .seat__tags {
-  color: var(--seat-color);
+  color: var(--color-plot);
 }
 
 .seat--out .seat__tags {
-  color: var(--color-bad);
+  color: var(--color-feutre-rouge);
 }
 
-/* --- Bande 2 et 3 : le tas et le verdict --- */
+.seat__count {
+  grid-area: count;
+  font: calc(28px * var(--k)) / 1 var(--font-marker);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-encre);
+}
 
-/**
- * Le centre est une grille fixe, plus un centrage flex.
- *
- * Centré en flex, il recentrait tout dès qu'un élément changeait de hauteur :
- * un badge de verdict faisait sauter le tas de 31 px sur les sièges, un tas
- * vide pendant le ramassage faisait remonter la légende de 371 px (audit
- * table, § 4.1 et 4.2). Chaque bande a désormais sa ligne : le tas et sa
- * légende dans la première, le verdict dans la seconde, à hauteur réservée.
- *
- * Et la carte se calcule sur la place RÉELLE du centre (`container-type`),
- * plus sur un forfait de 278 px pris à la hauteur de la fenêtre : il en
- * fallait 350, et c'est la bande de verdict qui payait, écrasée à 0 px en
- * 1440×810 et 1280×720.
- */
+.seat__times {
+  margin-right: 0.08em;
+  font-size: 0.7em;
+}
+
+.seat__crown {
+  position: absolute;
+  top: 0;
+  right: 0.2rem;
+  font-size: 1.2rem;
+  color: var(--color-carton);
+  text-shadow: 0 0 0 var(--color-encre), 1px 1px 0 var(--color-encre);
+}
+
+/* --- Le centre : le tas et le verdict --- */
+
 .table__center {
   position: relative;
   container-type: size;
@@ -1092,9 +1418,6 @@ button:disabled {
 }
 
 .stage {
-  /* Ce qui entoure la carte dans la colonne : bourrage du tas, tranche,
-     légende, bande de verdict, écarts. La carte prend tout le reste, en hauteur comme en
-     largeur — l'éventail de trois cartes mesure 1,96 carte de large. */
   --stage-chrome: calc(
     var(--mark-h) + 0.3rem + 1rem + 62px + var(--call-h) + 0.5rem + var(--lane-h) + 0.5rem
   );
@@ -1106,10 +1429,8 @@ button:disabled {
       var(--card-max)
     )
   );
-  /* Redéclarées ici : une variable se résout là où elle est déclarée, et
-     celles de `:root` garderaient la carte de `:root`. */
   --card-h: calc(var(--card-w) * 1.42);
-  --fan-gap: calc(var(--card-w) * -0.52);
+  --fan-gap: calc(var(--card-w) * -0.55);
   display: grid;
   grid-template-rows: var(--mark-h) auto var(--call-h);
   gap: 0.3rem 0.5rem;
@@ -1117,16 +1438,6 @@ button:disabled {
   align-items: center;
 }
 
-/**
- * La place de la tranche, réservée une fois pour toutes.
- *
- * La tranche du tas (`.slab`) flottait sous le tas, hors de la boîte : à
- * dix-huit cartes elle mesure 54 px et venait rayer le texte de la légende
- * (P2-1, mesuré à 390×844 : tranche [366, 419], légende [406, 425]). Elle
- * rentre dans la boîte, et la boîte lui garde 62 px — dix-huit couches de
- * 3 px plus une marge. La réserve est en pixels et non en proportion de la
- * carte, parce que la tranche, elle, ne grandit pas avec la carte.
- */
 .stage__inner {
   position: relative;
   display: flex;
@@ -1138,70 +1449,59 @@ button:disabled {
 .stage__caption {
   display: flex;
   gap: 0.8rem;
-  align-items: center;
+  align-items: baseline;
   justify-content: center;
   height: var(--call-h);
   margin: 0;
   white-space: nowrap;
 }
 
-/* La consigne du centre (audit table, § 2.2). Deux mots opposés, deux formes
-   opposées : TAPEZ ! est une enseigne pleine, ATTENDEZ un mot éteint. */
-.call__word,
-.call__reason {
-  font-family: var(--font-display);
+/* Le mot du centre, écrit au feutre sur le tableau : ATTENDEZ en noir,
+   TAPEZ ! en rouge, plus grand, souligné. Deux formes, deux couleurs. */
+.call__word {
+  font-family: var(--font-marker);
   font-weight: 400;
   line-height: 1;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  rotate: -2deg;
 }
 
-.call--tap .call__word {
-  padding: 0.12em 0.45em 0.06em;
-  font-size: calc(var(--call-h) * 0.78);
-  color: #1b1206;
-  background: var(--color-neon-hi);
-  border-radius: 0.18em;
-  box-shadow: 0 0 22px rgb(255 133 96 / 0.45);
-}
-
-.call--tap .call__reason {
-  font-size: calc(var(--call-h) * 0.7);
-  color: var(--color-neon-hi);
+.call__reason {
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-feutre-bleu);
 }
 
 .call--wait .call__word {
-  font-size: calc(var(--call-h) * 0.42);
-  letter-spacing: 0.32em;
-  color: var(--color-ink-lo);
+  font-size: calc(var(--call-h) * 0.95);
+  color: var(--color-encre);
+  opacity: 0.85;
 }
 
-.call__info {
-  font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--color-ink-lo);
+.call--tap .call__word {
+  font-size: calc(var(--call-h) * 1.15);
+  color: var(--color-feutre-rouge);
+  text-decoration: underline 0.08em;
+  text-underline-offset: 0.12em;
+}
+
+.call--tap .call__reason {
+  font-size: calc(var(--call-h) * 0.55);
 }
 
 .call--turn .call__word {
-  font-size: calc(var(--call-h) * 0.6);
-  color: var(--color-ink-hi);
+  font-size: calc(var(--call-h) * 0.95);
+  color: var(--color-feutre-vert);
 }
 
 .call--turn .call__reason {
-  font-size: calc(var(--call-h) * 0.6);
-  color: var(--color-neon-hi);
+  font-size: calc(var(--call-h) * 0.5);
 }
 
 .pile {
   position: relative;
-  /* Le tas range ses propres hauteurs (cartes, défi, anneau, onde) sans les
-     comparer à ce qui l'entoure : voir la table `Z` de `anim/tokens.ts`. */
   isolation: isolate;
   display: grid;
   place-items: center;
-  /* La boîte du tas est réservée, vide ou pleine : sans elle, le tas vide
-     mesurait 16 px pendant le vol du ramassage et tout se recentrait. */
   min-width: calc(var(--card-w) + 2.2rem);
   min-height: calc(var(--card-h) + 1rem);
   padding: 0.5rem 1.1rem;
@@ -1210,19 +1510,15 @@ button:disabled {
   transition: transform 60ms ease;
 }
 
-/* `tap-press` — enfoncement de 4 % en 60 ms. */
 .pile:active {
-  transform: scale(0.96);
+  transform: scale(0.97);
 }
 
-/* Plus de voile pendant un défi : `grayscale(.75) brightness(.55)` éteignait
-   le tas 72 à 88 % du temps de jeu, la figure qui venait d'ouvrir le défi
-   comprise (audit table, § 1.6). La figure garde au contraire un liseré à la
-   couleur de celui qui l'a posée. */
 .pile__slot--figure .card {
   box-shadow:
-    0 0 0 3px var(--figure-color),
-    var(--shadow-lift);
+    0 0 0 4px var(--figure-color),
+    var(--ombre-1),
+    var(--ombre-2);
 }
 
 .pile__fan {
@@ -1235,24 +1531,36 @@ button:disabled {
 .pile__slot {
   position: relative;
   width: var(--card-w);
-  z-index: calc(var(--z-pileCards) - var(--depth));
+  z-index: calc(var(--z-pileCards) + 10 - var(--depth));
 }
 
 .pile__slot + .pile__slot {
   margin-left: var(--fan-gap);
 }
 
-/* L'épaisseur des cartes enfouies, sous la première carte de l'éventail. */
+/* Le dessous du tas, en désordre, sous la première carte de l'éventail. */
+.pile__buried {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: var(--z-pileCards);
+  width: var(--card-w);
+  height: var(--card-h);
+  pointer-events: none;
+  content-visibility: auto;
+}
+
+/* La tranche du tas : une ligne par paire de cartes, en ombre composée. */
 .pile__depth {
   position: absolute;
   top: 0;
   left: 0;
   width: var(--card-w);
   height: var(--card-h);
-  background: var(--depth-edge);
-  border-radius: calc(var(--card-w) * 0.075);
-  --depth-edge: #e4dac6;
-  --depth-line: #b9ad96;
+  background: #fafaf6;
+  border-radius: calc(var(--card-w) * 0.07);
+  --depth-edge: #fafaf6;
+  --depth-line: #c4c7c0;
 }
 
 .pile__empty {
@@ -1260,127 +1568,110 @@ button:disabled {
   place-items: center;
   width: var(--card-w);
   height: var(--card-h);
-  font-size: 0.7rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: rgb(255 255 255 / 0.22);
-  border: 2px dashed rgb(255 255 255 / 0.12);
+  font-family: var(--font-marker);
+  font-size: 1.1rem;
+  color: rgb(31 79 160 / 0.35);
+  border: 3px dashed rgb(31 79 160 / 0.25);
   border-radius: 12px;
 }
 
-/* --- La carte, dessinée --- */
+/* --- La carte --- */
 
 .card {
   position: relative;
   width: var(--card-w);
   height: var(--card-h);
-  border-radius: calc(var(--card-w) * 0.075);
-  box-shadow: var(--shadow-card);
+  border-radius: calc(var(--card-w) * 0.07);
+  box-shadow: var(--ombre-1);
   user-select: none;
 }
 
+[data-palier='moyen'] .pile .card,
+[data-palier='haut'] .pile .card {
+  box-shadow: var(--ombre-1), var(--ombre-2);
+}
+
 .card--face {
-  display: grid;
-  place-items: center;
+  overflow: hidden;
   color: var(--color-suit-black);
-  background: linear-gradient(180deg, #fdfaf3, var(--color-paper));
-  border: 1px solid rgb(0 0 0 / 0.22);
+  background: #fff;
+  border: 1px solid rgb(26 29 33 / 0.16);
 }
 
 .card--red {
   color: var(--color-suit-red);
 }
 
-.card--top {
-  box-shadow: var(--shadow-lift);
-}
-
-/* `trigger-arm` — liseré de 3 px, 70 ms de montée puis TENU tant que la
-   fenêtre est ouverte. Jamais de clignotement : un clignotement forcerait à
-   attendre le bon moment du cycle. */
-.card--armed {
-  box-shadow:
-    0 0 0 3px var(--color-neon-hi),
-    0 0 22px rgb(243 202 112 / 0.55),
-    var(--shadow-lift);
-  transition: box-shadow 70ms ease-out;
-}
-
-/* L'index de rang : plus de 46 % de la hauteur de la carte. C'est la seule
-   information qui compte — les enseignes ne déclenchent jamais rien. */
-.card__index {
-  font-family: var(--font-card);
-  font-size: calc(var(--card-h) * 0.52);
-  font-weight: 700;
-  line-height: 0.86;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
-}
-
-.card__index--wide {
-  font-size: calc(var(--card-h) * 0.44);
-}
-
-/**
- * Les cartes couvertes par l'éventail.
- *
- * Leur index se cale dans la bande visible, à gauche, et se réduit pour y
- * tenir en entier. Centré et à pleine taille, un « 10 » couvert à 48 % se lit
- * « 1 » — ce qui est exactement l'erreur de lecture que ce jeu ne peut pas se
- * permettre. La carte du dessus, elle, garde son index géant.
- */
-.pile__slot:not(:last-child) .card--face {
-  justify-items: start;
-  padding-left: 6%;
-}
-
-.pile__slot:not(:last-child) .card__index {
-  font-size: calc(var(--card-w) * 0.4);
-}
-
-.pile__slot:not(:last-child) .card__index--wide {
-  font-size: calc(var(--card-w) * 0.3);
-}
-
-.card__corner {
+.card__art {
   position: absolute;
-  font-size: calc(var(--card-w) * 0.17);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.card__idx {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  width: 22%;
   line-height: 1;
-  opacity: 0.85;
 }
 
-.card__corner--tl {
-  top: 5%;
-  left: 7%;
+.card__idx--tl {
+  top: 4%;
+  left: 2.5%;
 }
 
-.card__corner--br {
-  right: 7%;
-  bottom: 5%;
+.card__idx--br {
+  right: 2.5%;
+  bottom: 4%;
   transform: rotate(180deg);
 }
 
+.card__rank {
+  font-family: var(--font-card);
+  font-size: calc(var(--card-w) * 0.22);
+  font-weight: 900;
+  letter-spacing: -0.05em;
+}
+
+.card__rank--wide {
+  font-size: calc(var(--card-w) * 0.18);
+  letter-spacing: -0.08em;
+}
+
+.card__suit {
+  width: calc(var(--card-w) * 0.13);
+  height: calc(var(--card-w) * 0.13);
+  margin-top: 0.12em;
+  fill: currentColor;
+}
+
+/* `trigger-arm` : le motif entouré au feutre rouge, tenu tant que la fenêtre
+   est ouverte. Jamais de clignotement. */
+.card--armed {
+  box-shadow:
+    0 0 0 calc(var(--card-w) * 0.035) var(--color-feutre-rouge),
+    var(--ombre-1),
+    var(--ombre-2) !important;
+  transition: box-shadow 70ms ease-out;
+}
+
 .card--back {
-  background:
-    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.07) 0 3px, transparent 3px 6px),
-    linear-gradient(180deg, #2b4d80, #17294a);
-  border: 1px solid rgb(255 255 255 / 0.14);
+  background: #fff var(--dos-carte) center / 100% 100%;
+  border: 1px solid rgb(26 29 33 / 0.18);
 }
 
 .card--muted {
-  filter: grayscale(0.85) brightness(0.62);
+  filter: grayscale(0.55) brightness(0.92);
 }
 
-/* --- L'anneau de la fenêtre de tap --- */
+/* --- L'anneau de la fenêtre de tap : un trait de feutre vert qui se vide --- */
 
-/* Au-dessus des cartes et à la taille exacte du tas : un `<svg>` a un ratio
-   intrinsèque, et `height: auto` lui faisait tirer sa hauteur de sa largeur
-   (un cercle de 1090 px en 1920, audit table § 2.1). La boîte est donnée en
-   entier, et le tracé est calculé en pixels sur elle. Pas de classe `.ring`
-   nue : c'est un utilitaire de Tailwind, qui ajoute un liseré blanc. */
 .tap-ring {
   position: absolute;
-  inset: 0;
+  inset: -0.6rem;
   z-index: var(--z-ring);
   pointer-events: none;
 }
@@ -1392,29 +1683,24 @@ button:disabled {
 
 .tap-ring__track {
   fill: none;
-  stroke: rgb(255 255 255 / 0.16);
-  stroke-width: 5;
+  stroke: rgb(26 29 33 / 0.1);
+  stroke-width: 9;
 }
 
 .tap-ring__head {
   fill: none;
-  stroke: var(--color-neon-hi);
-  stroke-width: 5;
+  stroke: var(--color-feutre-vert);
+  stroke-width: 10;
   stroke-linecap: round;
-  filter: drop-shadow(0 0 6px rgb(243 202 112 / 0.6));
 }
 
 .tap-ring__head--urgent {
-  stroke: var(--color-warn);
-  filter: drop-shadow(0 0 8px rgb(232 161 58 / 0.75));
+  stroke: var(--color-feutre-rouge);
 }
 
 .tap-ring--locked .tap-ring__head {
   stroke: var(--color-ink-lo);
-  filter: none;
 }
-
-/* --- Le geste et le vol --- */
 
 .press-wave {
   position: absolute;
@@ -1422,16 +1708,13 @@ button:disabled {
   inset: -10%;
   opacity: 0;
   will-change: transform, opacity;
-  border: 2px solid rgb(255 255 255 / 0.55);
+  border: 4px solid rgb(31 79 160 / 0.5);
   border-radius: 999px;
   pointer-events: none;
 }
 
 /* --- La couche de vol --- */
 
-/* Toute carte en voyage entre le tas et une place : au-dessus de tout le
-   reste de la table, et sans ombre portée — six ombres de 520×738 px animées
-   ensemble faisaient tomber le ramassage à 31-38 images/s en 1920. */
 .flights {
   position: fixed;
   inset: 0;
@@ -1456,13 +1739,74 @@ button:disabled {
   box-shadow: none;
 }
 
-/* --- La tranche du tas et le cimetière --- */
+/* --- La claque : gant, empreinte, éclats --- */
 
-/* Le compte du tas, sous l'éventail, dans la bande que `.stage__inner` lui
-   réserve. */
+.claque {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-claque);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.gant {
+  position: absolute;
+  aspect-ratio: 220 / 300;
+  opacity: 0;
+  translate: -50% -57%;
+  transform-origin: 50% 57%;
+  will-change: transform, opacity;
+  filter: drop-shadow(-10px 16px 10px rgb(30 30 25 / 0.35));
+}
+
+.gant svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.empreinte {
+  position: absolute;
+  aspect-ratio: 220 / 300;
+  opacity: 0;
+  translate: -50% -57%;
+  transform-origin: 50% 57%;
+}
+
+.empreinte svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.eclat {
+  position: absolute;
+  top: -40px;
+  left: -40px;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.eclat--terre {
+  width: 9px;
+  height: 8px;
+  background: #6b4f33;
+  border-radius: 40%;
+}
+
+.eclat--gazon {
+  width: 3px;
+  height: 11px;
+  background: #3f8f3a;
+  border-radius: 2px;
+}
+
+/* --- Le compte du tas et les brûlées --- */
+
 .pile-count {
   position: absolute;
-  bottom: 8px;
+  bottom: 6px;
   left: 50%;
   display: flex;
   gap: 0.45rem;
@@ -1474,30 +1818,19 @@ button:disabled {
 }
 
 .pile-count__value {
-  font-family: var(--font-mono);
-  font-size: 1.7rem;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--color-ink-hi);
+  font: calc(32px * var(--k)) / 1 var(--font-marker);
+  color: var(--color-encre);
 }
 
 .pile-count__unit {
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-ink-lo);
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--color-feutre-bleu);
 }
 
-/* Le cimetière des brûlées : par terre, dans le coin, pas rangé en barre
-   verticale au bord du tas. Une carte perdue tombe — on la laisse où elle est
-   tombée, et le petit tas penche. */
+/* Les brûlées : dans le coin du rond central, en dos délavés, de travers. */
 .burned {
   position: absolute;
-  /* Juste à gauche du tas, dans la colonne du centre : la carte se calcule
-     pour lui laisser 0,34 carte de chaque côté (voir `.stage`). Placé à
-     −1,1 carte, il sortait de l'écran (x = −139 px en 1920) et, une fois les
-     places assises sur les flancs, il serait tombé sur un siège. */
   right: calc(100% + 0.4rem);
   bottom: 62px;
   display: grid;
@@ -1506,8 +1839,8 @@ button:disabled {
 
 .burned__card {
   grid-area: 1 / 1;
-  width: calc(var(--card-w) * 0.3);
-  height: calc(var(--card-h) * 0.3);
+  width: calc(var(--card-w) * 0.34);
+  height: calc(var(--card-h) * 0.34);
   transform: translate(calc(var(--i) * 4px), calc(var(--i) * 2px));
 }
 
@@ -1518,15 +1851,15 @@ button:disabled {
 
 .burned__count {
   position: absolute;
-  bottom: -1.5rem;
+  bottom: -1.6rem;
   left: 0;
-  font-size: 0.85rem;
-  font-weight: 700;
+  font-family: var(--font-marker);
+  font-size: 1rem;
   white-space: nowrap;
-  color: var(--color-ink-mid);
+  color: var(--color-feutre-rouge);
 }
 
-/* --- Le défi : un cartouche au-dessus du tas, jamais sur les cartes --- */
+/* --- Le défi : des plots d'entraînement, au-dessus du tas --- */
 
 .stage__mark {
   display: grid;
@@ -1536,51 +1869,46 @@ button:disabled {
 
 .defi {
   display: inline-flex;
-  gap: 0.7rem;
+  gap: 0.8rem;
   align-items: center;
-  padding: 0.2rem 0.75rem;
-  background: rgb(6 16 10 / 0.72);
-  border: 1px solid var(--seat-color, var(--color-warn));
-  border-radius: 6px;
   pointer-events: none;
 }
 
 .defi__label {
-  font-family: var(--font-display);
-  font-size: calc(var(--mark-h) * 0.55);
+  font-family: var(--font-marker);
+  font-size: calc(var(--mark-h) * 0.75);
   line-height: 1;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-warn);
+  color: var(--color-plot);
+  rotate: -2deg;
 }
 
 .defi__rank {
-  color: var(--color-ink-hi);
+  color: var(--color-encre);
 }
 
 .defi__pips {
   display: inline-flex;
-  gap: 0.35rem;
+  gap: 0.25rem;
 }
 
 .defi__pip {
-  width: 12px;
-  height: 12px;
-  background: var(--seat-color, var(--color-warn));
-  border: 1px solid rgb(0 0 0 / 0.35);
-  border-radius: 999px;
+  display: block;
+  width: calc(var(--mark-h) * 1.15);
+  height: calc(var(--mark-h) * 1.15);
 }
 
-.defi__pip--spent {
-  background: rgb(255 255 255 / 0.18);
+.defi__pip .plot {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-/* --- Bande 3 : le verdict, zone réservée qui ne décale jamais rien --- */
+/* --- Le verdict : un carton d'arbitre, réservé sous le tas --- */
 
 .lane {
   position: relative;
   display: grid;
-  place-items: center;
+  place-items: start center;
   width: 100%;
   height: var(--lane-h);
   overflow: visible;
@@ -1590,64 +1918,49 @@ button:disabled {
 .verdict {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem 0.7rem;
+  gap: 0.3rem 0.7rem;
   align-items: center;
   justify-content: center;
-  padding: 0.45rem 0.9rem;
-  background: rgb(6 16 10 / 0.9);
-  border: 1px solid var(--border-subtle);
-  border-radius: 13px;
-  box-shadow: var(--shadow-lift);
+  max-width: min(30rem, 92vw);
+  padding: 0.3rem 0.9rem 0.35rem;
+  color: var(--color-encre);
+  background: #e9ece9;
+  border: 3px solid var(--color-encre);
+  border-radius: 8px;
+  box-shadow: var(--ombre-objet);
+  rotate: -2deg;
 }
 
 .verdict__shape {
-  font-size: 1rem;
+  font-size: 1.1rem;
   line-height: 1;
 }
 
 .verdict__head {
-  font-family: var(--font-display);
-  font-size: 1.1rem;
-  font-weight: 400;
-  letter-spacing: 0.1em;
+  font-size: 1.15rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
 }
 
+/* Vert : gagné. Rouge : doublé. Jaune : faux tap. Blanc : trop tard. */
 .verdict--gagne {
-  border-color: rgb(79 188 124 / 0.6);
-}
-
-.verdict--gagne .verdict__shape,
-.verdict--gagne .verdict__head {
-  color: var(--color-good);
+  color: #fff;
+  background: var(--color-feutre-vert);
 }
 
 .verdict--double {
-  border-color: rgb(224 80 63 / 0.6);
-}
-
-.verdict--double .verdict__shape,
-.verdict--double .verdict__head {
-  color: var(--color-bad);
-}
-
-/* `too-late-ghost` — volontairement fade : R20 ne punit rien, on ne punit
-   donc pas visuellement. */
-.verdict--trop-tard {
-  background: rgb(20 32 25 / 0.66);
-  border-color: var(--border-subtle);
-  color: var(--color-ink-lo);
+  color: #fff;
+  background: var(--color-feutre-rouge);
 }
 
 .verdict--faux-tap,
 .verdict--defi {
-  border-color: rgb(232 161 58 / 0.6);
+  background: var(--color-carton);
 }
 
-.verdict--faux-tap .verdict__head,
-.verdict--defi .verdict__head,
-.verdict--faux-tap .verdict__shape,
-.verdict--defi .verdict__shape {
-  color: var(--color-warn);
+.verdict--trop-tard {
+  background: #f4f5f2;
+  opacity: 0.9;
 }
 
 .verdict__metric {
@@ -1657,73 +1970,58 @@ button:disabled {
 }
 
 .verdict__metric-label {
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--color-ink-lo);
+  opacity: 0.8;
 }
 
 .verdict__metric-value {
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  font-weight: 700;
+  font-size: 1.6rem;
+  font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
 
 .verdict__metric--net .verdict__metric-value {
-  font-size: 0.8rem;
-  color: var(--color-ink-mid);
+  font-size: 0.85rem;
 }
 
 .verdict__unit {
   margin-left: 0.1rem;
-  font-size: 0.62rem;
-  color: var(--color-ink-lo);
+  font-size: 0.7rem;
 }
 
 .verdict__detail {
   flex-basis: 100%;
-  font-size: 0.68rem;
-  color: var(--color-ink-lo);
+  font-size: 0.72rem;
+  font-weight: 600;
   text-align: center;
 }
 
-/* L'écart au gagnant : le « +40 ms » du doublé (audit des règles, n° 11). */
 .verdict__gap {
-  font-family: var(--font-mono);
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--color-ink-hi);
+  font-size: 1rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Le verdict public : une ligne, à la couleur du siège concerné. */
+/* Le verdict de la table : un carton plus petit, cerclé de la couleur du
+   siège concerné. */
 .verdict--public {
   flex-wrap: nowrap;
-  border-color: var(--seat-color);
+  box-shadow:
+    inset 0 0 0 4px var(--seat-color),
+    var(--ombre-objet);
 }
 
-.verdict--public .verdict__shape,
-.verdict--public .verdict__head {
-  color: var(--seat-color);
+.verdict--public.verdict--gagne {
+  background: var(--color-feutre-vert);
 }
 
-.verdict--public .verdict__gap {
-  font-size: 0.82rem;
-  color: var(--color-ink-mid);
-}
-
-.timeline__mark--winner {
-  background: var(--color-ink-hi);
-  opacity: 0.8;
-}
-
-/* `tap-timeline` — la règle graduée. */
 .timeline {
   position: relative;
   flex-basis: 100%;
   height: 14px;
-  margin-top: 0.1rem;
 }
 
 .timeline__rule {
@@ -1732,36 +2030,39 @@ button:disabled {
   left: 0;
   width: 100%;
   height: 2px;
-  background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.28) 0 1px, transparent 1px 10%);
+  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 10%);
+  opacity: 0.6;
 }
 
 .timeline__mark {
   position: absolute;
   top: 0;
-  width: 2px;
+  width: 5px;
   height: 14px;
-  background: var(--color-bad);
-  transform: translateX(-1px);
+  background: currentColor;
+  transform: translateX(-2px);
 }
 
-.timeline--won .timeline__mark {
-  background: var(--color-good);
+.timeline__mark--winner {
+  opacity: 0.5;
 }
 
 .timeline__zero,
 .timeline__end {
   position: absolute;
   top: 14px;
-  font-size: 0.52rem;
-  color: var(--color-ink-lo);
+  font-size: 0.55rem;
+  opacity: 0.75;
 }
 
 .timeline__zero { left: 0; }
 .timeline__end { right: 0; }
 
-/* --- Bande 4 : moi --- */
+/* --- Moi --- */
 
 .mine {
+  position: relative;
+  z-index: var(--z-mine);
   display: flex;
   gap: 0.6rem;
   align-items: stretch;
@@ -1772,17 +2073,15 @@ button:disabled {
   flex: 1;
   gap: 0.9rem;
   align-items: center;
-  padding: 0.55rem 0.9rem;
+  padding: 0.3rem 0.9rem;
   text-align: left;
-  background: rgb(6 16 10 / 0.62);
-  border: 1px solid var(--border-subtle);
   border-radius: 14px;
-  transition: background 140ms ease, border-color 140ms ease, transform 80ms ease;
+  transition: transform 80ms ease, background 140ms ease;
 }
 
 .mine--turn .mine__surface {
-  background: color-mix(in srgb, var(--seat-color) 16%, rgb(6 16 10 / 0.7));
-  border-color: var(--seat-color);
+  background: rgb(46 139 87 / 0.1);
+  box-shadow: inset 0 0 0 3px rgb(46 139 87 / 0.55);
 }
 
 .mine__surface:active:not(:disabled) {
@@ -1797,7 +2096,17 @@ button:disabled {
   position: relative;
   display: block;
   width: calc(var(--card-w) * 0.5);
-  height: calc(var(--card-h) * 0.42);
+  height: calc(var(--card-h) * 0.5);
+  filter: drop-shadow(-4px 6px 3px rgb(30 30 25 / 0.32));
+}
+
+/* À mon tour, mon paquet se soulève un peu : c'est là qu'on pose. */
+@keyframes pousse {
+  to { transform: translateY(-6px); }
+}
+
+.mine--turn .mine__stack {
+  animation: pousse 0.7s ease-in-out infinite alternate;
 }
 
 .mine__stack-inner {
@@ -1805,7 +2114,7 @@ button:disabled {
   inset: 0;
 }
 
-.mine__card {
+.mine__stack .mine__card {
   position: absolute;
   top: 0;
   width: 100%;
@@ -1813,39 +2122,41 @@ button:disabled {
 }
 
 .mine__card--0 { left: 0; }
-.mine__card--1 { left: 3px; }
-.mine__card--2 { left: 6px; }
-.mine__card--3 { left: 9px; }
-.mine__card--4 { left: 12px; }
+.mine__card--1 { left: -2px; top: -2px; }
+.mine__card--2 { left: -4px; top: -4px; }
+.mine__card--3 { left: -6px; top: -6px; }
+.mine__card--4 { left: -8px; top: -8px; }
 
 .mine__figures {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.2rem;
   min-width: 0;
 }
 
 .mine__count {
-  font-size: 2.6rem;
-  font-weight: 800;
-  line-height: 0.95;
+  font: calc(44px * var(--k)) / 0.95 var(--font-marker);
+  font-variant-numeric: tabular-nums;
 }
 
 .mine__name {
   display: flex;
-  gap: 0.35rem;
+  gap: 0.45rem;
   align-items: center;
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: var(--color-ink-mid);
+  font: calc(26px * var(--k)) / 1 var(--font-marker);
+  color: var(--color-feutre-bleu);
+}
+
+.mine__maillot {
+  width: calc(40px * var(--k));
+  height: calc(37px * var(--k));
 }
 
 .mine__out {
-  color: var(--color-bad);
+  color: var(--color-feutre-rouge);
 }
 
-/* La touche ne se mentionne que là où il y a un clavier. */
 .mine__key {
   display: none;
 }
@@ -1857,29 +2168,27 @@ button:disabled {
 }
 
 .mine__call {
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.14em;
+  font-size: 0.78rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--color-ink-lo);
+  color: var(--color-ink-mid);
 }
 
 .mine--turn .mine__call {
-  color: var(--color-neon-hi);
+  color: var(--color-feutre-vert);
 }
 
-/* Dans ma bande aussi, les deux consignes ne se ressemblent plus : TAPEZ en
-   enseigne pleine, ATTENDEZ éteint (audit table, § 2.2). */
 .mine__call--tap {
   padding: 0.25rem 0.55rem;
-  color: #1b1206;
-  background: var(--color-neon-hi);
+  color: #fff;
+  background: var(--color-feutre-rouge);
   border-radius: 6px;
 }
 
 .mine__call--wait,
 .mine__call--out {
-  opacity: 0.55;
+  opacity: 0.6;
 }
 
 .ping {
@@ -1891,13 +2200,8 @@ button:disabled {
   min-width: 3.6rem;
   padding: 0 0.55rem;
   margin: 0;
-  background: rgb(6 16 10 / 0.62);
-  border: 1px solid var(--border-subtle);
-  border-radius: 14px;
 }
 
-/* `ping-pulse` — 200 ms, presque invisible, et pourtant c'est lui qui dit en
-   permanence que le jeu ne cache pas le réseau. */
 @keyframes ping-pulse {
   0%, 100% { opacity: 0.85; }
   50% { opacity: 0.4; }
@@ -1916,18 +2220,18 @@ button:disabled {
 .ping__dot--inconnu { background: var(--color-ink-lo); }
 
 .ping__value {
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: 0.95rem;
+  font-weight: 800;
 }
 
 .ping__unit {
-  font-size: 0.55rem;
+  font-size: 0.6rem;
   letter-spacing: 0.1em;
-  color: var(--color-ink-lo);
+  color: var(--color-ink-mid);
 }
 
 /* ------------------------------------------------------------------ */
-/* Fin de partie                                                       */
+/* Fin de partie : la feuille de match, score final                    */
 /* ------------------------------------------------------------------ */
 
 .over {
@@ -1935,40 +2239,34 @@ button:disabled {
   inset: 0;
   z-index: var(--z-over);
   overflow-y: auto;
-  background: rgb(4 10 7 / 0.82);
-  backdrop-filter: blur(6px);
+  background: rgb(26 29 33 / 0.45);
 }
 
-/* Le gabarit commun (`.arcade-fin`) veut la hauteur entière : il tient lui-même
-   son centrage, ses marges de sécurité et son échelle de caractères. Cette
-   couche-ci ne fait donc que porter le mouvement d'entrée. La carte vitrée
-   d'avant a disparu avec le titre et les boutons qu'elle encadrait — le cadre
-   commun en a. */
 .over__scene {
   min-height: 100%;
 }
 
-/* Quand la partie est perdue, le verdict dit PERDU et cette ligne dit par qui.
-   Deux informations, deux tailles : le mot d'abord, le nom ensuite. */
-/* Le verdict du cadre commun prend l'enseigne, comme le titre de l'accueil :
-   ce sont les deux seuls mots du jeu qui ont le droit d'être criés. */
+/* Le gabarit commun pose ses propres marges ; on l'habille en feuille. */
+.over .arcade-fin {
+  color: var(--color-encre);
+}
+
+.over .arcade-fin > * {
+  position: relative;
+}
+
 .over .arcade-fin-verdict {
-  font-family: var(--font-display);
+  font-family: var(--font-marker);
   font-weight: 400;
-  letter-spacing: 0.08em;
+  color: var(--color-feutre-rouge);
+  rotate: -3deg;
 }
 
-/* Le chiffre du cadre commun porte ici une phrase (« Ginette rafle tout ») :
-   la taille du gabarit, faite pour un nombre, la couperait. */
 .over .arcade-fin-chiffre {
-  font-size: clamp(2.2rem, 6vw, 4.4rem);
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 5vw, 3.8rem);
+  color: var(--color-feutre-bleu);
   overflow-wrap: anywhere;
-}
-
-.over__winner {
-  margin: 0 0 1rem;
-  font-size: 0.95rem;
-  color: var(--color-ink-mid);
 }
 
 .over__figures {
@@ -1980,24 +2278,22 @@ button:disabled {
 
 .over__figure {
   padding: 0.55rem 0.7rem;
-  background: rgb(0 0 0 / 0.28);
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  background: #fff;
+  border: 2px solid var(--color-encre);
+  border-radius: 8px;
 }
 
 .over__figure-label {
-  font-size: 0.6rem;
-  font-weight: 700;
+  font-size: 0.65rem;
+  font-weight: 800;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  color: var(--color-ink-lo);
+  color: var(--color-ink-mid);
 }
 
 .over__figure-value {
   margin: 0.15rem 0 0;
-  font-family: var(--font-mono);
-  font-size: 1.45rem;
-  font-weight: 700;
+  font: 1.6rem / 1.1 var(--font-marker);
   font-variant-numeric: tabular-nums;
 }
 
@@ -2007,34 +2303,20 @@ button:disabled {
 
 .over__unit {
   margin-left: 0.15rem;
-  font-size: 0.7rem;
-  color: var(--color-ink-lo);
+  font-size: 0.75rem;
 }
 
-.over__record {
-  margin: 0 0 1rem;
-  font-size: 0.78rem;
-  color: var(--color-ink-mid);
-  text-align: center;
-}
-
-/* Le décompte de la revanche. Il vivait dans le libellé du bouton REJOUER ;
-   ce libellé appartient maintenant au cadre commun, et un bouton dont le texte
-   change tous les quarts de seconde se vise mal de toute façon. */
+.over__record,
 .over__countdown {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--color-ink-mid);
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
   text-align: center;
 }
 
 /* ------------------------------------------------------------------ */
-/* Messages, liaison, exclusion, son                                   */
+/* Messages, liaison, exclusion                                        */
 /* ------------------------------------------------------------------ */
 
-/* Les messages éphémères ne se posent plus sur ma bande (audit table,
-   § 4.5) : en haut, sous les places, au téléphone ; dans le coin bas droit,
-   au-dessus de ma bande et sous le flanc droit, sur un écran de bureau. */
 .notices {
   position: fixed;
   inset: calc(6.2rem + env(safe-area-inset-top)) 0 auto;
@@ -2049,22 +2331,20 @@ button:disabled {
 
 .notice {
   margin: 0;
-  padding: 0.6rem 0.95rem;
-  font-size: 0.82rem;
-  font-weight: 600;
-  border-radius: 11px;
-  box-shadow: var(--shadow-lift);
-}
-
-.notice--info {
-  color: var(--color-ink-hi);
-  background: rgb(20 34 26 / 0.95);
-  border: 1px solid var(--border-subtle);
+  padding: 0.55rem 0.9rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--color-encre);
+  background: var(--color-papier);
+  border: 2px solid var(--color-encre);
+  border-radius: 6px;
+  box-shadow: var(--ombre-objet);
+  rotate: -1deg;
 }
 
 .notice--error {
-  color: #fff1ee;
-  background: rgb(160 45 34 / 0.95);
+  color: #fff;
+  background: var(--color-feutre-rouge);
 }
 
 .offline {
@@ -2073,12 +2353,11 @@ button:disabled {
   z-index: var(--z-offline);
   padding: calc(0.35rem + env(safe-area-inset-top)) 0.35rem 0.35rem;
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 700;
-  color: #fff1ee;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #fff;
   text-align: center;
-  background: var(--color-bad);
+  background: var(--color-feutre-rouge);
 }
 
 .kicked {
@@ -2087,56 +2366,32 @@ button:disabled {
   z-index: var(--z-kicked);
   display: grid;
   place-items: center;
-  padding: calc(1.2rem + env(safe-area-inset-top)) calc(1.2rem + env(safe-area-inset-right))
-    calc(1.2rem + env(safe-area-inset-bottom)) calc(1.2rem + env(safe-area-inset-left));
-  background: rgb(4 10 7 / 0.88);
+  padding: 1.2rem;
+  background: rgb(26 29 33 / 0.7);
 }
 
 .kicked__card {
   padding: 1.5rem;
   text-align: center;
-  background: var(--glass);
-  border: 1px solid var(--border-subtle);
-  border-radius: 18px;
+  background: var(--color-carton);
+  border: 3px solid var(--color-encre);
+  border-radius: 8px;
+  rotate: -3deg;
 }
 
 .kicked__title {
   margin: 0 0 0.4rem;
-  font-size: 1.2rem;
-  font-weight: 800;
+  font-size: 1.3rem;
+  font-weight: 900;
 }
 
 .kicked__reason {
   margin: 0;
-  font-size: 0.85rem;
-  color: var(--color-ink-mid);
-}
-
-/**
- * Le bouton du son : en haut à droite, partout, toujours.
- *
- * Il faisait trente-deux pixels, posé à onze pixels du bord bas — donc à la
- * fois trop petit pour être visé et à cheval sur la barre de gestes du
- * système. Sur un écran de 390 px il **recouvrait le compteur de latence**,
- * qui est la seule chose que ce jeu promet de ne jamais cacher.
- *
- * Il ne descend plus au bas de l'écran hors partie : le paquet commun place
- * ce bouton en haut à droite dans les onze jeux, et un réglage qui change de
- * coin d'un écran à l'autre oblige à le chercher. Le bas appartient au geste.
- *
- * Cette règle-ci ne fait donc plus que **placer** : la taille (44 px), la
- * forme et le dessin de l'état coupé viennent de `.arcade-son` du paquet.
- */
-.sound {
-  position: fixed;
-  top: calc(0.5rem + env(safe-area-inset-top));
-  right: calc(0.5rem + env(safe-area-inset-right));
-  z-index: var(--z-sound);
+  font-size: 0.9rem;
 }
 
 /* ------------------------------------------------------------------ */
-/* Mobile : mêmes bandes, le tas remonté pour que le pouce ne le masque */
-/* jamais.                                                             */
+/* Téléphone : mêmes bandes, le tas remonté                            */
 /* ------------------------------------------------------------------ */
 
 @media (max-width: 640px) {
@@ -2148,28 +2403,35 @@ button:disabled {
   }
 
   .table {
-    grid-template-rows: auto minmax(0, 1fr) auto;
     padding: calc(0.5rem + env(safe-area-inset-top)) calc(0.5rem + env(safe-area-inset-right))
       calc(0.7rem + env(safe-area-inset-bottom)) calc(0.5rem + env(safe-area-inset-left));
   }
 
-  /*
-   * Le tas remonte : en portrait, le pouce couvre le tiers bas de l'écran, et
-   * il ne doit jamais masquer l'endroit que l'œil regarde. On garde le
-   * centrage horizontal — `align-items: start` sur une colonne flex pousse le
-   * tas à gauche, ce qui n'était pas le but.
-   */
   .table__center {
-    align-items: center;
-    justify-content: center;
     padding-bottom: 7vh;
   }
 
-  /* Huit joueurs : quatre places par rangée, la pastille, le nom et le
-     compte. La jauge et la ligne d'état restent pour les tables plus petites. */
-  .seats--many .seat {
-    gap: 0.3rem;
-    padding: 0.3rem 0.35rem;
+  .seat {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'shirt body count';
+    padding: 0.2rem;
+  }
+
+  .seat__pack {
+    display: none;
+  }
+
+  .seat__name {
+    font-size: 1rem;
+  }
+
+  .seat__count {
+    font-size: 1.1rem;
+  }
+
+  .seat .maillot {
+    width: 30px;
+    height: 28px;
   }
 
   .seats--many .seat__gauge,
@@ -2177,21 +2439,17 @@ button:disabled {
     display: none;
   }
 
-  .seats--many .seat__name {
-    font-size: 0.64rem;
-  }
-
-  .seats--many .seat__count {
-    font-size: 0.9rem;
-  }
-
-  .seats--many .chip {
-    width: 20px;
-    height: 20px;
-  }
-
   .mine__count {
     font-size: 2rem;
+  }
+
+  .mine__name {
+    font-size: 1.1rem;
+  }
+
+  .fenetre {
+    justify-items: center;
+    padding: 1rem;
   }
 }
 
@@ -2199,15 +2457,11 @@ button:disabled {
 /* Moins de mouvement                                                  */
 /* ------------------------------------------------------------------ */
 
-/**
- * On ne supprime aucune étape : le tempo de la file est divisé par quatre
- * (voir `REDUCED_TEMPO`), et ici on cesse d'animer ce qui boucle. Un tas qui
- * change de main sans transition passerait pour un bug, et l'ordre des
- * évènements est une information.
- */
 @media (prefers-reduced-motion: reduce) {
-  .seat--active::before,
-  .ping__dot {
+  .ping__dot,
+  .mine--turn .mine__stack,
+  .zinc--shake,
+  .decor__vapeur i {
     animation: none;
   }
 
@@ -2215,73 +2469,28 @@ button:disabled {
     animation-duration: 2000ms;
   }
 
-  .zinc--shake,
-  .zinc--neon::after {
-    animation: none;
-  }
-
   .pile,
   .mine__surface,
   .button {
     transition: none;
   }
-
-  /* Le trait de la signature se pose d'un coup : la couleur suffit à dire
-     « c'est un lien », le glissement n'était que du plaisir. */
-  .sign__name::after {
-    transition: none;
-  }
 }
 
-/* L'empreinte de paume : la trace de la main abattue, sur son propre tas
-   raflé. Un disque clair qui s'élargit et s'efface — pas une lueur de
-   victoire, une marque laissée sur le zinc. */
-.palm {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 60%;
-  aspect-ratio: 1;
-  background: radial-gradient(circle, rgb(237 228 211 / 0.35), transparent 70%);
-  border-radius: 999px;
-  pointer-events: none;
+[data-mouvement='reduit'] .mine--turn .mine__stack,
+[data-mouvement='reduit'] .zinc--shake {
+  animation: none;
 }
 
 /* ------------------------------------------------------------------ */
-/* Bureau : la table n'est plus une page mobile étirée.                */
+/* Bureau : on s'assied autour du rond central                         */
 /* ------------------------------------------------------------------ */
 
-/**
- * À 1280×800, le tas occupait 5,9 % de l'écran (P1-8). Le jeu tient en une
- * seule règle de composition — « le tas est le centre optique » — et un centre
- * optique de six pour cent n'en est pas un : à un mètre de l'écran, on ne
- * distingue plus un 8 d'un 9, et c'est exactement ce que ce jeu demande de
- * faire en trois cents millisecondes.
- *
- * La carte grandit, et rien d'autre ne bouge : les deux bandes se recentrent
- * sur 720 px pour que l'œil n'ait pas à traverser 1280 px entre le siège d'un
- * adversaire et sa propre main. La hauteur reste le facteur limitant (`vh`),
- * avec un plafond en pixels pour les très grands écrans.
- */
 @media (min-width: 900px) {
   :root {
-    /* La consigne du centre grandit avec l'écran : 54 px de haut en 1080. */
-    --call-h: clamp(2.2rem, 5vh, 3.6rem);
-    --mark-h: clamp(1.7rem, 3.4vh, 2.4rem);
+    --call-h: clamp(2.4rem, 6.4vh, 4.4rem);
+    --mark-h: clamp(1.9rem, 4vh, 2.8rem);
   }
 
-  /* La taille de la carte du tas se calcule désormais sur la place réelle
-     du centre (voir `.stage`) ; ce qui reste ici ne sert qu'aux rares
-     éléments hors du centre. */
-
-  /**
-   * On s'assied autour du tas (audit table, § 4.3 et 4.4).
-   *
-   * En 16:9, il restait 600 px de feutre vide de chaque côté d'une carte de
-   * 520 px, et les sièges s'entassaient dans une bande de 42 px. Les places
-   * prennent les flancs : jusqu'à deux de chaque côté, trois en haut. Le
-   * centre garde sa colonne, et la carte se calcule sur ce qui reste.
-   */
   .table {
     grid-template-columns: var(--flank-w) minmax(0, 1fr) var(--flank-w);
     grid-template-rows: auto minmax(0, 1fr) auto;
@@ -2289,7 +2498,10 @@ button:disabled {
       'top top top'
       'left center right'
       'mine mine mine';
-    --flank-w: clamp(11.5rem, 15vw, 17.5rem);
+    --flank-w: clamp(12rem, 17vw, 20rem);
+    gap: 0.35rem;
+    padding: calc(1.2rem + env(safe-area-inset-top)) calc(3.2vw + env(safe-area-inset-right))
+      calc(1rem + env(safe-area-inset-bottom)) calc(3.2vw + env(safe-area-inset-left));
   }
 
   .seats {
@@ -2299,37 +2511,34 @@ button:disabled {
   .seats__side {
     display: flex;
     gap: 0.6rem;
-    align-items: stretch;
+    align-items: center;
   }
 
+  /* La rangée du haut laisse le coin gauche au panneau LED, le coin droit
+     au sifflet et au son. */
   .seats__side--top {
     grid-area: top;
     justify-content: center;
     justify-self: center;
-    width: min(100%, 60rem);
-    /* Le bouton du son, en haut à droite de la fenêtre : la rangée du haut
-       ne va jamais jusqu'au coin. */
-    padding: 0 3.4rem;
+    width: min(100%, 64rem);
+    padding: 0 calc(300px * var(--k) - 2vw) 0 calc(300px * var(--k) - 2vw);
+    gap: 2.5rem;
   }
 
   .seats__side--top:empty {
     display: none;
   }
 
-  .seats__side--top .seat {
-    flex: 0 1 18rem;
-  }
-
   .seats__side--left,
   .seats__side--right {
     flex-direction: column;
     justify-content: center;
+    gap: 2.2rem;
     min-height: 0;
   }
 
   .seats__side--left {
     grid-area: left;
-    /* Le joueur qui pose après moi est le plus proche de moi : en bas. */
     flex-direction: column-reverse;
   }
 
@@ -2337,21 +2546,8 @@ button:disabled {
     grid-area: right;
   }
 
-  .seats__side--left .seat,
-  .seats__side--right .seat {
-    padding: 0.7rem 0.8rem;
-  }
-
-  .seat {
-    min-height: 3.7rem;
-  }
-
-  .seat__name {
-    font-size: 0.86rem;
-  }
-
-  .seat__count {
-    font-size: 1.35rem;
+  .seats--many .seat {
+    --k-seat: 0.86;
   }
 
   .table__center {
@@ -2365,13 +2561,9 @@ button:disabled {
     margin: 0 auto;
   }
 
-  /* L'aperçu de sa propre main suivait la taille des cartes du tas : en la
-     suivant jusqu'à 380 px, il reprenait à lui seul les 250 px de hauteur
-     qu'on venait de donner au tas. Il se fige, parce qu'on ne le lit pas — on
-     vérifie du coin de l'œil qu'il reste des cartes. */
   .mine__stack {
-    width: 64px;
-    height: 90px;
+    width: calc(76px * var(--k));
+    height: calc(107px * var(--k));
   }
 
   .notices {
@@ -2379,13 +2571,5 @@ button:disabled {
     align-items: flex-end;
     max-width: var(--flank-w, 17rem);
     padding: 0;
-  }
-
-  /* Chaque pixel repris aux bandes revient à la carte, qui est la seule chose
-     qu'on regarde vraiment. */
-  .table {
-    gap: 0.35rem;
-    padding: calc(0.4rem + env(safe-area-inset-top)) calc(0.7rem + env(safe-area-inset-right))
-      calc(0.4rem + env(safe-area-inset-bottom)) calc(0.7rem + env(safe-area-inset-left));
   }
 }

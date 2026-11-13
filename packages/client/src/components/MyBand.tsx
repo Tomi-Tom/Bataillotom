@@ -23,7 +23,9 @@ import { SPRING, seatOf } from '../anim/tokens.js';
 import { pingTone } from '../lib/clock.js';
 import { cardsWord, gaugeRatio, mineCallLabel } from '../lib/table.js';
 import { CardBack } from './CardFace.js';
+import { Maillot } from '../vestiaire/objets.js';
 import { CountRoll } from './CountRoll.js';
+import { initialOf } from './SeatStrip.js';
 
 const PING_LABEL: Record<ReturnType<typeof pingTone>, string> = {
   inconnu: 'latence inconnue',
@@ -103,6 +105,7 @@ export function MyBand({
 
         <span className="mine__figures">
           <span className="mine__count">
+            <span className="seat__times" aria-hidden="true">×</span>
             <CountRoll value={shown} />
           </span>
           <span className="mine__gauge" aria-hidden="true">
@@ -113,9 +116,7 @@ export function MyBand({
             />
           </span>
           <span className="mine__name">
-            <span className={`chip chip--sm motif-${identity.motif}`} aria-hidden="true">
-              <span className="chip__mark">{identity.mark}</span>
-            </span>
+            <Maillot identity={identity} initiale={initialOf(name, identity.mark)} className="mine__maillot" />
             {name}
             {eliminated && <span className="mine__out"> · éliminé</span>}
           </span>

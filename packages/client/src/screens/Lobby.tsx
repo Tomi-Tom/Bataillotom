@@ -19,6 +19,8 @@ import { LienArcade } from '@tombp/arcade';
 
 import { seatOf } from '../anim/tokens.js';
 import { OptionsSummary } from '../components/Options.js';
+import { initialOf } from '../components/SeatStrip.js';
+import { Maillot } from '../vestiaire/objets.js';
 import { addBot, leaveTable, removeBot, setReady } from '../lib/actions.js';
 import { invitationLink } from '../lib/router.js';
 import { seatStatusLabel } from '../lib/table.js';
@@ -77,7 +79,20 @@ export function Lobby({ view, seat }: LobbyProps) {
 
   return (
     <div className="zinc lobby">
-      <main className="panel lobby__panel">
+      {/* Le panneau du quatrième arbitre, à la place exacte qu'il aura à la
+          table : ici il affiche le code à dicter, là il dira ATTENDEZ. */}
+      <div className="enseigne enseigne--salon">
+        <button type="button" className="lobby__link led-panneau led-panneau--ambre" onClick={() => void copy()}>
+          <span className="lobby__code lobby__code--big led-panneau__mot tnum">{roomCode ?? '····'}</span>
+          <span className="lobby__copy">copier le lien</span>
+          <i className="led-panneau__poignee" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* La feuille de match, posée sur le rond central du tableau : c'est
+          là que le tas tombera quand elle s'en ira. */}
+      <main className="planchette feuille lobby__panel">
+        <span className="planchette__pince" aria-hidden="true" />
         <header className="lobby__head">
           <div className="lobby__bar">
             <LienArcade id="TBP-005" />
@@ -85,21 +100,15 @@ export function Lobby({ view, seat }: LobbyProps) {
               Quitter
             </button>
           </div>
-          <div>
-            <p className="lobby__label">Lien d’invitation</p>
-            <button type="button" className="lobby__link" onClick={() => void copy()}>
-              <span className="lobby__code lobby__code--big tnum">{roomCode ?? '····'}</span>
-              <span className="lobby__url">{link ?? 'en attente du serveur…'}</span>
-              <span className="lobby__copy" aria-hidden="true">
-                copier
-              </span>
-            </button>
-          </div>
+          <h1 className="home__title">Feuille de match</h1>
+          <p className="lobby__url">
+            <span className="lobby__label">Lien d’invitation</span> {link ?? 'en attente du serveur…'}
+          </p>
         </header>
 
         <section aria-labelledby="lobby-seats">
           <h2 id="lobby-seats" className="section-title">
-            À table
+            Composition
           </h2>
           <ul className="lobby__seats lobby__seats--compact">
             {Array.from({ length: rows }, (_, index) => index).map((index) => {
@@ -125,11 +134,13 @@ export function Lobby({ view, seat }: LobbyProps) {
                   className={`lobby__seat${ready ? ' lobby__seat--ready' : ''}${occupied ? '' : ' lobby__seat--free'}`}
                   style={{ '--seat-color': identity.color, '--seat-ink': identity.ink } as React.CSSProperties}
                 >
-                  <span className={`chip motif-${identity.motif}`} aria-hidden="true">
-                    <span className="chip__mark">{identity.mark}</span>
-                  </span>
+                  <Maillot
+                    identity={identity}
+                    initiale={occupied ? initialOf(isMe ? nameOf : (info?.name ?? ''), identity.mark) : '?'}
+                    className="lobby__maillot"
+                  />
                   <span className="lobby__seat-name">{label}</span>
-                  {index === 0 && <span className="lobby__host">hôte</span>}
+                  {index === 0 && <span className="lobby__host brassard" title="Capitaine : l’hôte">C</span>}
                   {isBot && (
                     <button
                       type="button"
@@ -141,7 +152,7 @@ export function Lobby({ view, seat }: LobbyProps) {
                     </button>
                   )}
                   <span className="lobby__seat-state">
-                    {!occupied ? '—' : (status ?? (ready ? 'prêt' : 'pas prêt'))}
+                    {!occupied ? '—' : (status ?? (ready ? 'prêt ✓' : 'pas prêt'))}
                   </span>
                 </li>
               );
@@ -151,7 +162,7 @@ export function Lobby({ view, seat }: LobbyProps) {
 
         <section aria-labelledby="lobby-bots" className="lobby__bots">
           <h2 id="lobby-bots" className="section-title">
-            Robots
+            Remplaçants (robots)
           </h2>
           <div className="lobby__bot-row">
             <label className="field field--inline">
@@ -186,10 +197,10 @@ export function Lobby({ view, seat }: LobbyProps) {
 
         <section aria-labelledby="lobby-options">
           <h2 id="lobby-options" className="section-title">
-            Variantes
+            Règlement
           </h2>
           <OptionsSummary options={view.options} />
-          <p className="lobby__note">Fixées par l’hôte à la création de la table.</p>
+          <p className="lobby__note">Fixé par le capitaine à la création de la table.</p>
         </section>
 
         <div className="lobby__foot">
@@ -205,9 +216,9 @@ export function Lobby({ view, seat }: LobbyProps) {
             {!myReady
               ? readyCount >= 1
                 ? 'Les autres attendent votre feu vert.'
-                : 'La partie démarre dès que tout le monde est prêt.'
+                : 'Le coup d’envoi est donné dès que tout le monde est prêt.'
               : readyCount >= 2
-                ? 'Tout le monde est prêt — la partie démarre.'
+                ? 'Tout le monde est prêt — coup d’envoi.'
                 : `Il faut au moins 2 joueurs prêts (${String(readyCount)} pour l’instant).`}
           </p>
         </div>

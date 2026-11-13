@@ -35,16 +35,15 @@ const html = readFileSync(fileURLToPath(new URL('../index.html', import.meta.url
 const pkg = readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8');
 
 describe('la typographie', () => {
-  it('demande les quatre familles depuis le HTML, où rien ne peut les effacer', () => {
+  it('demande les trois familles du vestiaire depuis le HTML, où rien ne peut les effacer', () => {
     const lien = /<link[^>]+rel="stylesheet"[^>]+href="(https:\/\/fonts\.googleapis\.com\/css2[^"]+)"/.exec(
       html,
     );
     expect(lien).not.toBeNull();
     const url = lien?.[1] ?? '';
-    expect(url).toContain('Bebas+Neue');
-    expect(url).toContain('Inter+Tight');
-    expect(url).toContain('Space+Mono');
-    expect(url).toContain('Playfair+Display');
+    expect(url).toContain('Graduate');
+    expect(url).toContain('Permanent+Marker');
+    expect(url).toContain('Public+Sans');
     // Le texte doit exister avant la police : un jeu de réflexe ne s'ouvre pas
     // sur une page blanche.
     expect(url).toContain('display=swap');
@@ -62,5 +61,6 @@ describe('la typographie', () => {
   it('donne une police d’enseigne au titre et une police de carte au rang', () => {
     expect(css).toContain('--font-display');
     expect(css).toContain('--font-card');
+    expect(css).toContain('--font-marker');
   });
 });

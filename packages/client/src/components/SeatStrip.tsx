@@ -26,6 +26,8 @@ import { ELIMINATED_MS, SLAP_IN_MS, SPRING, seatOf } from '../anim/tokens.js';
 import { TURN_URGENT_MS, useRemaining } from '../lib/clock.js';
 import type { Stage } from '../lib/queue.js';
 import { cardsWord, gaugeRatio, seatLayout, seatStatusLabel, triesWord } from '../lib/table.js';
+import { Maillot } from '../vestiaire/objets.js';
+import { CardBack } from './CardFace.js';
 import { CountRoll } from './CountRoll.js';
 
 interface SeatStripProps {
@@ -152,9 +154,14 @@ function SeatCard({
       transition={{ duration: (stage.slapIn?.seat === seat ? SLAP_IN_MS : ELIMINATED_MS) / 1000 }}
       aria-label={`${name}, ${identity.name}, ${state}${status !== null ? `, ${status}` : ''}${lastWinner ? ', dernier gagnant' : ''}`}
     >
-      <span className={`chip motif-${identity.motif}`} aria-hidden="true">
-        <span className="chip__mark">{identity.mark}</span>
+      {/* Son paquet, posé devant lui : l'épaisseur suit le compte. */}
+      <span className="seat__pack" aria-hidden="true">
+        {Array.from({ length: packLayers(count) }, (_, index) => (
+          <CardBack key={index} className={`seat__back seat__back--${String(index)}`} />
+        ))}
       </span>
+
+      <Maillot identity={identity} initiale={initialOf(name, identity.mark)} className="seat__maillot" />
 
       <span className="seat__body">
         <span className="seat__name">{name}</span>
@@ -177,6 +184,7 @@ function SeatCard({
       </span>
 
       <span className="seat__count">
+        <span className="seat__times" aria-hidden="true">×</span>
         <CountRoll value={count} />
       </span>
 
@@ -194,4 +202,15 @@ function SeatCard({
       )}
     </motion.li>
   );
+}
+
+/** Des dos empilés : un de plus toutes les trois cartes, cinq au plus. */
+export function packLayers(count: number): number {
+  return count <= 0 ? 0 : Math.min(5, Math.ceil(count / 3));
+}
+
+/** L'initiale floquée sur le maillot : celle du pseudo, sinon la lettre du siège. */
+export function initialOf(name: string, fallback: string): string {
+  const first = [...name.trim()][0];
+  return first === undefined ? fallback : first.toLocaleUpperCase('fr');
 }

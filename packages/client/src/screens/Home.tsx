@@ -17,7 +17,9 @@ import { DEFAULT_OPTIONS, type RoomOptions } from '@bataillotom/engine';
 import { LienArcade, fiche } from '@tombp/arcade';
 
 import { Options } from '../components/Options.js';
+import { CardFace } from '../components/CardFace.js';
 import { Signature } from '../components/Signature.js';
+import { PanneauLed } from '../vestiaire/objets.js';
 import { createTable, joinTable } from '../lib/actions.js';
 import { MAX_NAME_LENGTH, loadName } from '../lib/identity.js';
 import { CODE_LENGTH } from '../lib/router.js';
@@ -66,28 +68,73 @@ export function Home({ initialCode = '' }: { initialCode?: string }) {
 
   return (
     <div className="zinc home">
-      <main className="panel home__panel">
+      {/* Le mur du vestiaire : neuf casiers vert d'eau, le banc, et le
+          panneau LED du quatrième arbitre accroché de travers. Décor muet. */}
+      <div className="casiers" aria-hidden="true">
+        {Array.from({ length: 9 }, (_, k) => (
+          <span key={k} className="casier">
+            <span className="casier__num">{k + 1}</span>
+            <span className="casier__fentes" />
+            {k === 6 && <span className="casier__maillot" />}
+          </span>
+        ))}
+      </div>
+      <div className="banc" aria-hidden="true" />
+      <div className="home__led" aria-hidden="true">
+        <PanneauLed mot="BATAILLOTOM" ton="ambre" />
+      </div>
+
+      {/* L'ardoise de démonstration : ce qu'on cherche, en une image. */}
+      <div className="ardoise" aria-hidden="true">
+        <span className="ardoise__tas">
+          <span className="ardoise__carte ardoise__carte--a">
+            <CardFace card="9C" />
+          </span>
+          <span className="ardoise__carte ardoise__carte--b">
+            <CardFace card="9D" />
+          </span>
+        </span>
+        <span className="ardoise__mot">Sur une paire : tapez !</span>
+      </div>
+
+      {/* La feuille de match, sur sa planchette. C'est elle qu'on emporte
+          ensuite sur le tableau du coach, au salon. */}
+      <main className="planchette feuille home__panel">
+        <span className="planchette__pince" aria-hidden="true" />
         <div className="home__bar">
           <LienArcade id={FICHE.id} />
         </div>
 
         <h1 className="home__title">
-          Bataill<span className="home__title-accent">otom</span>
+          <span className="sr-only">Bataillotom — </span>Feuille de match
         </h1>
+        <p className="home__club">A.S. Cyrnos · Bataillotom, la bataille corse</p>
         <p className="home__lead">{FICHE.blurb}</p>
 
         <form onSubmit={(event) => void submit(event)} className="home__form">
-          <label className="field">
-            <span className="field__label">Votre pseudo</span>
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value.slice(0, MAX_NAME_LENGTH))}
-              placeholder="Tom"
-              autoComplete="nickname"
-              className="field__input"
-              maxLength={MAX_NAME_LENGTH}
-            />
-          </label>
+          <div className="feuille__ligne">
+            <span className="feuille__entete">Capitaine</span>
+            <label className="field feuille__champ">
+              <span className="sr-only">Votre pseudo</span>
+              <span className="brassard" aria-hidden="true">C</span>
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value.slice(0, MAX_NAME_LENGTH))}
+                placeholder="Tom"
+                autoComplete="nickname"
+                className="field__input field__input--feutre"
+                maxLength={MAX_NAME_LENGTH}
+              />
+            </label>
+          </div>
+          <div className="feuille__ligne">
+            <span className="feuille__entete">Effectif</span>
+            <span className="feuille__valeur">de 2 à 8 joueurs</span>
+          </div>
+          <div className="feuille__ligne">
+            <span className="feuille__entete">Consigne</span>
+            <span className="feuille__valeur feuille__feutre">Une paire ? On tape. Le plus rapide ramasse tout.</span>
+          </div>
 
           <div className="tabs" role="tablist" aria-label="Créer ou rejoindre">
             <button
@@ -151,9 +198,8 @@ export function Home({ initialCode = '' }: { initialCode?: string }) {
             </p>
           )}
         </form>
+        <Signature />
       </main>
-
-      <Signature />
     </div>
   );
 }
