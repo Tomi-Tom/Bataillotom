@@ -2,34 +2,41 @@ import type { GameState, LegalMove, RoomOptions } from './types.js';
 import { detectTriggers } from './triggers.js';
 
 /**
- * Garde-fou de fin de partie (R24 bis) : passé ce nombre de cartes posées, les
- * éliminés ne reviennent plus en tapant.
+ * Mort subite (R24 bis, choix de Tom du 13 novembre) : à la 2 000ᵉ carte
+ * posée, la partie s'arrête et le plus gros paquet gagne.
  *
  * Le retour en tapant défait presque chaque élimination (97 % dans les longues
  * parties du fuzz) : à huit, le nombre de joueurs en lice oscille autour de
  * quatre ou cinq au lieu de descendre, et la partie n'a plus de raison de
- * finir. Mesuré (joueurs modélisés, défauts de Tom) : à huit avec Deux jeux,
- * médiane de huit heures, et 4 % des parties dépassent 200 000 poses. Fermer
- * les retours après 2 000 poses ne touche ni les parties à deux ou quatre avec
- * un jeu (aucune n'y arrive, ou presque), ni la médiane à huit (1 118 poses) ;
- * cela ramène le pire cas à 35 min avec un jeu, à 65 min avec Deux jeux à
- * huit.
+ * finir (à huit avec Deux jeux : médiane de huit heures, 4 % des parties
+ * au-delà de 200 000 poses). Le seuil laisse intactes les parties à deux et à
+ * quatre avec un jeu, et la médiane à huit (1 118 poses).
  */
-export const RETOURS_CLOS_APRES_POSES = 2000;
+export const MORT_SUBITE_POSES = 2000;
+
+/** À partir de combien de cartes restantes la table est prévenue. */
+export const MORT_SUBITE_PREAVIS = 200;
+
+/**
+ * Cartes restant à poser avant la mort subite, ou `null` tant qu'il est trop
+ * tôt pour l'annoncer (plus de {@link MORT_SUBITE_PREAVIS}).
+ */
+export function mortSubiteDans(state: { readonly poses?: number }): number | null {
+  const reste = MORT_SUBITE_POSES - (state.poses ?? 0);
+  return reste > 0 && reste <= MORT_SUBITE_PREAVIS ? reste : null;
+}
 
 /**
  * Un joueur éliminé peut-il encore revenir en gagnant un tas ? Option
- * `slapIn`, au moins deux joueurs en lice (R24), et la partie n'a pas dépassé
- * {@link RETOURS_CLOS_APRES_POSES} cartes posées (R24 bis). Commun au moteur,
- * aux robots et au client : un bouton « Tapez pour revenir » ne ment jamais.
+ * `slapIn` et au moins deux joueurs en lice (R24). Commun au moteur, aux
+ * robots et au client : un bouton « Tapez pour revenir » ne ment jamais.
  */
 export function retourOuvert(state: {
   readonly options: RoomOptions;
   readonly eliminated: readonly boolean[];
-  readonly poses?: number;
 }): boolean {
   const actifs = state.eliminated.filter((e) => !e).length;
-  return state.options.slapIn && actifs >= 2 && (state.poses ?? 0) < RETOURS_CLOS_APRES_POSES;
+  return state.options.slapIn && actifs >= 2;
 }
 
 /**

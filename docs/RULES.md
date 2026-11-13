@@ -169,26 +169,38 @@ opaques, face cachée, et n'influencent aucun déclencheur.
   joueurs sont encore actifs**. En gagnant le tas, il récupère des cartes et
   n'est plus éliminé. À moins de 2 actifs, le slap-in est interdit (le duel à 2
   sans fin est évité).
-- **R24 bis** — **Retours clos** (garde-fou de fin de partie, 13 novembre) :
-  passé **2 000 cartes posées** dans la partie (`RETOURS_CLOS_APRES_POSES`,
-  `rules.ts`), plus aucun éliminé ne revient en tapant. Le joueur l'apprend par
-  son bandeau, qui passe de « Tapez pour revenir » à « hors jeu ». Pourquoi : le
-  slap-in défait presque chaque élimination (97 % dans les longues parties du
-  fuzz serveur). À huit, le nombre de joueurs encore en lice reste alors autour
-  de quatre ou cinq au lieu de descendre, et rien ne force la partie à finir.
-  Mesure faite avec des joueurs modélisés et les défauts de Tom, 1 000 parties
-  par taille (300 avec Deux jeux) :
+- **R24 bis** — **Mort subite** (garde-fou de fin de partie, choix de Tom du
+  13 novembre) : la **2 000ᵉ carte posée** de la partie (`MORT_SUBITE_POSES`,
+  `rules.ts`) termine la partie, pose d'office comprise.
+  - Le **plus gros paquet gagne**. Le tas et les cartes brûlées ne comptent
+    pour personne. La carte du seuil n'ouvre ni défi ni fenêtre de tap.
+  - **Égalité** : le sort départage, tiré du générateur de la table (graine de
+    la partie et numéro de l'action) ; la partie se rejoue donc à l'identique.
+    L'évènement `mort-subite` dit les paquets (`counts`) et si le sort a
+    tranché (`tied`).
+  - **Préavis** : à partir de 200 cartes du seuil (`MORT_SUBITE_PREAVIS`), un
+    bandeau en haut du feutre annonce « Mort subite dans N cartes », puis « à la
+    prochaine carte ». L'écran de fin dit « Mort subite : X l'emporte avec N
+    cartes ».
+  - Pourquoi : le slap-in (R24) défait presque chaque élimination (97 % dans
+    les longues parties du fuzz serveur). À huit, le nombre de joueurs en lice
+    reste autour de quatre ou cinq au lieu de descendre, et rien ne force la
+    partie à finir. Fermer seulement les retours (essayé d'abord) laissait
+    encore des fins de 35 min à 76 min.
+  - Mesure, joueurs modélisés, défauts de Tom, 1 000 parties par taille (300
+    avec Deux jeux) :
 
-  | table | sans garde-fou | avec (2 000 poses) |
+  | table | sans garde-fou | mort subite à 2 000 poses |
   |---|---|---|
-  | 2 j., un jeu | médiane 1,5 min, max 12 | identique (pas de slap-in à deux) |
-  | 4 j., un jeu | médiane 5,2 min, p99 31, max 48 | médiane 5,2, p99 28, max 33 |
-  | 8 j., un jeu | médiane 14 min, p99 81, max 160 ; 7 % au-delà de 4 000 poses | médiane 14, p99 32, max 35 ; aucune |
-  | 4 j., Deux jeux | médiane 48 min, max 7 h 15 | médiane 31 min, max 76 |
-  | 8 j., Deux jeux | médiane **8 h 15**, 4 % jamais finies (200 000 poses) | médiane 35 min, max 66 |
+  | 2 j., un jeu | médiane 1,5 min, max 12 | identique (aucune partie n'y arrive) |
+  | 4 j., un jeu | médiane 5,2 min, p99 31, max 48 | médiane 5,2, max 26,5 ; 1,7 % finies par mort subite |
+  | 8 j., un jeu | médiane 14 min, p99 81, max 160 ; 7 % au-delà de 4 000 poses | médiane 14, max 26,5 ; 28 % finies par mort subite |
+  | 2 j., Deux jeux | médiane 7,3 min, max 66 | médiane 7,2, max 27 ; 4 % |
+  | 4 j., Deux jeux | médiane 48 min, max 7 h 15 | médiane 26 min, max 27 ; 70 % |
+  | 8 j., Deux jeux | médiane **8 h 15**, 4 % jamais finies (200 000 poses) | médiane 26 min, max 27 ; 98 % |
 
-  Les parties à deux ou quatre avec un jeu n'atteignent presque jamais ce seuil,
-  et la médiane à huit (1 118 poses) reste sous lui.
+  Entre robots « correct » (vrai serveur, 300 parties) : à huit avec un jeu,
+  médiane 20 min et 23 % de morts subites ; à quatre, aucune.
 - **R25** — **Forfait** : un joueur peut déclarer forfait à tout moment. Ses
   cartes vont dans les **brûlées** (conservation, opaques — elles ne
   déclenchent rien). Il est éliminé.
@@ -198,7 +210,8 @@ opaques, face cachée, et n'influencent aucun déclencheur.
 ## 6. Fin de partie
 
 - **R26** — La partie se termine quand **un seul joueur** a encore des cartes.
-  Il est déclaré **gagnant**.
+  Il est déclaré **gagnant**. Au plus tard, elle se termine à la 2 000ᵉ carte
+  posée, par mort subite (R24 bis).
 - **R27** — **Revanche** : après une partie, les joueurs peuvent relancer une
   revanche dans la même room, avec les mêmes options ou de nouvelles. La room
   ne redescend pas au matchmaking.
@@ -248,7 +261,7 @@ manquantes prennent leur défaut.
 | `topBottom` | Top-Bottom | `false` | Déclencheur dessus = dessous (R11). |
 | `quatreMemes` | Quatre mêmes | `false` | Déclencheur 4 mêmes rangs en haut (R12). |
 | `slapIn` | Slap-in | `true` | Réintégration des éliminés (R24). |
-| `deuxJeux` | Deux jeux | `false` | Joue avec 2 paquets (64 cartes) (R3). Les parties durent **environ trois fois** plus longtemps Avec les défauts du 13 novembre et le garde-fou R24 bis, médianes mesurées : 7 / 31 / 35 min à 2 / 4 / 8, contre 1,5 / 5 / 14 min avec un seul jeu. |
+| `deuxJeux` | Deux jeux | `false` | Joue avec 2 paquets (64 cartes) (R3). Les parties durent bien plus longtemps. Avec les défauts du 13 novembre, médianes mesurées : 7 / 26 / 26 min à 2 / 4 / 8, contre 1,5 / 5 / 14 min avec un seul jeu ; à quatre et huit, la plupart finissent par mort subite (R24 bis). |
 | `claqueEnDefi` | Claque en défi | `true` | Les déclencheurs comptent pendant un défi (R18). |
 | `suivantApresFenetre` | Le suivant reprend | `true` | Après une fenêtre expirée, le joueur suivant pose (R22). |
 
@@ -304,7 +317,7 @@ seul arbitre temporel. Elles sont portées par le protocole
     une suite (×1,25) ;
   - il **repère** chaque déclencheur avec une probabilité qui dépend de son
     niveau (paire 85 à 98 %, sandwich 60 à 90 %, suite 38 à 75 %). Éliminé,
-    il guette le retour en jeu (R24, R24 bis), un peu moins bien (une fois
+    il guette le retour en jeu (R24), un peu moins bien (une fois
     sur cinq, il ne regarde pas). Avant le 13 novembre, `chooseAction` ne
     proposait la claque que sur une paire, et jamais à un éliminé : entre
     robots, la moitié des fenêtres expiraient sans claque ;

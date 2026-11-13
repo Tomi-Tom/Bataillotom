@@ -16,6 +16,8 @@
 
 import {
   NATURAL_RANK_ORDER,
+  MORT_SUBITE_POSES,
+  mortSubiteDans,
   rankOf,
   retourOuvert,
   suitOf,
@@ -458,6 +460,27 @@ export function phaseSentence(
 export interface MineCall {
   readonly text: string;
   readonly variant: 'pose' | 'tap' | 'wait' | 'out';
+}
+
+/**
+ * Le préavis de mort subite (R24 bis) : « Mort subite dans 200 cartes », puis
+ * le compte qui descend à chaque pose. Rien tant que la fin est loin, rien
+ * une fois la partie finie.
+ */
+export function mortSubiteLabel(view: GameView): string | null {
+  if (view.phase === 'over') return null;
+  const reste = mortSubiteDans(view);
+  if (reste === null) return null;
+  return reste === 1 ? 'Mort subite à la prochaine carte' : `Mort subite dans ${String(reste)} cartes`;
+}
+
+/**
+ * La partie s'est-elle finie par mort subite ? Rend alors le paquet du
+ * gagnant, que l'écran de fin annonce ; sinon `null`.
+ */
+export function finParMortSubite(view: GameView): number | null {
+  if (view.phase !== 'over' || view.winner === null || view.poses < MORT_SUBITE_POSES) return null;
+  return view.handCounts[view.winner] ?? null;
 }
 
 /**

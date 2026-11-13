@@ -29,7 +29,7 @@ export interface GameView {
   readonly eliminated: readonly boolean[];
   readonly winner: number | null;
   readonly actionCount: number;
-  /** Cartes posées depuis la distribution (R24 bis). */
+  /** Cartes posées depuis la distribution (mort subite, R24 bis). */
   readonly poses: number;
 }
 

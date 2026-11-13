@@ -41,6 +41,11 @@ export const REMATCH_COUNTDOWN_S = 8;
 interface GameOverProps {
   youWon: boolean;
   winnerName: string;
+  /**
+   * Partie finie par mort subite (R24 bis) : le paquet du gagnant. Sinon
+   * `null` (ou absent) : le gagnant a tout raflé.
+   */
+  mortSubite?: number | null;
   tally: Tally;
   /** Seul l'hôte relance : sinon huit clients demanderaient la même revanche. */
   isHost: boolean;
@@ -51,6 +56,7 @@ interface GameOverProps {
 export function GameOver({
   youWon,
   winnerName,
+  mortSubite = null,
   tally,
   isHost,
   onRematch,
@@ -125,7 +131,15 @@ export function GameOver({
           // et « PERDU » puis « 593 ms » en 100 px se lisait « perdu en
           // 593 ms » ; le nom du gagnant tombait en 15 px sous trois lignes
           // (audit table, § 6).
-          chiffre={youWon ? 'Vous raflez tout' : `${winnerName} rafle tout`}
+          chiffre={
+            mortSubite !== null
+              ? youWon
+                ? `Mort subite : votre paquet de ${String(mortSubite)} l’emporte`
+                : `Mort subite : ${winnerName} l’emporte avec ${String(mortSubite)} cartes`
+              : youWon
+                ? 'Vous raflez tout'
+                : `${winnerName} rafle tout`
+          }
           lignes={[
             best === null ? 'Aucune claque gagnée' : `Votre meilleur temps : ${String(best)} ms`,
             `${String(tally.pilesWon)} tas raflés`,

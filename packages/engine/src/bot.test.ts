@@ -3,7 +3,6 @@ import { chooseAction } from './bot.js';
 import type { GameView } from './views.js';
 import type { Card } from './deck.js';
 import { DEFAULT_OPTIONS } from './game.js';
-import { RETOURS_CLOS_APRES_POSES } from './rules.js';
 
 function view(overrides: Partial<GameView> = {}): GameView {
   return {
@@ -74,10 +73,6 @@ describe('chooseAction — bot', () => {
     it('jamais sans l\'option « Retour en tapant »', () => {
       const options = { ...DEFAULT_OPTIONS, slapIn: false };
       const a = chooseAction(view({ ...trois, options, phase: 'tap-window', pile: ['7S', '7H'], eliminated: [true, false, false] }), 0);
-      expect(a).toBeNull();
-    });
-    it('R24 bis — jamais une fois les retours clos', () => {
-      const a = chooseAction(view({ ...trois, poses: RETOURS_CLOS_APRES_POSES, phase: 'tap-window', pile: ['7S', '7H'], eliminated: [true, false, false] }), 0);
       expect(a).toBeNull();
     });
   });

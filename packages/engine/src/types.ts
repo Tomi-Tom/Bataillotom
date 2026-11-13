@@ -102,7 +102,7 @@ export interface GameState {
   /** Compteur monotone (anti exactement-simultané). */
   readonly actionCount: number;
   /**
-   * Cartes posées depuis la distribution (R24 bis). Absent d'un état sauvé
+   * Cartes posées depuis la distribution (mort subite, R24 bis). Absent d'un état sauvé
    * avant le 13 novembre : on compte alors à partir de zéro.
    */
   readonly poses?: number;
@@ -132,6 +132,11 @@ export type GameEvent =
   | { type: 'pile-won'; winner: number; count: number }
   | { type: 'slap-in'; seat: number }
   | { type: 'player-eliminated'; seat: number }
+  /**
+   * La partie atteint le seuil de mort subite (R24 bis) : le plus gros paquet
+   * gagne. `counts` : les mains à cet instant ; `tied` : départagé au sort.
+   */
+  | { type: 'mort-subite'; winner: number; counts: readonly number[]; tied: boolean }
   | { type: 'game-over'; winner: number }
   | { type: 'turn-passed'; seat: number };
 

@@ -8,7 +8,7 @@ import { retourOuvert } from './rules.js';
  *
  * - Pose si c'est son tour (phase pose/defi) et qu'il a des cartes.
  * - Tape quand la fenêtre est ouverte sur un déclencheur, quel qu'il soit,
- *   y compris éliminé tant que le retour en tapant est ouvert (R24, R24 bis).
+ *   y compris éliminé tant que le retour en tapant est ouvert (R24).
  *   Le serveur décide ensuite s'il l'a **repéré** (paire presque toujours,
  *   sandwich souvent, suite une fois sur deux, selon le niveau : R37) et
  *   quand son doigt part.

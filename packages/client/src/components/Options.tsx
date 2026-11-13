@@ -40,7 +40,7 @@ const OPTION_HINTS: Record<keyof RoomOptions, string> = {
   mariage: 'Un Roi et une Dame posés coup sur coup déclenchent le tap.',
   topBottom: 'La carte du dessus égale celle du dessous du tas : le tas entier se joue.',
   quatreMemes: 'Quatre cartes de même valeur d’affilée déclenchent le tap.',
-  slapIn: 'Un joueur sans carte reste à table et revient en gagnant un tas, tant qu’au moins deux joueurs ont encore des cartes et jusqu’à la 2 000ᵉ carte posée.',
+  slapIn: 'Un joueur sans carte reste à table et revient en gagnant un tas, tant qu’au moins deux joueurs ont encore des cartes.',
   deuxJeux: '64 cartes au lieu de 32. Les parties durent environ trois fois plus longtemps.',
   claqueEnDefi:
     'Pendant un défi, une paire ou un autre déclencheur se tape aussi : la claque gagne le tas et annule le défi. Si personne ne tape, le défi reprend.',
