@@ -37,9 +37,9 @@ function table(hands: Card[][], options: Partial<RoomOptions> = {}, over: Partia
 }
 
 describe('les défauts ne changent pas', () => {
-  it('claqueEnDefi est activée par défaut (Tom, 13 nov.) ; suivantApresFenetre reste désactivée', () => {
+  it('claqueEnDefi et suivantApresFenetre sont activées par défaut (Tom, 13 nov.)', () => {
     expect(DEFAULT_OPTIONS.claqueEnDefi).toBe(true);
-    expect(DEFAULT_OPTIONS.suivantApresFenetre).toBe(false);
+    expect(DEFAULT_OPTIONS.suivantApresFenetre).toBe(true);
     expect(sanitizeOptions({}).claqueEnDefi).toBe(true);
     expect(sanitizeOptions({ claqueEnDefi: false }).claqueEnDefi).toBe(false);
   });
@@ -153,7 +153,7 @@ describe('R22 — qui rejoue après une fenêtre expirée (option « suivantApre
   }
 
   it('désactivée : le même joueur rejoue, d’office', () => {
-    const step = applyAction(windowOpenBy0({}), { type: 'tap-window-expired' }, rng);
+    const step = applyAction(windowOpenBy0({ suivantApresFenetre: false }), { type: 'tap-window-expired' }, rng);
     expect(step.events[0]).toMatchObject({ type: 'card-placed', seat: 0, card: '8D' });
   });
 

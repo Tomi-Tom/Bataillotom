@@ -149,8 +149,8 @@ opaques, face cachée, et n'influencent aucun déclencheur.
 - **R22** — **Fenêtre expirée** : si personne ne tape dans le délai (R30), le
   moteur ferme la fenêtre (`tap-window-expired`) : il marque d'abord les
   joueurs sans carte et termine la partie s'il ne reste qu'un joueur avec des
-  cartes. Ensuite, selon l'option `suivantApresFenetre` (désactivée par
-  défaut, décision de Tom en attente) :
+  cartes. Ensuite, selon l'option `suivantApresFenetre` (activée par
+  défaut depuis le 13 novembre, décision de Tom) :
   - **désactivée** : le joueur qui a révélé le déclencheur pose d'office la
     carte suivante de sa main ; s'il n'en a plus, le joueur suivant qui a des
     cartes prend la main ;
@@ -229,8 +229,8 @@ manquantes prennent leur défaut.
 | `quatreMemes` | Quatre mêmes | `false` | Déclencheur 4 mêmes rangs en haut (R12). |
 | `slapIn` | Slap-in | `true` | Réintégration des éliminés (R24). |
 | `deuxJeux` | Deux jeux | `false` | Joue avec 2 paquets (64 cartes) (R3). Les parties durent **environ trois fois** plus longtemps (mesuré : 2,5 / 3,9 / 4,8 min à 2 / 4 / 8 contre 0,7 / 1,1 / 1,4). |
-| `claqueEnDefi` | Claque en défi | `false` | Les déclencheurs comptent pendant un défi (R18). |
-| `suivantApresFenetre` | Le suivant reprend | `false` | Après une fenêtre expirée, le joueur suivant pose (R22). |
+| `claqueEnDefi` | Claque en défi | `true` | Les déclencheurs comptent pendant un défi (R18). |
+| `suivantApresFenetre` | Le suivant reprend | `true` | Après une fenêtre expirée, le joueur suivant pose (R22). |
 
 - **R32** — Les 10 options ci-dessus sont les seules variantes cochables. La paire
   (R7) n'est **pas** une option : elle est toujours active, quelles que soient

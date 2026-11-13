@@ -13,10 +13,11 @@ export const DEFAULT_OPTIONS: RoomOptions = {
   quatreMemes: false,
   slapIn: true,
   deuxJeux: false,
-  // Tom, 13 nov. : on peut claquer pendant un défi, par défaut (option désactivable).
-  // « Qui rejoue après une fenêtre » attend encore sa décision.
+  // Tom, 13 nov. : on peut claquer pendant un défi, et après une fenêtre où
+  // personne n'a tapé c'est le joueur suivant qui reprend (usage courant).
+  // Les deux restent désactivables à la table.
   claqueEnDefi: true,
-  suivantApresFenetre: false,
+  suivantApresFenetre: true,
 };
 
 export const OPTION_IDS: readonly (keyof RoomOptions)[] = [
