@@ -60,7 +60,7 @@ export const LUMIERE = {
   relief: 4,
   brillance: 46,
   speculaire: 0.55,
-  echelleGl: 0.75,
+  echelleGl: 0.6,
   chute: (W: number, H: number) => Math.max(W, H) * 0.6,
 };
 

@@ -251,7 +251,7 @@ button:disabled {
 
 /* Le matériel n'apparaît qu'autour de la table et du salon : l'accueil a
    ses propres murs, opaques. */
-.decor__objet--feutre { left: 30vw; top: calc(10.5vh); width: calc(120px * var(--k)); height: calc(46px * var(--k)); rotate: -14deg; }
+.decor__objet--feutre { left: 5vw; top: 19vh; width: calc(120px * var(--k)); height: calc(46px * var(--k)); rotate: -14deg; }
 .decor__objet--marqueur { right: 9vw; top: 2.5vh; width: calc(170px * var(--k)); height: calc(70px * var(--k)); rotate: -12deg; }
 .decor__objet--chrono { left: 17.5vw; top: 58vh; width: calc(110px * var(--k)); height: calc(128px * var(--k)); }
 .decor__objet--sifflet { right: 17vw; bottom: 16vh; width: calc(110px * var(--k)); height: calc(70px * var(--k)); rotate: 18deg; }
@@ -903,6 +903,7 @@ button:disabled {
 
   .home__panel {
     width: calc(100vw - 2.4rem);
+    margin-top: 4.2rem;
     rotate: 0deg;
   }
 }
@@ -1232,7 +1233,8 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
   gap: 0.4rem;
-  padding: 0 6.4rem 0 0;
+  /* Sous le sifflet, le son et l'ambiance, qui flottent en haut à droite. */
+  padding: 3rem 0 0;
 }
 
 .seats--many {
@@ -2243,7 +2245,25 @@ button:disabled {
 }
 
 .over__scene {
+  display: grid;
+  place-items: center;
   min-height: 100%;
+  padding: 2.5rem 1rem;
+}
+
+.planchette--fin {
+  width: min(46rem, calc(100vw - 3rem));
+  padding: 1.6rem 1rem 0.6rem;
+  rotate: -1deg;
+}
+
+.planchette--fin .arcade-fin {
+  min-height: 0;
+  padding: 1rem 0.5rem;
+}
+
+.over .arcade-fin-lignes {
+  color: var(--color-ink-mid);
 }
 
 /* Le gabarit commun pose ses propres marges ; on l'habille en feuille. */
@@ -2520,9 +2540,13 @@ button:disabled {
     grid-area: top;
     justify-content: center;
     justify-self: center;
-    width: min(100%, 64rem);
-    padding: 0 calc(300px * var(--k) - 2vw) 0 calc(300px * var(--k) - 2vw);
-    gap: 2.5rem;
+    width: 100%;
+    padding: 0 calc(12rem * var(--k)) 0 calc(310px * var(--k));
+    gap: 1.6rem;
+  }
+
+  .seats__side--top .seat {
+    flex: 0 1 15rem;
   }
 
   .seats__side--top:empty {

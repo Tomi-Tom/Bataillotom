@@ -154,25 +154,36 @@ export function Table({ view, seat }: TableProps) {
     return () => clearTimeout(timer);
   }, [shakeKey]);
 
-  /* --- Ce que le tableau doit savoir : où est le tas, qui a la main --- */
+  /* --- Ce que le tableau doit savoir : où est le tas, qui a la main ---
+     Le tas est publié au montage et quand la fenêtre change de taille, pas
+     à chaque carte : sa boîte s'élargit avec l'éventail, mais son centre et
+     sa hauteur ne bougent pas, et repeindre le tableau en pleine partie
+     coûtait une image entière. Le siège actif n'intéresse que la lumière du
+     palier haut. */
   const activeSeat =
     view.phase === 'over' ? null : view.phase === 'defi' ? view.defiSeat : view.phase === 'pose' ? view.turn : null;
   useEffect(() => {
     const publier = (): void => {
       const box = pileNode.current?.getBoundingClientRect();
       const tas = box === undefined || box.width === 0 ? null : { x: box.left, y: box.top, w: box.width, h: box.height };
-      const a = activeSeat === null ? null : (seatNodes.current.get(activeSeat)?.getBoundingClientRect() ?? null);
-      publierScene({ tas, actif: a === null ? null : { x: a.left + a.width / 2, y: a.top + a.height / 2 } });
+      publierScene({ tas });
     };
     publier();
-    const node = pileNode.current;
-    window.addEventListener('resize', publier);
-    const observer = typeof ResizeObserver === 'undefined' || node === null ? null : new ResizeObserver(publier);
-    if (node !== null) observer?.observe(node);
-    return () => {
-      window.removeEventListener('resize', publier);
-      observer?.disconnect();
+    let minuterie: ReturnType<typeof setTimeout> | null = null;
+    const surTaille = (): void => {
+      if (minuterie !== null) clearTimeout(minuterie);
+      minuterie = setTimeout(publier, 120);
     };
+    window.addEventListener('resize', surTaille);
+    return () => {
+      window.removeEventListener('resize', surTaille);
+      if (minuterie !== null) clearTimeout(minuterie);
+    };
+  }, []);
+  useEffect(() => {
+    if (document.documentElement.dataset.palier !== 'haut') return;
+    const a = activeSeat === null ? null : (seatNodes.current.get(activeSeat)?.getBoundingClientRect() ?? null);
+    publierScene({ actif: a === null ? null : { x: a.left + a.width / 2, y: a.top + a.height / 2 } });
   }, [activeSeat]);
   // En quittant la table, le tableau reprend le rond central par défaut.
   useEffect(() => () => publierScene({ tas: null, actif: null }), []);

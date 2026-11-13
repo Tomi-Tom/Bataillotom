@@ -118,60 +118,64 @@ export function GameOver({
         animate={{ y: 0, scale: 1 }}
         transition={{ ...SPRING.panel, duration: GAME_OVER_MS / 1000 }}
       >
-        <EcranFin
-          id="TBP-005"
-          verdict={youWon ? 'GAGNÉ' : 'PERDU'}
-          // Le vainqueur d'abord. Le meilleur temps tenait la place du chiffre,
-          // et « PERDU » puis « 593 ms » en 100 px se lisait « perdu en
-          // 593 ms » ; le nom du gagnant tombait en 15 px sous trois lignes
-          // (audit table, § 6).
-          chiffre={youWon ? 'Vous raflez tout' : `${winnerName} rafle tout`}
-          lignes={[
-            best === null ? 'Aucune claque gagnée' : `Votre meilleur temps : ${String(best)} ms`,
-            `${String(tally.pilesWon)} tas raflés`,
-            `${String(tally.falseTaps)} faux taps · ${String(tally.cardsBurned)} cartes brûlées`,
-          ]}
-          surRejouer={onRematch}
-          actions={actions}
-        >
-          <dl className="over__figures">
-            {restants.map((figure, index) => (
-              <motion.div
-                key={figure.label}
-                className="over__figure"
-                initial={{ y: 10, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: (index * GAME_OVER_STAGGER_MS) / 1000, ...SPRING.badge }}
-              >
-                <dt className="over__figure-label">{figure.label}</dt>
-                <dd className="over__figure-value">
-                  {figure.value === null ? (
-                    <span className="over__figure-empty">—</span>
-                  ) : (
-                    <>
-                      <CountRoll value={figure.value} />
-                      {figure.unit !== undefined && (
-                        <span className="over__unit">{figure.unit}</span>
-                      )}
-                    </>
-                  )}
-                </dd>
-              </motion.div>
-            ))}
-          </dl>
+        {/* La feuille de match, score final : la même planchette qu'à l'accueil. */}
+        <div className="planchette planchette--fin">
+          <span className="planchette__pince" aria-hidden="true" />
+          <EcranFin
+            id="TBP-005"
+            verdict={youWon ? 'GAGNÉ' : 'PERDU'}
+            // Le vainqueur d'abord. Le meilleur temps tenait la place du chiffre,
+            // et « PERDU » puis « 593 ms » en 100 px se lisait « perdu en
+            // 593 ms » ; le nom du gagnant tombait en 15 px sous trois lignes
+            // (audit table, § 6).
+            chiffre={youWon ? 'Vous raflez tout' : `${winnerName} rafle tout`}
+            lignes={[
+              best === null ? 'Aucune claque gagnée' : `Votre meilleur temps : ${String(best)} ms`,
+              `${String(tally.pilesWon)} tas raflés`,
+              `${String(tally.falseTaps)} faux taps · ${String(tally.cardsBurned)} cartes brûlées`,
+            ]}
+            surRejouer={onRematch}
+            actions={actions}
+          >
+            <dl className="over__figures">
+              {restants.map((figure, index) => (
+                <motion.div
+                  key={figure.label}
+                  className="over__figure"
+                  initial={{ y: 10, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  transition={{ delay: (index * GAME_OVER_STAGGER_MS) / 1000, ...SPRING.badge }}
+                >
+                  <dt className="over__figure-label">{figure.label}</dt>
+                  <dd className="over__figure-value">
+                    {figure.value === null ? (
+                      <span className="over__figure-empty">—</span>
+                    ) : (
+                      <>
+                        <CountRoll value={figure.value} />
+                        {figure.unit !== undefined && (
+                          <span className="over__unit">{figure.unit}</span>
+                        )}
+                      </>
+                    )}
+                  </dd>
+                </motion.div>
+              ))}
+            </dl>
 
-          {allTime !== null && (
-            <p className="over__record">
-              Meilleur temps gardé sur cette machine : <strong className="tnum">{allTime}</strong> ms
-            </p>
-          )}
+            {allTime !== null && (
+              <p className="over__record">
+                Meilleur temps gardé sur cette machine : <strong className="tnum">{allTime}</strong> ms
+              </p>
+            )}
 
-          {armed && left > 0 && (
-            <p className="over__countdown" role="status">
-              Revanche automatique dans <strong className="tnum">{left}</strong>…
-            </p>
-          )}
-        </EcranFin>
+            {armed && left > 0 && (
+              <p className="over__countdown" role="status">
+                Revanche automatique dans <strong className="tnum">{left}</strong>…
+              </p>
+            )}
+          </EcranFin>
+        </div>
       </motion.div>
     </motion.div>
   );

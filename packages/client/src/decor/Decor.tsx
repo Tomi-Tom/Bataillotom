@@ -34,9 +34,12 @@ export function geometrie(W: number, H: number, tas: Rect | null): Geometrie {
   const mx = mob ? 6 : Math.max(14, W * 0.028);
   const my = mob ? 6 : Math.max(10, H * 0.022);
   const tableau = { x: mx, y: my, w: W - mx * 2, h: H - my * 2 };
-  const centre = tas ? { x: tas.x + tas.w / 2, y: tas.y + tas.h / 2 } : { x: W / 2, y: H * 0.45 };
-  // Le rond central entoure le tas, éventail compris, sans toucher les sièges.
-  const rayon = tas ? Math.max(tas.w, tas.h) * 0.56 : Math.min(W, H) * 0.2;
+  // Le centre du terrain est au milieu de la largeur : la table est
+  // symétrique, et le salon (sans tas) trace le même terrain.
+  const centre = { x: W / 2, y: tas ? tas.y + tas.h / 2 : H * 0.44 };
+  // Le rond central entoure le tas, éventail compris, sans toucher les
+  // sièges. Tiré de la hauteur du tas, qui ne change pas d'une carte à l'autre.
+  const rayon = tas ? tas.h * 0.6 : Math.min(W, H) * 0.25;
   return { W, H, mob, k, tableau, centre, rayon, terrain: true, lampe: { x: W * 0.36, y: H * 0.42 } };
 }
 
@@ -161,7 +164,13 @@ export function Decor() {
     planifier(0);
     const surTaille = () => planifier(180);
     window.addEventListener('resize', surTaille);
-    const desabonner = abonnerScene(() => planifier(120));
+    let tas = lireScene().tas;
+    const desabonner = abonnerScene(() => {
+      // Le siège actif ne repeint rien : seul le tas déplace le terrain.
+      if (lireScene().tas === tas) return;
+      tas = lireScene().tas;
+      planifier(120);
+    });
     return () => {
       annule = true;
       if (minuterie !== null) clearTimeout(minuterie);
@@ -209,7 +218,7 @@ export function Decor() {
       const cible = L.pointeur
         ? { x: base.x + (L.pointeur.x - base.x) * 0.5, y: base.y + (L.pointeur.y - base.y) * 0.5 }
         : { x: base.x + (immobile ? 0 : Math.sin(t * 0.3) * 30), y: base.y };
-      const kk = immobile ? 1 : 0.1;
+      const kk = immobile ? 1 : 0.2;
       const nx = L.lampe.x + (cible.x - L.lampe.x) * kk;
       const ny = L.lampe.y + (cible.y - L.lampe.y) * kk;
       const siegeCible = actif ?? G.centre;
