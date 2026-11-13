@@ -14,7 +14,8 @@ import type { RoomOptions, BotLevel } from '@bataillotom/engine';
 import { detectTriggers } from '@bataillotom/engine';
 
 import { haptic } from '../anim/haptics.js';
-import { play } from '../anim/sound.js';
+import { geste as sonDuGeste } from '../audio/bruitages.js';
+import { sonDeMonVerdict } from '../audio/declencheurs.js';
 import { forgetToken, loadToken, recordReaction, saveName, saveToken } from './identity.js';
 import { display } from './display.js';
 import { goHome, goToTable } from './router.js';
@@ -147,9 +148,12 @@ export async function removeBot(seat: number): Promise<void> {
   }
 }
 
+/**
+ * Poser. Le son ne part pas d'ici : il tombe quand la carte touche le tas,
+ * au récit, comme celui des adversaires (`audio/declencheurs.ts`).
+ */
 export function pose(): void {
   send('game:pose');
-  play('place', { geste: true });
 }
 
 export const rematch = () =>
@@ -186,7 +190,7 @@ export function leaveTable(): void {
  *      le serveur qui arbitre (R19), et un client qui filtre lui-même
  *      s'interdirait de brûler une carte quand la règle le veut (R21).
  *   2. l'instantané de ce que le joueur voyait — nécessaire au verdict.
- *   3. le retour local : l'enfoncement du tas, l'onde, le clic. Il ne dit
+ *   3. le retour local : l'enfoncement du tas, l'onde, le son de la main. Il ne dit
  *      rien du résultat, il dit « ton geste est parti ».
  *
  * L'intervalle entre 3 et l'arrivée de l'accusé EST la latence du joueur,
@@ -200,8 +204,11 @@ export function slap(): void {
   const at = serverNow();
   const vu = useStore.getState().triggerSeenAt;
   emitSlap(vu === null ? { at } : { at, vu }, onSlapAck);
-  // Le retour du geste, peint à l'image suivante, sans attendre React.
+  // Le retour du geste, peint à l'image suivante, sans attendre React, et
+  // entendu tout de suite : le son de la main part dans ce gestionnaire même,
+  // sur un tampon déjà décodé. Il ne dit rien du verdict.
   pressFeedback();
+  sonDuGeste();
 
   const state = useStore.getState();
   const view = state.view;
@@ -221,7 +228,6 @@ export function slap(): void {
     reactionMs: openedAt === null ? null : Math.max(0, Date.now() - openedAt),
   };
 
-  play('tap', { geste: true });
   // Le geste part : la vibration est neutre, elle ne juge pas. Le verdict, lui,
   // aura sa propre secousse — c'est elle qui dit gagné ou faux tap.
   haptic('tap');
@@ -258,11 +264,11 @@ function onSlapAck(ack: SlapAck | null, rttMs: number): void {
   store.showVerdict(verdict, rttMs);
 
   if (verdict.outcome === 'gagne') {
-    play('win');
+    sonDeMonVerdict('gagne', store.seat, store.stage.pile.length, performance.now());
     if (verdict.reactionMs !== null) recordReaction(verdict.reactionMs);
     haptic('win');
   } else if (verdict.burns) {
-    play('burn');
+    sonDeMonVerdict('brule', store.seat, store.stage.pile.length, performance.now());
     haptic('false');
   }
 }
