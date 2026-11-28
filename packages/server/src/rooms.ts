@@ -258,7 +258,6 @@ export interface JoinResult {
  */
 export class RoomManager {
   private rooms = new Map<string, Room>();
-  private counter = 0;
 
   /**
    * Diffusion d'un pas de jeu : appelé après chaque mutation d'état (action
@@ -280,18 +279,21 @@ export class RoomManager {
   /** Verdict officiel d'un tap, pour toute la table (`game:verdict`). */
   onVerdict: ((room: Room, verdict: TapVerdict) => void) | null = null;
 
-  /** Génère un code court déterministe (pas de Math.random). */
+  /**
+   * Tire un code de table au hasard cryptographique, inédit parmi les tables
+   * ouvertes. Quatre lettres sans I ni O (pas de confusion avec 1 et 0) :
+   * 24⁴ ≈ 330 000 codes, impossibles à deviner l'un après l'autre.
+   */
   private newCode(): string {
-    this.counter++;
-    const n = this.counter;
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-    let x = n * 9973 + 1234;
-    let code = '';
-    for (let i = 0; i < 4; i++) {
-      code += letters[x % letters.length]!;
-      x = Math.floor(x / letters.length) + 7;
+    const octets = new Uint8Array(4);
+    for (;;) {
+      crypto.getRandomValues(octets);
+      // 240 = 10 × 24 : on écarte les octets au-delà pour garder un tirage uniforme.
+      if (octets.some((o) => o >= 240)) continue;
+      const code = Array.from(octets, (o) => letters[o % letters.length]).join('');
+      if (!this.rooms.has(code)) return code;
     }
-    return code;
   }
 
   // ── salon ──────────────────────────────────────────────────────────────

@@ -103,6 +103,16 @@ describe('RoomManager — création et join', () => {
     expect(mgr.getRoom(code)!.seats[0]?.socketId).toBe('s1');
   });
 
+  it('tire des codes au hasard : quatre lettres sans I ni O, uniques, imprévisibles', () => {
+    const mgr = new RoomManager();
+    const codes = Array.from({ length: 200 }, (_, i) => mgr.createRoom(mockSocket(`s${String(i)}`)));
+    for (const code of codes) expect(code).toMatch(/^[A-HJ-NP-Z]{4}$/);
+    expect(new Set(codes).size).toBe(codes.length);
+    // Un serveur qui redémarre ne rouvre pas la même première table.
+    const premiers = Array.from({ length: 5 }, () => new RoomManager().createRoom(mockSocket('x')));
+    expect(new Set(premiers).size).toBeGreaterThan(1);
+  });
+
   it('rend un jeton de reprise distinct par siège', () => {
     const mgr = new RoomManager();
     const code = mgr.createRoom(mockSocket('s1'));

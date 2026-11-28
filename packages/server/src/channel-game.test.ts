@@ -134,7 +134,7 @@ describe('canal natif — une partie de bout en bout', () => {
   it('refuse une table qui n’existe pas, avec un motif', () => {
     const { io } = salon();
     const peer = join(io);
-    const result = peer.ask('room:join', { roomCode: 'ZZZZ', name: 'Bianca' });
+    const result = peer.ask('room:join', { roomCode: 'OOOO', name: 'Bianca' });
     expect(result).toEqual({ ok: false, error: 'Table introuvable' });
   });
 
@@ -178,9 +178,18 @@ describe('canal natif — le déterminisme survit au transport', () => {
   it('rejoue la même partie à l’identique, cadre pour cadre', () => {
     const run = (): string[] => {
       vi.setSystemTime(new Date('2026-08-17T00:00:00Z'));
-      const { human } = tableWithBot();
-      vi.advanceTimersByTime(30_000);
-      return script(human);
+      // Le code de table entre dans la graine : on fixe son tirage, comme l'horloge.
+      const tirage = vi.spyOn(crypto, 'getRandomValues').mockImplementation((t) => {
+        (t as Uint8Array).fill(0);
+        return t;
+      });
+      try {
+        const { human } = tableWithBot();
+        vi.advanceTimersByTime(30_000);
+        return script(human);
+      } finally {
+        tirage.mockRestore();
+      }
     };
 
     const first = run();
