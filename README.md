@@ -13,7 +13,7 @@ oblige le suivant à répondre. Le dernier avec des cartes gagne.
 | Brique | Choix | Pourquoi |
 | --- | --- | --- |
 | Moteur de règles | TypeScript pur, sans dépendance | testable seul, partagé entre serveur et client |
-| Serveur | Node + Express + Socket.IO | temps réel bidirectionnel, autorité unique sur l'état et l'arbitrage du tap |
+| Temps réel | WebSocket natif, salon dans un Durable Object Cloudflare | une seule instance pour toutes les tables, aucune connexion bornée dans le temps |
 | Client | React 19 + Vite + Tailwind CSS 4 + Motion | itération rapide, animations fluides |
 | Tests | Vitest | les règles de la bataille corse sont un terrain à pièges, elles sont couvertes ligne à ligne |
 
@@ -26,12 +26,11 @@ l'horloge : tout le timing est de la responsabilité du serveur.
 ## Organisation
 
 ```
-api/socket.ts                point d'entrée temps réel pour Vercel Serverless
 packages/
   engine/   moteur de bataille corse (paquet, déclencheurs, défi, machine à états)
             + le cadrage et le canal du transport natif (transport.ts, channel.ts)
-  server/   rooms, arbitrage du tap, timers, factory serveur
-            + la façade compatible Socket.IO posée sur le canal natif (channel-io.ts)
+  server/   rooms, arbitrage du tap, timers — partagés avec le Worker —
+            + la façade posée sur le canal (channel-io.ts) et le salon Node local
   client/   interface de jeu React (Pile, Main, Tap, RetardBadge, Défi)
   worker/   le salon dans un Durable Object Cloudflare — sans plafond de durée
 docs/
@@ -43,12 +42,22 @@ docs/
 
 ```bash
 npm install
-npm run dev        # serveur sur :3005, client sur http://localhost:5175
+npm run dev        # salon local sur :3005, client sur http://localhost:5175
 ```
 
-Puis ouvrir http://localhost:5175. Le client Vite proxyfie `/socket.io` vers le
-serveur sur le port 3005. Pour jouer à plus de deux, on partage le code de la
+Puis ouvrir http://localhost:5175. Le client Vite relaie `/ws` vers le salon
+local sur le port 3005, qui parle exactement le protocole du Worker. Pour jouer à plus de deux, on partage le code de la
 room affiché à l'écran du lobby.
+
+## Hébergement
+
+La page est servie par Vercel, rebâtie à chaque poussée sur `main` ; son build
+pose `VITE_CHANNEL_URL` (dans `vercel.json`), l'adresse du Worker Cloudflare
+`bataillotom-salon`. Les tables vivent dans un seul Durable Object, qui importe
+`attachGame`, `RoomManager` et `ChannelIO` de `@bataillotom/server` tels quels.
+Le worker se déploie depuis `packages/worker` (`npx wrangler deploy`) ; sa santé
+se lit sur `https://bataillotom-salon.yamstom-worker.workers.dev/health`. Voir
+`docs/DECISIONS.md`, H7.
 
 ## Commandes
 

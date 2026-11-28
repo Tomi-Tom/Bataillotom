@@ -171,7 +171,7 @@ serveur se contente d'horodater et de transmettre.
 
 ### D15 — Events réseau namespacés `room:` / `game:`
 
-Les events Socket.IO sont préfixés : `room:join`, `room:ready`, `room:leave`,
+Les évènements du protocole sont préfixés : `room:join`, `room:ready`, `room:leave`,
 `room:rematch`, `room:state` pour le cycle de vie d'une room ; `game:pose`,
 `game:slap`, `game:event`, `game:over` pour les coups d'une partie. `kicked` est
 émis vers un siège expulsé.
@@ -243,18 +243,15 @@ Tailwind v4 pour leurs clients. Suivre la convention réduit la friction quand o
 passe d'un jeu à l'autre. Le hub, lui, reste en CSS pur car c'est un petit
 point d'agrégation sans logique de composant — Tailwind serait surdimensionné.
 
-### D21 — Vercel Socket.IO serverless, état en mémoire, pas d'adaptateur Redis
+### D21 — État en mémoire, pas d'adaptateur Redis
 
-Les rooms vivent en mémoire dans le processus de la fonction serverless. Pas
-d'adaptateur Redis pour synchroniser plusieurs conteneurs. Le client retombe en
-long-polling si le websocket n'est pas maintenu.
+Les rooms vivent en mémoire, aujourd'hui dans le Durable Object (H7). Le jeu a
+d'abord tourné en fonction Vercel sous Socket.IO, sans adaptateur Redis pour
+synchroniser plusieurs conteneurs : c'est ce que H7 a remplacé.
 
-**Pourquoi.** Hors périmètre v1. Un adaptateur Redis ajouterait une dépendance
-d'infrastructure (Redis managé) pour un mini-jeu où une room recycle son
-conteneur toutes les quelques minutes au pire. Acceptable : la bataille corse est
-une partie courte, et un recyclage de conteneur ferme simplement la table en
-cours (comme un redéploiement). Si le jeu monte en charge, Redis sera le
-prochain chantier.
+**Pourquoi.** Une base ajouterait de l'infrastructure pour un mini-jeu dont les
+parties sont courtes ; un redéploiement du worker ferme simplement la table en
+cours.
 
 ---
 
@@ -286,24 +283,15 @@ maison.
 **Pourquoi.** Namespace cohérent avec les autres jeux du monorepo (Lutom,
 Belotom, Yamstom). Le nom `Bataillotom` suit la convention `<jeu>tom`.
 
-### H4 — Déploiement Vercel, framework null, fonction serverless `/api/socket`
+### H4 — Déploiement Vercel, framework null
 
-Déploiement sur Vercel (team `team_cKDpHic8zI4AFWmklOqnysdp`). `vercel.json`
-déclare `framework: null`, une fonction serverless `api/socket.ts` à la racine
-(`maxDuration: 300`), et sert `packages/client/dist` en statique. Le fichier
-`api/socket.ts` se contente d'exporter le serveur HTTP fabriqué par
-`createBataillotomServer()` (`packages/server/src/server.ts`) — la plateforme
-gère l'écoute. Le path Socket.IO est déduit de l'environnement : `/api/socket`
-sur Vercel (`process.env.VERCEL`), `/socket.io` en standalone.
+Déploiement sur Vercel. `vercel.json` déclare `framework: null`, sert
+`packages/client/dist` en statique et pose `VITE_CHANNEL_URL` au build du client.
+Le temps réel ne vit plus sur Vercel : la fonction `api/socket.ts` (Socket.IO)
+a cédé la place au Durable Object (H7).
 
 **Pourquoi.** Vercel ne reconnaît pas un framework monorepo custom : `framework:
-null` lui dit de ne pas présumer. La fonction serverless porte Socket.IO ; on
-exporte le même serveur qu'en standalone plutôt que de bricoler un handler
-`res.socket.server.io` — le montage est identique des deux côtés, donc testé
-partout. La convention `api/socket.ts` à la racine est partagée par tout le rack
-(Lutom, Belotom, MastomMind) : Vercel cherche les fonctions dans `api/` à la
-racine, pas dans `packages/server/`. Le client buildé est servi en statique
-depuis l'output Vite.
+null` lui dit de ne pas présumer.
 
 ### H5 — Sous-domaine `bataillotom.tombp.fr`
 
@@ -330,10 +318,11 @@ est volontairement discret pour ne pas concurrencer les actions de jeu.
 
 Le temps réel quitte Socket.IO pour un **WebSocket natif**, et la fonction
 Vercel pour un **Durable Object** unique (`bataillotom-salon`, classe `Salon`,
-adossée à SQLite — la seule forme offerte par le palier gratuit). La bascule est
-commandée par une seule variable au build du client, `VITE_CHANNEL_URL` : vide,
-rien ne change et Socket.IO continue de servir ; renseignée, le client vise le
-Durable Object.
+adossée à SQLite — la seule forme offerte par le palier gratuit). Le client le
+vise par `VITE_CHANNEL_URL`, posée au build dans `vercel.json` ; en
+développement, il vise l'origine de la page, et Vite relaie `/ws` jusqu'au
+salon Node local (`packages/server/src/server.ts`), qui monte la même façade et
+le même câblage. Socket.IO a ensuite disparu du dépôt.
 
 **Pourquoi.** Une fonction Vercel plafonne une invocation à 300 secondes, et une
 connexion WebSocket vit *dans* l'invocation : une partie longue se faisait
@@ -351,7 +340,8 @@ ne se voient pas — ce qui rendrait ces écarts faux ; un objet nommé est uniq
 monofilaire, donc aucun arbitrage ne s'y croise.
 
 **Ce qui n'a pas été réécrit.** `attachGame` et `RoomManager` n'ont pas bougé
-d'une ligne. Une **façade compatible Socket.IO** (`channel-io.ts`) imite la
+d'une ligne. Une **façade dans les termes de Socket.IO** (`channel-io.ts`,
+types dans `io.ts`) imite la
 petite part réellement utilisée — `io.on('connection')`, `socket.on(event,
 (payload, ack) => …)`, `io.to(cible).emit(…)`, `join`/`leave`, et le sac
 `socket.data`. Réécrire l'aiguillage aurait été autant d'occasions de se tromper
@@ -360,23 +350,16 @@ sur un siège ou un accusé, dans le jeu qui pardonne le moins.
 **Trois gardes, chacune payée ailleurs avant d'être posée ici.**
 
 1. Le chemin du canal natif (`CHANNEL_PATH = '/ws'`) est une **constante
-   partagée**, jamais un réglage. `SOCKET_PATH` ne concerne que Socket.IO.
-   `channelUrlFrom()` jette tout chemin qu'on lui donnerait : une adresse
-   séparée signifie canal natif, et son chemin est le sien. Une variable
+   partagée**, jamais un réglage. `channelUrlFrom()` jette tout chemin qu'on
+   lui donnerait : le chemin du canal est le sien. Une variable
    d'environnement avait un jour écrasé celui de Socket.IO et fait tomber la
    production.
 2. `.unref()` n'existe pas dans un Worker : tous les appels sont optionnels
    (`timer.unref?.()`), sans quoi la première minuterie armée lèverait.
-3. Les types de `socket.io` s'importent en `import type` **seulement** : ils
-   sont effacés à la compilation, et le paquet ne part donc pas dans le Worker.
+3. Le câblage ne dépend que de ses propres types (`io.ts`) : rien d'une
+   bibliothèque de transport ne part dans le Worker.
 
 **Hibernation : non.** Les minuteries de tour, de défi et de fenêtre de tap
 vivent en mémoire ; une table endormie au milieu d'une fenêtre se réveillerait
 avec un arbitrage à rendre. Le palier gratuit offre ~28 h d'objet éveillé par
 jour, très au-delà du trafic actuel.
-
-**Reste à faire pour déployer.** `npm run deploy -w @bataillotom/worker`, puis
-poser `VITE_CHANNEL_URL` dans le projet Vercel et reconstruire le client. Tant
-que la variable est absente, la production reste sur Socket.IO — les deux
-transports ont chacun leur gestionnaire, donc leurs tables, et une table ouverte
-sur l'un est invisible depuis l'autre : la bascule se fait d'un bloc.
