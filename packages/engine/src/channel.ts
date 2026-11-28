@@ -1,10 +1,8 @@
 /**
  * Le canal temps réel, côté client.
  *
- * Reprend ce que Socket.IO rendait invisible : corréler une réponse à sa
- * demande, prévenir qui écoute, et se rouvrir tout seul après une coupure. Le
- * WebSocket natif, lui, existe partout — y compris là où aucune durée maximale
- * n'est imposée à une connexion, ce qui est toute la raison de ce fichier.
+ * Corréler une réponse à sa demande, prévenir qui écoute, et se rouvrir tout
+ * seul après une coupure — par-dessus le WebSocket natif du navigateur.
  *
  * Trois chemins de sortie, et ils ne se valent pas :
  *
@@ -248,8 +246,7 @@ export class Channel {
   /**
    * Coupe volontairement, sans rouvrir toute seule.
    *
-   * Reprend la sémantique de Socket.IO : après `disconnect`, plus aucune
-   * tentative tant qu'on n'a pas rappelé `connect`.
+   * Après `disconnect`, plus aucune tentative tant qu'on n'a pas rappelé `connect`.
    */
   disconnect(): void {
     this.stopped = true;

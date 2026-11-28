@@ -1,10 +1,8 @@
 /**
  * Le canal natif, monté sur un serveur HTTP Node.
  *
- * Implémentation « ici et maintenant » du transport : elle sert à l'éprouver
- * contre le serveur existant, sans rien déployer et sans retirer Socket.IO, qui
- * continue de tourner à côté. Le jour où le salon déménage dans un Worker, seul
- * ce fichier est remplacé — la façade et le canal client ne bougent pas.
+ * Le pendant Node de ce que le Worker fait avec `WebSocketPair` : la façade
+ * et le canal client sont les mêmes des deux côtés.
  */
 
 import type { Server as HttpServer } from 'node:http';
@@ -30,20 +28,19 @@ function clientAddress(headers: Record<string, unknown>, fallback: string): stri
 /**
  * Ouvre le canal natif sur le serveur donné.
  *
- * `noServer` plutôt qu'un port à soi : Socket.IO occupe déjà le même serveur
- * HTTP, et deux écouteurs sur la même bascule de protocole se marcheraient
- * dessus. On n'accepte donc la bascule que sur notre chemin — et ce chemin est
- * une constante partagée, jamais un réglage : celui de Socket.IO a déjà été
- * écrasé une fois par une variable d'environnement, et la production est tombée.
+ * On n'accepte la bascule que sur notre chemin — et ce chemin est une
+ * constante partagée, jamais un réglage : un chemin a déjà été écrasé une fois
+ * par une variable d'environnement, et la production est tombée.
  */
 export function mountChannel(httpServer: HttpServer, io: ChannelIO): void {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
 
   httpServer.on('upgrade', (request, socket, head) => {
     const url = request.url ?? '';
-    // Ne rien répondre aux autres chemins : Socket.IO écoute le sien, et une
-    // réponse de notre part le priverait de sa connexion.
-    if (!url.startsWith(CHANNEL_PATH)) return;
+    if (!url.startsWith(CHANNEL_PATH)) {
+      socket.destroy();
+      return;
+    }
     wss.handleUpgrade(request, socket, head, (client) => {
       const headers = request.headers as unknown as Record<string, unknown>;
       attach(io, client, clientAddress(headers, request.socket.remoteAddress ?? ''), headers);

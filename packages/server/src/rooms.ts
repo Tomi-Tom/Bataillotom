@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Socket } from 'socket.io';
+import type { GameSocket as Socket } from './io.js';
 import {
   applyAction,
   chooseAction,

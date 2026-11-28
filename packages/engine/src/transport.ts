@@ -1,13 +1,10 @@
 /**
  * Le cadrage des messages du canal temps réel.
  *
- * Socket.IO apportait ce cadrage sans qu'on y pense : un nom d'évènement, une
- * charge utile, et un accusé corrélé à la demande. Il ne tourne pas sur un
- * Worker, alors que le WebSocket natif existe partout — y compris là où aucune
- * durée maximale n'est imposée à une connexion. Or Bataillotom se joue au
- * doigt : une partie coupée net à trois cents secondes, dans un jeu de réflexe,
- * est plus brutale qu'ailleurs. Ce fichier est le strict nécessaire pour se
- * passer de Socket.IO.
+ * Un nom d'évènement, une charge utile, et un accusé corrélé à la demande, sur
+ * un WebSocket nu : il existe aussi bien sous Node que dans un Worker, où
+ * aucune durée maximale n'est imposée à une connexion. Ce fichier est le strict
+ * nécessaire pour converser par-dessus.
  *
  * Trois cadres suffisent à toute la conversation :
  *
@@ -71,8 +68,7 @@ export function isNotify(frame: ClientFrame): boolean {
 /**
  * Taille maximale d'un message, en octets.
  *
- * Alignée sur le `maxHttpBufferSize` que le serveur Socket.IO imposait déjà :
- * la bascule de transport ne doit pas relâcher une garde. Un cadre plus gros
+ * Aucun message légitime n'en approche. Un cadre plus gros
  * est rejeté **avant analyse** — refuser après avoir parcouru dix mégaoctets de
  * JSON, c'est offrir la dépense à l'attaquant.
  */

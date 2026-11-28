@@ -1,10 +1,9 @@
 /**
  * L'heure du serveur, vue d'ici.
  *
- * Un seul fournisseur, branché par `socket.ts` au démarrage : le canal natif
- * (`channel.serverNow()`, battement de cœur `clock:sync`) ou, sous Socket.IO,
- * la même synchronisation faite à la main. Tant que rien n'est mesuré — un
- * ancien serveur ne répond pas à `clock:sync` —, on retombe sur le décalage
+ * Un seul fournisseur, branché par `socket.ts` au démarrage : le canal
+ * (`channel.serverNow()`, battement de cœur `clock:sync`). Tant que rien n'est
+ * mesuré, on retombe sur le décalage
  * déduit du `serverNow` des messages d'état, puis sur l'horloge locale.
  *
  * Isolé de `socket.ts` exprès : le magasin et les tests purs en ont besoin

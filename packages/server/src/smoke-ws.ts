@@ -83,10 +83,9 @@ async function main(): Promise<void> {
 
   if (external !== undefined && external.length > 0) {
     // Le chemin est le nôtre, quoi qu'on nous donne : c'est la garde qui
-    // manquait le jour où un réglage a écrasé celui de Socket.IO.
+    // manquait le jour où un réglage en a écrasé un.
     url = channelUrlFrom(external);
   } else {
-    process.env.BATAILLOTOM_NATIVE_CHANNEL = '1';
     server = createBataillotomServer();
     await new Promise<void>((resolve) => server?.listen(0, resolve));
     const address = server.address();

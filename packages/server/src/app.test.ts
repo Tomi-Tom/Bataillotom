@@ -4,7 +4,7 @@ import { TAP_MAX_OVERHEAD_MS, TAP_MIN_REACTION_MS, type GameState } from '@batai
 import { TEMPO_MIN_MS } from './timing.js';
 
 /**
- * Tests de la couche Socket.IO : ce qui sort réellement du serveur.
+ * Tests du câblage réseau : ce qui sort réellement du serveur.
  *
  * Les tests de `rooms.test.ts` regardent l'état ; ceux-ci regardent le fil.
  * C'est la seule façon de vérifier le défaut n° 4 — un pas sans évènement
@@ -13,7 +13,7 @@ import { TEMPO_MIN_MS } from './timing.js';
  */
 
 /* ------------------------------------------------------------------ */
-/* Faux Socket.IO                                                      */
+/* Faux serveur                                                        */
 /* ------------------------------------------------------------------ */
 
 interface Message {

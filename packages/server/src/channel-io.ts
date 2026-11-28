@@ -3,19 +3,17 @@
  *
  * ## Pourquoi une façade plutôt qu'un portage
  *
- * Socket.IO ne tourne pas sur un Worker, et c'est la seule chose qui empêche de
- * sortir le socket des fonctions — où une connexion n'est plafonnée à trois
- * cents secondes que parce qu'elle vit dans une invocation. Mais réécrire
- * l'aiguillage d'`app.ts`, c'est autant d'occasions de se tromper sur un
- * évènement, un accusé ou un siège — dans le seul jeu de la maison où l'arbitre
- * du tap horodate au millimètre.
+ * Le câblage du jeu (`app.ts`) est écrit dans les termes de Socket.IO, qui a
+ * servi le jeu avant le Worker. Le réécrire, c'eût été autant d'occasions de se
+ * tromper sur un évènement, un accusé ou un siège — dans le seul jeu de la
+ * maison où l'arbitre du tap horodate au millimètre.
  *
- * On imite donc la petite part de Socket.IO que ce serveur utilise réellement —
- * `io.on('connection')`, `socket.on(event, (payload, ack) => …)`,
- * `io.to(cible).emit(…)`, `socket.join/leave`, et le sac `socket.data` où le
- * gestionnaire range la table et le siège — et le câblage existant est réutilisé
- * **tel quel**. Ce qui n'est pas imité n'existe pas ici : ni salles
- * automatiques, ni espaces de noms, ni repli en long-polling.
+ * On imite donc la petite part de cette API que le câblage utilise réellement
+ * (décrite dans `io.ts`) — `io.on('connection')`, `socket.on(event, (payload,
+ * ack) => …)`, `io.to(cible).emit(…)`, `socket.join/leave`, et le sac
+ * `socket.data` où le gestionnaire range la table et le siège. Ce qui n'est pas
+ * imité n'existe pas ici : ni salles automatiques, ni espaces de noms, ni repli
+ * en long-polling.
  *
  * ## Ce qu'il faut savoir
  *

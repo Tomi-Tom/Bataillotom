@@ -4,7 +4,7 @@ import type { Beat } from './pacing.js';
 
 /**
  * Protocole réseau — contrat typé des events échangés entre le client et le
- * serveur via Socket.IO. Ce fichier est de la glue : aucune logique, juste des
+ * serveur sur le canal. Ce fichier est de la glue : aucune logique, juste des
  * signatures. Il vit dans le moteur parce que c'est le seul paquet que le
  * client et le serveur partagent déjà : le contrat existe ainsi en un seul
  * exemplaire, et rien ne peut diverger entre les deux bouts du fil.
@@ -37,44 +37,15 @@ import type { Beat } from './pacing.js';
 /* Les chemins du fil                                                  */
 /* ------------------------------------------------------------------ */
 
-/** Chemin du canal Socket.IO en hébergement classique. */
-export const SOCKET_PATH_STANDALONE = '/socket.io';
-
 /**
- * Chemin du canal Socket.IO en hébergement par fonctions (Vercel).
+ * Chemin du canal WebSocket, sur le Worker comme sur le salon local.
  *
- * La plateforme ne route vers la fonction que les requêtes adressées à sa
- * propre route : le canal doit vivre dessous, sinon rien n'arrive. La valeur
- * est imposée par l'emplacement du fichier `api/socket.ts`.
- */
-export const SOCKET_PATH_FUNCTIONS = '/api/socket';
-
-/**
- * Chemin du canal WebSocket natif.
- *
- * Une constante, et jamais une variable d'environnement : le chemin de ce
- * canal a déjà été écrasé une fois par un réglage de `vercel.json`, et la
- * production est tombée. La règle qui en sort tient en une phrase — **une
- * adresse séparée signifie canal natif, et son chemin est le sien**. Distinct
- * de celui de Socket.IO pour que les deux transports cohabitent le temps de la
- * bascule.
+ * Une constante, et jamais une variable d'environnement : un chemin de canal a
+ * déjà été écrasé une fois par un réglage de `vercel.json`, et la production est
+ * tombée. La règle qui en sort tient en une phrase — **le chemin du canal est
+ * le sien**.
  */
 export const CHANNEL_PATH = '/ws';
-
-/**
- * Chemin effectif du canal Socket.IO, déduit de l'environnement.
- *
- * `SOCKET_PATH` reste un échappatoire explicite, mais il ne concerne que
- * Socket.IO : il n'a aucune prise sur {@link CHANNEL_PATH}.
- */
-export function socketPathFor(env: {
-  SOCKET_PATH?: string | undefined;
-  VERCEL?: string | undefined;
-}): string {
-  const forced = env.SOCKET_PATH;
-  if (typeof forced === 'string' && forced.length > 0) return forced;
-  return env.VERCEL ? SOCKET_PATH_FUNCTIONS : SOCKET_PATH_STANDALONE;
-}
 
 /**
  * L'adresse WebSocket d'un salon natif, chemin compris.

@@ -1,11 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "npm run build -w @bataillotom/engine && VITE_SOCKET_PATH=/api/socket npm run build -w @bataillotom/client",
-  "outputDirectory": "packages/client/dist",
-  "functions": {
-    "api/socket.ts": {
-      "maxDuration": 300
-    }
-  }
+  "buildCommand": "npm run build -w @bataillotom/engine && VITE_CHANNEL_URL=wss://bataillotom-salon.yamstom-worker.workers.dev npm run build -w @bataillotom/client",
+  "outputDirectory": "packages/client/dist"
 }

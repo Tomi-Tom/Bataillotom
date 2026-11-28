@@ -1,29 +1,17 @@
-import type { Server, Socket } from 'socket.io';
 import type {
-  ClientToServerEvents,
-  ServerToClientEvents,
   BotLevel,
   GameEvent,
   GameState,
 } from '@bataillotom/engine';
 import { RECONNECT_GRACE_MS } from '@bataillotom/engine';
 import { narrate, viewFor } from '@bataillotom/engine';
+import type { MinimalIO } from './io.js';
 import { RoomManager, Room } from './rooms.js';
 
-/**
- * Le serveur, tel que ce câblage le voit.
- *
- * On garde les types de Socket.IO, en **import de type seulement** : ils sont
- * effacés à la compilation, donc rien de Socket.IO n'atteint le Worker et son
- * poids ne s'y invite pas. La façade posée sur le canal natif se présente sous
- * ce type par un cast — elle en implémente la petite part réellement utilisée :
- * `on('connection')`, `to(cible).emit(…)`, et sur la socket `on`, `emit`,
- * `join`, `leave`, `data`.
- */
-export type MinimalIO = Server<ClientToServerEvents, ServerToClientEvents>;
+export type { GameSocket, MinimalIO } from './io.js';
 
 /**
- * Branche le RoomManager sur Socket.IO et diffuse les vues + events aux clients.
+ * Branche le RoomManager sur le serveur et diffuse les vues + events aux clients.
  *
  * Le serveur est l'autorité : il reçoit les actions, arbitre, et pousse l'état.
  * Le client est muet — il envoie des intentions, reçoit des vues + events.
@@ -41,9 +29,7 @@ export type MinimalIO = Server<ClientToServerEvents, ServerToClientEvents>;
  * sans elles le client ne peut afficher ni la fenêtre de tap, ni le décompte
  * de tour, ni celui de défi.
  */
-export function attachGame(
-  io: Server<ClientToServerEvents, ServerToClientEvents>,
-): RoomManager {
+export function attachGame(io: MinimalIO): RoomManager {
   const mgr = new RoomManager();
 
   mgr.onStep = (room, step, before) => {
@@ -301,6 +287,3 @@ export function originOf(event: GameEvent): number {
       return -1;
   }
 }
-
-/** Type d'un socket typé par le protocole (utilitaire pour les tests). */
-export type GameServerSocket = Socket<ClientToServerEvents, ServerToClientEvents>;

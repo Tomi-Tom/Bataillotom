@@ -15,7 +15,6 @@
     "dev:server": "npm run dev -w @bataillotom/server",
     "dev:client": "npm run dev -w @bataillotom/client",
     "build": "npm run build -w @bataillotom/engine && npm run build -w @bataillotom/client",
-    "start": "npm run start -w @bataillotom/server",
     "test": "npm run build -w @bataillotom/engine && npm run test -w @bataillotom/engine && npm run test -w @bataillotom/server && npm run test -w @bataillotom/client",
     "typecheck": "npm run build -w @bataillotom/engine && npm run typecheck -w @bataillotom/engine && npm run typecheck -w @bataillotom/server && npm run typecheck -w @bataillotom/client && npm run typecheck -w @bataillotom/worker",
     "smoke:ws": "npm run build -w @bataillotom/engine && npm run smoke:ws -w @bataillotom/server"

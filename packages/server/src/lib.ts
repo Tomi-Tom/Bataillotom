@@ -3,8 +3,8 @@
  *
  * Séparé de `index.ts`, qui lance un processus : un Worker n'ouvre pas de port,
  * il importe ces pièces et les branche à son propre transport. Rien ici ne
- * dépend d'Express, de Socket.IO ni d'un serveur HTTP — c'est la condition pour
- * que le même câblage serve les deux hébergements sans se dédoubler.
+ * dépend d'un serveur HTTP ni de `ws` — c'est la condition pour que le même
+ * câblage serve le Worker et le salon local sans se dédoubler.
  */
 
 export { ChannelIO, type ChannelSession, type ChannelSocket, type ShimSocket } from './channel-io.js';
