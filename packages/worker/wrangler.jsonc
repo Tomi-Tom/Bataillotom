@@ -2,6 +2,9 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "bataillotom-salon",
   "main": "src/index.ts",
+  // Les pages admises à ouvrir le canal (voir src/porte.ts). Une demande sans
+  // en-tête Origin passe toujours : ce filtre écarte les pages tierces.
+  "vars": { "ORIGINES": "https://bataillotom.tombp.fr,https://bataillotom.vercel.app,http://localhost:5175" },
   "compatibility_date": "2026-08-01",
   // `randomUUID` (jetons de reprise) et les minuteries viennent de là.
   "compatibility_flags": ["nodejs_compat"],

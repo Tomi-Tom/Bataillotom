@@ -28,8 +28,12 @@
 import { CHANNEL_PATH } from '@bataillotom/engine';
 import { attachGame, ChannelIO, type MinimalIO } from '@bataillotom/server';
 
+import { Debit, FERMETURE_DEBIT, origineAdmise } from './porte.js';
+
 export interface Env {
   SALON: DurableObjectNamespace;
+  /** Les pages admises à ouvrir le canal (voir `porte.ts`). */
+  ORIGINES?: string;
 }
 
 /** `idFromName` est déterministe : tout le monde atterrit au même endroit. */
@@ -68,13 +72,26 @@ export class Salon implements DurableObject {
       request.headers.get('CF-Connecting-IP') ?? '',
     );
 
+    // Une connexion ne se termine qu'une fois, qu'on la coupe ou qu'elle parte.
+    let fini = false;
+    const bye = (): void => {
+      if (fini) return;
+      fini = true;
+      session.close();
+    };
+
+    // Le seau de jetons de cette connexion (voir `porte.ts`).
+    const debit = new Debit();
     server.addEventListener('message', (event: MessageEvent) => {
+      if (fini) return;
+      if (!debit.accepter()) {
+        server.close(FERMETURE_DEBIT, 'debit');
+        bye();
+        return;
+      }
       session.receive(String(event.data));
     });
 
-    const bye = (): void => {
-      session.close();
-    };
     server.addEventListener('close', bye);
     server.addEventListener('error', bye);
 
@@ -89,6 +106,10 @@ export default {
     // Le chemin du canal est une constante partagée, jamais un réglage : c'est
     // la garde qui manquait le jour où une variable d'environnement l'a écrasé.
     if (url.pathname !== CHANNEL_PATH) return new Response('Rien ici', { status: 404 });
+    if (!origineAdmise(request.headers.get('Origin'), env.ORIGINES)) {
+      return new Response('Origine refusée', { status: 403 });
+    }
+
     return env.SALON.get(env.SALON.idFromName(SINGLETON)).fetch(request);
   },
 };
