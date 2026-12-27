@@ -16,6 +16,8 @@ import { useEffect, useState } from 'react';
 
 import { SPRING } from '../anim/tokens.js';
 import { leaveTable } from '../lib/actions.js';
+import { useRetour } from '../lib/retour.js';
+import { useTelephone } from '../lib/telephone.js';
 import { NOMS, PALIERS, qualite, useQualite, type Choix } from '../lib/qualite/index.js';
 import { Sifflet } from '../vestiaire/objets.js';
 
@@ -50,9 +52,19 @@ export function RenduPicker() {
   );
 }
 
-export function Menu({ atTable }: { atTable: boolean }) {
+export function Menu({
+  atTable,
+  son,
+}: {
+  atTable: boolean;
+  /** Au téléphone, les réglages du son se rangent ici : le coin de l'écran est rendu au jeu. */
+  son?: React.ReactNode;
+}) {
+  const telephone = useTelephone();
   const [open, setOpen] = useState(false);
   const [onglet, setOnglet] = useState<'reglages' | 'aide'>('reglages');
+
+  useRetour(telephone && open, () => setOpen(false));
 
   useEffect(() => {
     if (!open) return;
@@ -107,13 +119,25 @@ export function Menu({ atTable }: { atTable: boolean }) {
                 </button>
               </div>
               {onglet === 'reglages' ? (
-                <RenduPicker />
+                <>
+                  {son}
+                  <RenduPicker />
+                </>
               ) : (
                 <div className="aide">
                   <p className="planchette__feutre">Une paire ? On tape. Le plus rapide ramasse tout.</p>
                   <ul className="aide__liste">
-                    <li><b>Poser</b> : Espace, Entrée, ou clic sur votre paquet, quand le panneau dit « À VOUS ».</li>
-                    <li><b>Taper</b> : Espace ou clic n'importe où sur le tableau, quand le panneau passe au vert « TAPEZ ! ».</li>
+                    {telephone ? (
+                      <>
+                        <li><b>Poser</b> : lancez la carte du dessus vers le tas, ou touchez votre paquet, quand le tableau dit « À vous ».</li>
+                        <li><b>Taper</b> : partout ailleurs sur l’écran, dès que le tableau dit « Tapez ! ».</li>
+                      </>
+                    ) : (
+                      <>
+                        <li><b>Poser</b> : Espace, Entrée, ou clic sur votre paquet, quand le panneau dit « À VOUS ».</li>
+                        <li><b>Taper</b> : Espace ou clic n'importe où sur le tableau, quand le panneau passe au vert « TAPEZ ! ».</li>
+                      </>
+                    )}
                     <li><b>Défi</b> : une figure posée donne des essais au suivant (Valet 1, Dame 2, Roi 3, As 4) : ce sont les plots orange.</li>
                     <li><b>Cartons</b> : vert, vous raflez ; rouge, doublé ; jaune, faux tap, une carte aux brûlées ; blanc, trop tard.</li>
                   </ul>

@@ -10,6 +10,7 @@ import { armerPremierGeste } from './audio/bruitages.js';
 // quatre variables `--arcade-*` et doit donc venir après.
 import '@tombp/arcade/arcade.css';
 import './styles.css';
+import './poche.css';
 
 // La table des calques z, publiée en variables CSS avant le premier rendu.
 applyZTokens();

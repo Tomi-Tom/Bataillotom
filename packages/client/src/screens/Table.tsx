@@ -30,11 +30,13 @@ import { Enseigne } from '../components/Enseigne.js';
 import { FlightLayer } from '../components/FlightLayer.js';
 import { GameOver } from '../components/GameOver.js';
 import { MyBand } from '../components/MyBand.js';
+import { PaquetPoche } from '../components/poche/PaquetPoche.js';
 import { PileStage, type Point } from '../components/PileStage.js';
 import { SeatStrip } from '../components/SeatStrip.js';
 import { VerdictLane } from '../components/VerdictLane.js';
 import { leaveTable, pose, rematch, slap } from '../lib/actions.js';
 import { medianRtt } from '../lib/clock.js';
+import { useTelephone } from '../lib/telephone.js';
 import { cardsInPlay, finParMortSubite, mortSubiteLabel, opponentOrder } from '../lib/table.js';
 import { publierScene } from '../decor/scene.js';
 import { nameOfSeat, useStore } from '../lib/store.js';
@@ -55,6 +57,7 @@ export function Table({ view, seat }: TableProps) {
   const tally = useStore((state) => state.tally);
   const seatsInfo = useStore((state) => state.seats);
 
+  const telephone = useTelephone();
   const rtt = medianRtt(rttSamples);
   const gameOver = view.phase === 'over';
   const opponents = useMemo(
@@ -193,6 +196,18 @@ export function Table({ view, seat }: TableProps) {
     <div
       ref={zincRef}
       className={`zinc table${view.phase === 'tap-window' ? ' zinc--neon' : ''}`}
+      onPointerDown={
+        // Au téléphone, on tape partout : les sièges et les bords comptent
+        // autant que le tas. Seuls mon paquet et les boutons font exception.
+        telephone
+          ? (event) => {
+              if (gameOver || event.defaultPrevented) return;
+              if (event.target instanceof Element && event.target.closest('button, .paquet') !== null) return;
+              event.preventDefault();
+              slap();
+            }
+          : undefined
+      }
     >
       {/*
         Le seul geste du jeu doit s'énoncer. Il était injouable au clavier :
@@ -202,8 +217,10 @@ export function Table({ view, seat }: TableProps) {
       <h1 className="sr-only">Bataillotom — la table</h1>
       <p className="sr-only">
         Barre d’espace ou Entrée : taper sur le tas quand un déclencheur sort,
-        et poser la carte du dessus quand c’est votre tour. Le tas, le feutre et
-        la bande du bas sont aussi des zones de tap.
+        et poser la carte du dessus quand c’est votre tour.{' '}
+        {telephone
+          ? 'Votre paquet, en bas, pose la carte. Tout le reste de l’écran tape.'
+          : 'Le tas, le feutre et la bande du bas sont aussi des zones de tap.'}
       </p>
 
       {/* Le panneau du quatrième arbitre, dans le coin : rouge, vert, ambre. */}
@@ -230,6 +247,8 @@ export function Table({ view, seat }: TableProps) {
           // d'un vrai bouton : la bande basse pose, elle ne tape pas.
           if (event.target instanceof HTMLElement && event.target.closest('button') !== null) return;
           if (gameOver) return;
+          // Le tas a déjà frappé pour ce doigt : un geste, une seule claque.
+          if (event.defaultPrevented) return;
           event.preventDefault();
           slap();
         }}
@@ -259,6 +278,18 @@ export function Table({ view, seat }: TableProps) {
         <VerdictLane card={verdict} table={tableVerdict} mySeat={seat} />
       </main>
 
+      {telephone ? (
+        <PaquetPoche
+          view={view}
+          seat={seat}
+          name={nameOf(seat)}
+          rttMs={rtt}
+          burnKey={stage.burn?.seat === seat ? stage.burn.key : 0}
+          shownCount={stage.handCounts[seat]}
+          onPose={pose}
+          register={registerMine}
+        />
+      ) : (
       <MyBand
         view={view}
         seat={seat}
@@ -270,6 +301,7 @@ export function Table({ view, seat }: TableProps) {
         onPose={pose}
         register={registerMine}
       />
+      )}
 
       <Claque seatRect={seatRect} pileRect={pileRect} tableRef={zincRef} />
 

@@ -1,0 +1,534 @@
+/**
+ * Bataillotom au téléphone.
+ *
+ * Rien de ce fichier ne touche l'ordinateur ni la tablette : tout vit sous
+ * `[data-telephone]`, posé sur la racine par `lib/telephone.ts`.
+ *
+ * Une règle gouverne l'écran de jeu : **mon paquet pose, tout le reste tape**.
+ * Le tas est au milieu, grand ; le paquet est au bord, sous le pouce ; rien
+ * d'autre ne se touche pendant la partie, sauf le sifflet, loin en haut.
+ */
+
+[data-telephone] .app {
+  touch-action: none;
+}
+
+[data-telephone] .app__screen {
+  overflow: hidden auto;
+}
+
+/* ── La table ────────────────────────────────────────────────────────────── */
+
+[data-telephone] .table {
+  --lane-h: 62px;
+  --call-h: 2.5rem;
+  --mark-h: 1.9rem;
+  --card-max: 40vw;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  height: 100dvh;
+  min-height: 0;
+  overflow: clip;
+  padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0
+    max(8px, env(safe-area-inset-left));
+  touch-action: none;
+}
+
+[data-telephone] .table .pile {
+  touch-action: none;
+}
+
+[data-telephone] .menu-bouton {
+  top: max(6px, env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  width: 46px;
+  height: 46px;
+}
+
+[data-telephone] .seats {
+  gap: 4px 10px;
+  min-height: 50px;
+  padding: 0 56px 0 0;
+}
+
+[data-telephone] .seats:not(.seats--many) {
+  grid-template-columns: repeat(var(--seat-count), minmax(0, 1fr));
+}
+
+[data-telephone] .seat {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'shirt body'
+    'shirt count';
+  column-gap: 5px;
+  row-gap: 0;
+  align-content: start;
+  justify-items: start;
+  padding: 2px;
+}
+
+[data-telephone] .seat::before {
+  inset: -3px -5px;
+  border-width: 3px;
+}
+
+[data-telephone] .seat .maillot {
+  width: 34px;
+  height: 32px;
+}
+
+[data-telephone] .seat__name {
+  font-size: 16px;
+}
+
+[data-telephone] .seat__gauge {
+  display: none;
+}
+
+[data-telephone] .seat__count {
+  font-size: 19px;
+}
+
+/* Le mot du siège prend la place du compte quand il a quelque chose à dire. */
+[data-telephone] .seat__tags {
+  position: absolute;
+  left: 82px;
+  bottom: 3px;
+  max-width: calc(100% - 82px);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[data-telephone] .seat--defi .seat__tags {
+  color: #a8440c;
+}
+
+[data-telephone] .seats--many {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+[data-telephone] .seats--many .seat .maillot {
+  width: 26px;
+  height: 25px;
+}
+
+[data-telephone] .seats--many .seat__name {
+  font-size: 14px;
+}
+
+/* À plusieurs, les plots au-dessus du tas et le cercle du siège le disent déjà. */
+[data-telephone] .seats:not(.seats--duel) .seat__tags {
+  display: none;
+}
+
+/* « Hors jeu » remplace le compte ; « absent » se dit à la place du nom. */
+[data-telephone] .seats:not(.seats--duel) :is(.seat--out, .seat--statut) .seat__tags {
+  position: static;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-telephone] .seats:not(.seats--duel) .seat--out .seat__count,
+[data-telephone] .seats:not(.seats--duel) .seat--statut:not(.seat--out) .seat__name {
+  display: none;
+}
+
+[data-telephone] .seat__crown {
+  top: -4px;
+  right: auto;
+  left: -4px;
+}
+
+[data-telephone] .table__center {
+  padding-bottom: 0;
+  grid-template-rows: minmax(0, 1fr) var(--lane-h);
+}
+
+[data-telephone] .stage {
+  --stage-chrome: calc(var(--mark-h) + 0.6rem + 1rem + 46px + var(--call-h) + 0.9rem + var(--lane-h));
+}
+
+[data-telephone] .stage__inner {
+  padding-bottom: 46px;
+}
+
+[data-telephone] .pile-count__value {
+  font-size: 26px;
+}
+
+[data-telephone] .pile-count__unit {
+  font-size: 15px;
+}
+
+[data-telephone] .call__reason {
+  font-size: 22px;
+}
+
+[data-telephone] .call--wait .call__word {
+  font-size: 24px;
+  opacity: 0.7;
+}
+
+/* Les brûlées tiennent dans le coin du tas : à gauche, il n'y a pas la place. */
+[data-telephone] .burned {
+  right: auto;
+  bottom: 4px;
+  left: calc(50% - 46vw);
+}
+
+[data-telephone] .burned__card {
+  width: 26px;
+  height: 37px;
+}
+
+[data-telephone] .burned__count {
+  bottom: 4px;
+  left: 38px;
+}
+
+[data-telephone] .notices {
+  inset: calc(4.4rem + env(safe-area-inset-top)) 0 auto;
+}
+
+[data-telephone] .notice {
+  font-size: 15px;
+}
+
+/* Hors ligne, plus rien ne se joue : l'avis prend la place du verdict et laisse
+   lire les comptes. */
+[data-telephone] .offline {
+  font-size: 15px;
+}
+
+[data-telephone] .app:has(.table) .offline {
+  inset: auto 0 calc(13.5vh * 1.42 + 34px + env(safe-area-inset-bottom));
+  padding: 10px;
+}
+
+[data-telephone] .decor__objets {
+  display: none;
+}
+
+/* Deux verdicts qui se suivent se remplacent, ils ne se poussent pas. */
+[data-telephone] .lane > * {
+  grid-area: 1 / 1;
+}
+
+/* Le verdict : une ligne, un détail dessous. Le reste se retrouve à la fin. */
+[data-telephone] .verdict {
+  gap: 0 10px;
+  max-width: 94vw;
+  padding: 3px 12px 5px;
+  rotate: -1deg;
+}
+
+[data-telephone] .verdict__metric--net,
+[data-telephone] .verdict__metric-label,
+[data-telephone] .timeline {
+  display: none;
+}
+
+[data-telephone] .verdict__metric-value {
+  font-size: 23px;
+  line-height: 1.1;
+}
+
+[data-telephone] .verdict__unit,
+[data-telephone] .verdict__detail {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+/* ── Mon paquet ──────────────────────────────────────────────────────────── */
+
+.paquet {
+  --paquet-w: clamp(74px, 13.5vh, 104px);
+  position: relative;
+  z-index: var(--z-mine);
+  margin: 0 calc(-1 * max(8px, env(safe-area-inset-right))) 0 calc(-1 * max(8px, env(safe-area-inset-left)));
+}
+
+.paquet__prise {
+  display: grid;
+  grid-template-columns: 1fr var(--paquet-w) 1fr;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  padding: 14px 14px calc(12px + env(safe-area-inset-bottom));
+  border-top: 3px solid rgb(26 29 33 / 0.2);
+  background: linear-gradient(rgb(26 29 33 / 0.05), rgb(26 29 33 / 0.14));
+  text-align: left;
+  touch-action: none;
+}
+
+.paquet--tour .paquet__prise {
+  border-top-color: var(--color-feutre-vert);
+  background: linear-gradient(rgb(46 139 87 / 0.14), rgb(46 139 87 / 0.32));
+}
+
+.paquet__pile {
+  position: relative;
+  display: block;
+  width: var(--paquet-w);
+  height: calc(var(--paquet-w) * 1.42);
+  --card-w: var(--paquet-w);
+  --card-h: calc(var(--paquet-w) * 1.42);
+  filter: drop-shadow(-3px 5px 3px rgb(30 30 25 / 0.32));
+}
+
+.paquet__dedans,
+.paquet__dessus {
+  position: absolute;
+  inset: 0;
+}
+
+.paquet__dedans .mine__card {
+  position: absolute;
+  top: 0;
+}
+
+.paquet__dessus {
+  will-change: transform;
+}
+
+.paquet--tour .paquet__pile {
+  animation: pousse 0.7s ease-in-out infinite alternate;
+}
+
+.paquet--hors .paquet__pile {
+  opacity: 0.35;
+}
+
+.paquet__moi {
+  display: grid;
+  gap: 4px;
+}
+
+.paquet__compte {
+  font: 40px/1 var(--font-marker);
+  font-variant-numeric: tabular-nums;
+}
+
+.paquet__nom {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font: 18px/1.1 var(--font-marker);
+  color: var(--color-feutre-bleu);
+}
+
+.paquet__nom > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.paquet__maillot {
+  flex: none;
+  width: 28px;
+  height: 26px;
+}
+
+.paquet__mot {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+  color: #1d6a40;
+}
+
+.paquet--hors .paquet__mot {
+  color: var(--color-feutre-rouge);
+}
+
+.paquet__mot b {
+  font: 25px/1 var(--font-marker);
+}
+
+.paquet__mot small {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.paquet__ping {
+  position: absolute;
+  right: max(12px, env(safe-area-inset-right));
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-ink-mid);
+  pointer-events: none;
+}
+
+@media (max-height: 600px) {
+  .paquet__prise {
+    padding-top: 9px;
+    padding-bottom: calc(6px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Couché : le tas à gauche, mon paquet dans le coin du pouce droit. */
+@media (max-height: 500px) {
+  [data-telephone] .table {
+    --lane-h: 56px;
+    --mark-h: 1.6rem;
+    --call-h: 2rem;
+    grid-template-columns: minmax(0, 1fr) 210px;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  [data-telephone] .seats {
+    grid-column: 1 / -1;
+  }
+
+  [data-telephone] .seats--duel .seat {
+    max-width: 330px;
+  }
+
+  [data-telephone] .seats--many {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+
+  [data-telephone] .stage {
+    --card-max: 150px;
+  }
+
+  [data-telephone] .seat__pack {
+    display: none;
+  }
+
+  [data-telephone] .burned {
+    left: -19vw;
+  }
+
+  [data-telephone] .app:has(.table) .offline {
+    inset: auto 218px 0 0;
+  }
+
+  .paquet {
+    align-self: end;
+    margin: 0 calc(-1 * max(8px, env(safe-area-inset-right))) 0 0;
+  }
+
+  .paquet__prise {
+    grid-template-columns: 1fr var(--paquet-w);
+    border: 3px solid rgb(26 29 33 / 0.2);
+    border-right: 0;
+    border-bottom: 0;
+    border-radius: 18px 0 0;
+    padding: 12px 18px 14px 14px;
+  }
+
+  .paquet__mot {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-auto-flow: column;
+    gap: 8px;
+    align-items: baseline;
+    justify-content: start;
+    min-height: 26px;
+  }
+
+  .paquet__ping {
+    right: auto;
+    left: 14px;
+  }
+}
+
+/* ── Les feuilles du coach ───────────────────────────────────────────────── */
+
+.feuille-poche {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-over);
+  display: grid;
+  align-items: end;
+  overflow: hidden;
+}
+
+.feuille-poche__voile {
+  position: absolute;
+  inset: 0;
+  background: rgb(26 29 33 / 0.5);
+}
+
+.feuille-poche__corps {
+  position: relative;
+  width: min(100%, 32rem);
+  max-height: 92dvh;
+  margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 10px 16px calc(16px + env(safe-area-inset-bottom));
+  color: var(--color-encre);
+  background: var(--color-papier);
+  border: 8px solid #8b6a45;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+
+.feuille-poche__tete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 50px;
+}
+
+.feuille-poche__tete h2 {
+  margin: 0;
+  font: 25px/1.1 var(--font-display);
+  color: var(--color-feutre-bleu);
+}
+
+.feuille-poche__croix {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-right: -8px;
+}
+
+/* Le menu et la fin de partie, à la taille du téléphone. */
+[data-telephone] .planchette--menu {
+  width: 100%;
+  max-height: calc(100dvh - 2.4rem);
+  touch-action: pan-y;
+  box-shadow:
+    0 0 0 8px #8b6a45,
+    0 12px 24px rgb(0 0 0 / 0.4);
+}
+
+[data-telephone] .onglet,
+[data-telephone] .rendu__bouton {
+  min-height: 48px;
+}
+
+[data-telephone] .planchette__note,
+[data-telephone] .aide__liste {
+  font-size: 15px;
+}
+
+[data-telephone] .planchette__actions > * {
+  flex: 1 1 auto;
+  min-height: 52px;
+  font-size: 17px;
+}
+
+[data-telephone] .sound {
+  position: static;
+  margin-bottom: 1rem;
+}
+
+[data-telephone] .sound button {
+  min-width: 48px;
+  min-height: 48px;
+}

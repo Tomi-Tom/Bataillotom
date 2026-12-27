@@ -78,7 +78,7 @@ export function SeatStrip({
 
   return (
     <div
-      className={`seats${many ? ' seats--many' : ''}`}
+      className={`seats${many ? ' seats--many' : ''}${seats.length === 1 ? ' seats--duel' : ''}`}
       role="group"
       aria-label="Les adversaires"
       style={{ '--seat-count': seats.length } as React.CSSProperties}
@@ -145,7 +145,7 @@ function SeatCard({
   return (
     <motion.li
       ref={(node) => register(seat, node)}
-      className={`seat${active ? ' seat--active' : ''}${stage.defi?.seat === seat ? ' seat--defi' : ''}${eliminated ? ' seat--out' : ''}${urgent ? ' seat--urgent' : ''}${lastWinner ? ' seat--winner' : ''}`}
+      className={`seat${active ? ' seat--active' : ''}${stage.defi?.seat === seat ? ' seat--defi' : ''}${eliminated ? ' seat--out' : ''}${urgent ? ' seat--urgent' : ''}${lastWinner ? ' seat--winner' : ''}${status !== null ? ' seat--statut' : ''}`}
       style={{ '--seat-color': identity.color, '--seat-shade': identity.shade, '--seat-ink': identity.ink } as React.CSSProperties}
       animate={{
         opacity: eliminated ? 0.55 : 1,

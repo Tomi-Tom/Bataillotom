@@ -26,6 +26,7 @@ import { display } from './lib/display.js';
 import { timingOf, type EventPayload } from './lib/queue.js';
 import { useRoute } from './lib/router.js';
 import { socket } from './lib/socket.js';
+import { useMarqueTelephone } from './lib/telephone.js';
 import { shouldResumeSeat, useStore, type Notice } from './lib/store.js';
 import { Home } from './screens/Home.js';
 import { Lobby } from './screens/Lobby.js';
@@ -34,6 +35,7 @@ import { Menu } from './components/Menu.js';
 import { Decor } from './decor/Decor.js';
 
 export default function App() {
+  const telephone = useMarqueTelephone();
   const route = useRoute();
   const connected = useStore((state) => state.connected);
   const view = useStore((state) => state.view);
@@ -252,8 +254,9 @@ export default function App() {
       <LiveRegion />
       <Notices />
       {/* Le bouton vient du paquet : en haut à droite, partout, toujours. */}
-      <SoundToggle />
-      <Menu atTable={seat !== null} />
+      <Ambiance />
+      {!telephone && <SoundToggle />}
+      <Menu atTable={seat !== null} son={telephone ? <SoundToggle /> : undefined} />
 
       <AnimatePresence>
         {!connected && (
@@ -370,7 +373,6 @@ function NoticeCard({ notice }: { notice: Notice }) {
  */
 function SoundToggle() {
   const [ambiance, setAmbiance] = useReglageAmbiance();
-  useAmbiance();
   const titre = ambiance ? 'Ambiance : feu de cheminée (couper)' : 'Ambiance : feu de cheminée (allumer)';
 
   // La classe `sound` ne fait que placer, en haut à droite, partout.
@@ -401,4 +403,10 @@ function SoundToggle() {
       </button>
     </div>
   );
+}
+
+/** Le feu de cheminée suit son réglage, que ses boutons soient à l'écran ou rangés. */
+function Ambiance() {
+  useAmbiance();
+  return null;
 }

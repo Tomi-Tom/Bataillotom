@@ -22,21 +22,22 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 import { useQualite, type Palier } from '../lib/qualite/index.js';
+import { estTelephone } from '../lib/telephone.js';
 import { Chrono, Feutre, Marqueur, Sifflet } from '../vestiaire/objets.js';
 import { calque, cuireLumiere, LUMIERE, peindre, soleil, type Geometrie } from './peinture.js';
 import { abonnerScene, lireScene, type Point, type Rect } from './scene.js';
 import type { TableGl } from './table-gl.js';
 
 /** La géométrie du tableau pour la fenêtre et le tas du moment. */
-export function geometrie(W: number, H: number, tas: Rect | null): Geometrie {
-  const mob = W < 640;
+export function geometrie(W: number, H: number, tas: Rect | null, telephone = false): Geometrie {
+  const mob = W < 640 || telephone;
   const k = mob ? 0.7 : Math.max(0.6, Math.min(1.3, H / 1080));
   const mx = mob ? 6 : Math.max(14, W * 0.028);
   const my = mob ? 6 : Math.max(10, H * 0.022);
   const tableau = { x: mx, y: my, w: W - mx * 2, h: H - my * 2 };
   // Le centre du terrain est au milieu de la largeur : la table est
   // symétrique, et le salon (sans tas) trace le même terrain.
-  const centre = { x: W / 2, y: tas ? tas.y + tas.h / 2 : H * 0.44 };
+  const centre = { x: telephone && tas ? tas.x + tas.w / 2 : W / 2, y: tas ? tas.y + tas.h / 2 : H * 0.44 };
   // Le rond central entoure le tas, éventail compris, sans toucher les
   // sièges. Tiré de la hauteur du tas, qui ne change pas d'une carte à l'autre.
   const rayon = tas ? tas.h * 0.6 : Math.min(W, H) * 0.25;
@@ -103,7 +104,7 @@ export function Decor() {
     let annule = false;
     let minuterie: ReturnType<typeof setTimeout> | null = null;
     const cuire = async () => {
-      const G = geometrie(window.innerWidth, window.innerHeight, lireScene().tas);
+      const G = geometrie(window.innerWidth, window.innerHeight, lireScene().tas, estTelephone());
       document.documentElement.style.setProperty('--k', G.k.toFixed(3));
       const k = cle(G, palier);
       if (k === cuite.current) return;
