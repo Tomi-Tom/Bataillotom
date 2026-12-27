@@ -1,124 +1,137 @@
 # Bataillotom
 
-La bataille corse en ligne, de 2 à 8 joueurs. On crée une table, on partage le
-code, on distribue les cartes, et on tape quand un déclencheur apparaît. Le
-premier à frapper le tas ramasse. La pénalité figure interrompt le rythme et
-oblige le suivant à répondre. Le dernier avec des cartes gagne.
+**TBP-005** · La bataille corse en ligne, de 2 à 8 joueurs. On pose ses cartes à tour de rôle et on tape
+sur le tas dès qu'une combinaison apparaît ; le dernier à garder des cartes gagne.
 
-**En ligne :** https://bataillotom.tombp.fr
-**Source :** https://github.com/Tomi-Tom/Bataillotom
+- En ligne : https://bataillotom.tombp.fr
+- Statut : jouable, affiché dans l'arcade (https://arcade.tombp.fr)
+- Dépôt : https://github.com/Tomi-Tom/Bataillotom
 
-## Stack
+## Reprendre en 2 minutes
 
-| Brique | Choix | Pourquoi |
-| --- | --- | --- |
-| Moteur de règles | TypeScript pur, sans dépendance | testable seul, partagé entre serveur et client |
-| Temps réel | WebSocket natif, salon dans un Durable Object Cloudflare | une seule instance pour toutes les tables, aucune connexion bornée dans le temps |
-| Client | React 19 + Vite + Tailwind CSS 4 + Motion | itération rapide, animations fluides |
-| Tests | Vitest | les règles de la bataille corse sont un terrain à pièges, elles sont couvertes ligne à ligne |
-
-Le serveur est **l'unique autorité** : il horodate les taps (premier reçu
-gagne), calcule le retard de chaque tappeur, et revalide chaque action avec le
-moteur. Le client est muet — il envoie des actions, reçoit des vues et des
-événements, et les met en scène. Le moteur ne connaît ni le réseau ni
-l'horloge : tout le timing est de la responsabilité du serveur.
-
-## Organisation
-
-```
-packages/
-  engine/   moteur de bataille corse (paquet, déclencheurs, défi, machine à états)
-            + le cadrage et le canal du transport natif (transport.ts, channel.ts)
-  server/   rooms, arbitrage du tap, timers — partagés avec le Worker —
-            + la façade posée sur le canal (channel-io.ts) et le salon Node local
-  client/   interface de jeu React (Pile, Main, Tap, RetardBadge, Défi)
-  worker/   le salon dans un Durable Object Cloudflare — sans plafond de durée
-docs/
-  RULES.md      les règles numérotées R1 à R32. Les tests les citent.
-  DECISIONS.md  les arbitrages (D1..D21, H1..H7) et ce qui est hors périmètre.
-```
-
-## Démarrage
+Prendre **Node 24**. `package.json` annonce « 20 ou plus », mais Vitest et Wrangler, dans les versions
+verrouillées, demandent au moins 22.19.
 
 ```bash
 npm install
-npm run dev        # salon local sur :3005, client sur http://localhost:5175
+npm run dev          # salon local sur le port 3005 + page sur http://localhost:5175
 ```
 
-Puis ouvrir http://localhost:5175. Le client Vite relaie `/ws` vers le salon
-local sur le port 3005, qui parle exactement le protocole du Worker. Pour jouer à plus de deux, on partage le code de la
-room affiché à l'écran du lobby.
+`npm run dev` compile le moteur, puis lance les deux ensemble. Séparément : `npm run dev:server`
+et `npm run dev:client`. Pour jouer seul, l'hôte ajoute des robots au salon.
 
-## Hébergement
-
-La page est servie par Vercel, rebâtie à chaque poussée sur `main` ; son build
-pose `VITE_CHANNEL_URL` (dans `vercel.json`), l'adresse du Worker Cloudflare
-`bataillotom-salon`. Les tables vivent dans un seul Durable Object, qui importe
-`attachGame`, `RoomManager` et `ChannelIO` de `@bataillotom/server` tels quels.
-Le worker se déploie depuis `packages/worker` (`npx wrangler deploy`) ; sa santé
-se lit sur `https://bataillotom-salon.yamstom-worker.workers.dev/health`. Voir
-`docs/DECISIONS.md`, H7.
-
-## Commandes
-
-| Commande | Effet |
-| --- | --- |
-| `npm run dev` | build moteur + serveur et client en parallèle, rechargement à chaud |
-| `npm run build` | build de production : moteur (`tsc`) puis client (`vite build`) |
-| `npm test` | tous les tests : moteur, serveur, client (352 tests) |
-| `npm run test -w @bataillotom/server` | tests du serveur et de la façade de canal |
-| `npm run typecheck` | vérification TypeScript des quatre paquets |
-| `npm run smoke:ws` | sonde de bout en bout **et d'endurance** sur le canal natif |
-| `npm run dev -w @bataillotom/worker` | le salon en Durable Object local, sur `:8787` |
-
-La sonde d'endurance est la preuve que la coupure a disparu : elle joue une
-partie puis veille plus de 300 secondes — le plafond d'une invocation de
-fonction, et donc celui d'une connexion qui vit dedans. Elle échoue si la veille
-est trop courte pour prouver quoi que ce soit.
+Avant de livrer :
 
 ```bash
-npm run smoke:ws                                          # serveur Node local
-BATAILLOTOM_CHANNEL_URL=http://localhost:8787 \
-  npm run smoke:ws -w @bataillotom/server                 # Durable Object
-BATAILLOTOM_ENDURANCE_S=600 npm run smoke:ws              # veille plus longue
+npm run typecheck    # les quatre paquets
+npm test             # moteur, serveur, client
+npm run build        # la page de production
+npm run smoke:ws     # une partie, puis plus de cinq minutes de veille : aucune coupure attendue
 ```
 
-## Comment c'est tenu
+Pour essayer le vrai worker sur ce PC : `npm run dev -w @bataillotom/worker`, puis viser son adresse
+avec `BATAILLOTOM_CHANNEL_URL` au lancement de `npm run smoke:ws`. `BATAILLOTOM_ENDURANCE_S` règle la
+durée de la veille.
 
-Le moteur est la seule source de vérité sur les règles. Le serveur ne les
-réimplémente pas, le client encore moins : il reçoit `legalMoves` tout calculé
-et n'a plus qu'à allumer les boutons correspondants. Le moteur est pur,
-déterministe (via un `Rng` injecté, aucun `Math.random`), et immuable.
+## Où est quoi
 
-Un fuzz de robustesse joue 2000 parties complètes sur plusieurs combinaisons
-d'options et vérifie à chaque étape les invariants : conservation des cartes
-(32 ou 64, jamais détruites), `turn` sur un siège actif, phase dans les 5
-valeurs valides. Quand on casse volontairement une règle, il échoue.
+```
+packages/
+  engine/   les règles, en TypeScript pur : ni réseau, ni horloge
+  server/   le salon : tables, arbitrage des tapes, délais, robots. Partagé avec le worker
+  worker/   le salon en production (Cloudflare Worker + Durable Object)
+  client/   la page (React, Vite, Tailwind)
+docs/       règles numérotées et décisions
+vendor/     copie figée du paquet commun @tombp/arcade
+```
 
-## Options
+À ouvrir en premier :
 
-L'hôte coche les variantes à la création de la room. Elles sont figées pour
-toute la partie.
+- **Règles** : `packages/engine/src/game.ts` (déroulé), `triggers.ts` (combinaisons), `deck.ts` (cartes)
+- **Durées** : `packages/engine/src/pacing.ts`, et `packages/server/src/timing.ts` pour les robots
+- **Réseau** : `packages/engine/src/protocol.ts` (messages), `channel.ts` (connexion)
+- **Serveur** : `packages/server/src/rooms.ts` (tables, arbitrage), `app.ts` (branchement des messages)
+- **Production** : `packages/worker/src/index.ts`, `porte.ts` (sites admis, limite de débit)
+- **Page** : `packages/client/src/main.tsx`, `App.tsx`, puis `screens/Home.tsx`, `Lobby.tsx`, `Table.tsx`
+- **Écran de jeu** : `packages/client/src/components/PileStage.tsx` (le tas), `MyBand.tsx` (la bande basse)
+- **État côté page** : `packages/client/src/lib/store.ts`, `queue.ts`, `serverClock.ts`
+- **Décor et styles** : `packages/client/src/vestiaire/`, `decor/`, `styles.css`
+
+## Comment ça marche
+
+1. Toute la bande du bas pose une carte (`game:pose`), tout le tapis tape (`game:slap`) ; au clavier,
+   Espace et Entrée. Le message part par WebSocket (une connexion qui reste ouverte) sur `/ws`.
+2. **Le serveur arbitre.** Il tient compte du temps de trajet et d'affichage de chacun, dans une
+   limite fixe : une connexion lente ne pénalise pas, mentir sur l'heure ne rapporte rien (règle R33).
+3. Il renvoie l'état (`room:state`), les évènements (`game:event`), le verdict (`game:verdict`) et la
+   fin (`game:over`). La page affiche, elle ne calcule aucune règle.
+
+**État.** Les tables vivent en mémoire dans un seul Durable Object (un petit serveur à exemplaire
+unique chez Cloudflare). Rien n'est enregistré.
+
+**Coupure.** Le navigateur garde un jeton (`bataillotom.tokens`) qui rend la place pendant 60 s. Passé
+ce délai, un robot tient la place jusqu'à la fin de la partie. Au salon, la place est rendue tout de
+suite. Un joueur inactif voit sa carte posée d'office après 8 s.
+
+**Robots.** Trois niveaux (`debonnaire`, `correct`, `sale`). Ils passent par le même arbitrage que les
+joueurs, avec un temps de réaction et des erreurs.
+
+**Variantes**, choisies par l'hôte et figées pour la partie :
 
 | Option | Défaut | Effet |
-| --- | --- | --- |
-| `figuresPaient` | vrai | Les figures (V, D, R, A) ouvrent un défi : le suivant doit répondre. |
-| `sandwich` | vrai | Déclencheur sandwich (X-Y-X). |
-| `suite` | vrai | Déclencheur suite de 3 rangs consécutifs. |
-| `mariage` | faux | Déclencheur mariage (Roi + Dame côte à côte). |
-| `topBottom` | faux | Déclencheur top-bottom (dessus = dessous du tas). |
-| `quatreMemes` | faux | Déclencheur quatre mêmes (4 cartes de même rang en haut du tas). |
-| `slapIn` | vrai | Un éliminé peut réintégrer en gagnant un tap (si ≥ 2 actifs). |
-| `deuxJeux` | faux | Joue avec deux paquets (64 cartes). |
+|---|---|---|
+| `figuresPaient` | oui | une figure oblige le suivant à répondre |
+| `sandwich` | oui | on tape sur X-Y-X |
+| `suite` | oui | on tape sur trois rangs qui se suivent |
+| `mariage` | non | on tape sur Roi et Dame côte à côte |
+| `topBottom` | non | on tape quand le dessus égale le dessous du tas |
+| `quatreMemes` | non | on tape sur quatre cartes de même rang |
+| `slapIn` | oui | un éliminé revient en gagnant une tape, s'il reste au moins deux joueurs actifs |
+| `deuxJeux` | non | deux paquets, soit 64 cartes |
 
-La paire est toujours active, quelle que soit la configuration.
+La paire se tape toujours.
 
-## Documentation
+## L'univers et le téléphone
 
-- [`docs/RULES.md`](docs/RULES.md) — les règles numérotées de la bataille corse.
-- [`docs/DECISIONS.md`](docs/DECISIONS.md) — les décisions de design et leur pourquoi.
+« Le Vestiaire » : tableau tactique, maillots, panneau lumineux, gant qui claque. Polices Graduate,
+Permanent Marker et Public Sans.
 
-## Hub
+**C'est la référence de la collection sur téléphone** : rien ne change de taille ni de place pendant
+qu'on peut taper. Les tailles d'écran et les encoches sont gérées dans `packages/client/src/styles.css`,
+le décor dans `packages/client/src/decor/Decor.tsx`. Les principes sont dans le dépôt voisin
+`mini-games-docs`, fichier `docs/mobile.md`.
 
-Bataillotom fait partie de l'arcade **https://arcade.tombp.fr** — le hub qui
-rassemble les mini-jeux. Chaque partie terminée ramène vers le hub.
+## Mise en ligne
+
+- **La page part toute seule** : chaque push sur `main` est reconstruit par Vercel (`vercel.json`).
+- **Le serveur se déploie à la main**, après `npx wrangler login` une fois :
+
+```bash
+npm run build -w @bataillotom/engine && npm run deploy -w @bataillotom/worker
+```
+
+Santé du serveur : https://bataillotom-salon.yamstom-worker.workers.dev/health
+
+Variables (noms seulement) : `VITE_CHANNEL_URL` (adresse du serveur, posée dans `vercel.json`),
+`ORIGINES` (sites admis, dans `packages/worker/wrangler.jsonc`), `PORT` (salon local) ; pour les
+essais, `BATAILLOTOM_BOT_DELAY_MS`, `BATAILLOTOM_CHANNEL_URL`, `BATAILLOTOM_ENDURANCE_S`.
+
+## Pièges connus
+
+- **Redéployer le worker ferme toutes les tables en cours.**
+- **Le port 5175 est aussi celui de MastomMind** : ne pas lancer les deux jeux en même temps.
+- Le chemin `/ws` est une constante partagée, jamais un réglage : une variable l'avait un jour écrasé
+  et fait tomber la production (décision H7).
+- Dans le code partagé avec le worker, écrire `timer.unref?.()` : `unref` n'existe pas chez Cloudflare.
+- Les polices Google se chargent dans `packages/client/index.html` : un `@import` placé après Tailwind
+  dans le CSS est ignoré.
+- `packages/worker/src/porte.test.ts` n'est lancé par aucune commande : le worker n'a pas de script `test`.
+- Changer une fiche au hub ne change rien ici tant que l'archive de `vendor/` n'est pas remplacée.
+
+## Documentation, crédits
+
+- [docs/RULES.md](docs/RULES.md) : les règles numérotées, temps réel et robots compris
+- [docs/DECISIONS.md](docs/DECISIONS.md) : les choix (D1 à D21, H1 à H7) et ce qui est laissé de côté
+- [Licences des sons](packages/client/public/sounds/LICENCES.md) : tout est en CC0 (domaine public).
+  Sons : Kenney.nl et contributeurs Freesound (HogantheLogan, ihitokage, nottooloud_1, Blazewasbored,
+  cb9382, mmarin2358, YoshikaMiyafuji, miuziqa, NomadApe)
