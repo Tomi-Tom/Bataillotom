@@ -5,7 +5,9 @@ import { LienArcade, fiche } from '@tombp/arcade';
 
 import { MAX_NAME_LENGTH } from '../../lib/identity.js';
 import { useRetour } from '../../lib/retour.js';
-import { CODE_LENGTH } from '../../lib/router.js';
+import { CODE_LENGTH, goLocal } from '../../lib/router.js';
+import { ReglagesLocaux } from '../../local/ReglagesLocaux.js';
+import { partieEnCours } from '../../local/partie.js';
 import type { Accueil } from '../../screens/Home.js';
 import { PanneauLed } from '../../vestiaire/objets.js';
 import { GrilleOptions } from '../Options.js';
@@ -23,6 +25,8 @@ export function AccueilPoche({ accueil, invite }: { accueil: Accueil; invite: bo
   const { connected, joinError, name, setName, code, setCode, mode, setMode, options, setOptions, busy, submit } =
     accueil;
   const [regles, setRegles] = useState(false);
+  // Une partie interrompue sur ce téléphone se retrouve sans la chercher.
+  const [seul, setSeul] = useState(() => !invite && partieEnCours() !== null);
   const champNom = useRef<HTMLInputElement>(null);
   const champCode = useRef<HTMLInputElement>(null);
   const rejoint = mode === 'join';
@@ -68,6 +72,19 @@ export function AccueilPoche({ accueil, invite }: { accueil: Accueil; invite: bo
       </div>
 
       <main className="planchette accueil-poche__feuille">
+        {!rejoint && (
+          <div className="accueil-poche__onglets" role="tablist" aria-label="Comment jouer">
+            <button type="button" role="tab" aria-selected={!seul} onClick={() => setSeul(false)}>
+              Chacun le sien
+            </button>
+            <button type="button" role="tab" aria-selected={seul} onClick={() => setSeul(true)}>
+              Un seul téléphone
+            </button>
+          </div>
+        )}
+        {seul && !rejoint ? (
+          <ReglagesLocaux options={options} setOptions={setOptions} onJouer={goLocal} />
+        ) : (
         <form onSubmit={envoyer} className="accueil-poche__form">
           {rejoint && (
             <label className="champ-poche">
@@ -129,6 +146,7 @@ export function AccueilPoche({ accueil, invite }: { accueil: Accueil; invite: bo
             </button>
           </div>
         </form>
+        )}
       </main>
 
       <FeuillePoche ouverte={regles} titre="Règlement" onFermer={() => setRegles(false)}>

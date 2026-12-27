@@ -24,10 +24,12 @@ interface CardFaceProps {
   armed?: boolean;
   /** Carte du dessus : légèrement relevée, ombre plus franche. */
   top?: boolean;
+  /** Un index de plus, tête en bas, au bord gauche : lisible aussi d'en face dans l'éventail. */
+  deFace?: boolean;
   className?: string;
 }
 
-function Index({ card, corner }: { card: Card; corner: 'tl' | 'br' }) {
+function Index({ card, corner }: { card: Card; corner: 'tl' | 'br' | 'bl' }) {
   const label = rankLabel(card);
   return (
     <span className={`card__idx card__idx--${corner}`} aria-hidden="true">
@@ -39,7 +41,7 @@ function Index({ card, corner }: { card: Card; corner: 'tl' | 'br' }) {
   );
 }
 
-export function CardFace({ card, armed = false, top = false, className = '' }: CardFaceProps) {
+export function CardFace({ card, armed = false, top = false, deFace = false, className = '' }: CardFaceProps) {
   const red = isRedSuit(card);
   const rank = rankOf(card);
   const figure = rank === 'J' || rank === 'Q' || rank === 'K';
@@ -52,6 +54,7 @@ export function CardFace({ card, armed = false, top = false, className = '' }: C
       <img className="card__art" src={faceUrl(card)} alt="" draggable={false} decoding="sync" />
       <Index card={card} corner="tl" />
       <Index card={card} corner="br" />
+      {deFace && <Index card={card} corner="bl" />}
     </div>
   );
 }

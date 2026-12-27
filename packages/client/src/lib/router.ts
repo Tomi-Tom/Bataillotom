@@ -14,7 +14,7 @@
 
 import { useSyncExternalStore } from 'react';
 
-export type Route = { name: 'home' } | { name: 'table'; code: string };
+export type Route = { name: 'home' } | { name: 'local' } | { name: 'table'; code: string };
 
 /** Longueur d'un code de table, telle que le serveur les fabrique. */
 export const CODE_LENGTH = 4;
@@ -26,9 +26,13 @@ export const CODE_LENGTH = 4;
  * lecture : mieux vaut laisser le serveur refuser un code inexistant que faire
  * croire à un lien cassé sur un caractère mal recopié.
  */
+/** La partie sur un seul téléphone : elle n'a ni code ni serveur. */
+const LOCAL_HASH = '#/local';
+
 const TABLE_HASH = /^#\/t\/([A-Za-z0-9]{4})$/;
 
 export function parseRoute(hash: string): Route {
+  if (hash === LOCAL_HASH) return { name: 'local' };
   const match = TABLE_HASH.exec(hash);
   const code = match?.[1];
   if (code === undefined) return { name: 'home' };
@@ -46,6 +50,10 @@ export function invitationLink(code: string, origin: string): string {
 
 export function goToTable(code: string): void {
   location.hash = tableHash(code);
+}
+
+export function goLocal(): void {
+  location.hash = LOCAL_HASH;
 }
 
 export function goHome(): void {

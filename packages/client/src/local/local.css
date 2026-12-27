@@ -1,0 +1,672 @@
+/**
+ * Plusieurs joueurs sur un seul téléphone, posé à plat.
+ *
+ * Le terrain est toujours dessiné debout (`cadre.ts` le tourne si l'écran
+ * bascule) : `--l` et `--h` sont le centième de sa largeur et de sa hauteur.
+ */
+
+.local {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-tableau);
+  touch-action: none;
+}
+
+.local__terrain {
+  --carte: min(calc(var(--l) * 24), calc(var(--h) * 14.5), 190px);
+  --card-w: var(--carte);
+  --card-h: calc(var(--carte) * 1.42);
+  --paquet-w: clamp(54px, calc(var(--h) * 11.5), 130px);
+  --demi-tas: calc(var(--card-h) / 2 + 14px);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  grid-template: 'b' minmax(0, 1fr) 'a' minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.local__terrain--3 {
+  grid-template: 'b c' minmax(0, 1fr) 'a a' minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.local__terrain--4 {
+  grid-template: 'b c' minmax(0, 1fr) 'a d' minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
+}
+
+/* ── Un camp ─────────────────────────────────────────────────────────────── */
+
+.camp {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+  padding-top: var(--demi-tas);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--seat-color) 13%, var(--color-tableau));
+  touch-action: none;
+}
+
+.camp--a { grid-area: a; }
+.camp--b { grid-area: b; }
+.camp--c { grid-area: c; }
+.camp--d { grid-area: d; }
+
+.camp--face {
+  transform: rotate(180deg);
+}
+
+.camp--tour {
+  background: color-mix(in srgb, var(--color-feutre-vert) 24%, var(--color-tableau));
+}
+
+.camp--tape {
+  background: color-mix(in srgb, var(--color-feutre-rouge) 20%, var(--color-tableau));
+}
+
+.camp--hors {
+  background: #cfd2cc;
+}
+
+/* La main dessinée au sol : ici, on tape. */
+.camp__main {
+  position: absolute;
+  bottom: calc(var(--paquet-w) * 1.42 + 26px);
+  left: 50%;
+  width: calc(var(--h) * 11);
+  aspect-ratio: 220 / 300;
+  opacity: 0.75;
+  translate: -50% 0;
+  pointer-events: none;
+}
+
+.camp__mot {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 6px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.camp__mot b {
+  max-width: 100%;
+  overflow: hidden;
+  font: clamp(26px, calc(var(--h) * 5), 52px) / 1.05 var(--font-marker);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.camp__mot > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
+  font-size: clamp(15px, calc(var(--h) * 2.5), 24px);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.camp__mot i {
+  display: inline-flex;
+}
+
+.camp__mot .plot {
+  width: 20px;
+  height: 20px;
+}
+
+.camp--attend .camp__mot b {
+  font-size: clamp(20px, calc(var(--h) * 3.4), 34px);
+  color: var(--color-ink-mid);
+}
+
+.camp--attend .camp__mot > span {
+  color: var(--color-ink-mid);
+}
+
+.camp--tour .camp__mot b { color: #1d6a40; }
+
+.camp--tape .camp__mot b {
+  font-size: clamp(32px, calc(var(--h) * 6), 64px);
+  color: #b3261f;
+  text-decoration: underline 0.08em;
+  text-underline-offset: 0.1em;
+}
+
+/* Le verdict : un carton d'arbitre, à sa forme et à sa couleur. */
+:is(.camp--gagne, .camp--double, .camp--faux) .camp__mot {
+  align-self: center;
+  justify-self: center;
+  padding: 6px 14px 8px;
+  border: 3px solid var(--color-encre);
+  border-radius: 9px;
+  rotate: -2deg;
+}
+
+.camp--gagne .camp__mot { color: #fff; background: #23744a; }
+.camp--double .camp__mot { color: #fff; background: #b3261f; }
+.camp--faux .camp__mot { background: var(--color-carton); }
+
+/* Son paquet, au bord : la seule chose qui pose. */
+.camp__paquet {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--paquet-w) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 80px;
+  padding: 9px 10px max(8px, env(safe-area-inset-bottom));
+  text-align: left;
+  background: rgb(26 29 33 / 0.1);
+  border-top: 3px solid var(--seat-color);
+  touch-action: none;
+}
+
+.camp--face .camp__paquet {
+  padding-bottom: max(8px, env(safe-area-inset-top));
+}
+
+.camp--tour .camp__paquet {
+  background: rgb(46 139 87 / 0.4);
+}
+
+.camp .paquet__pile {
+  --card-w: var(--paquet-w);
+  --card-h: calc(var(--paquet-w) * 1.42);
+}
+
+.camp--tour .paquet__pile {
+  animation: pousse 0.7s ease-in-out infinite alternate;
+}
+
+.camp__dessous {
+  position: absolute;
+  top: 3px;
+  left: -4px;
+}
+
+.camp__pile--brule {
+  animation: camp-brule 0.24s ease-out;
+}
+
+@keyframes camp-brule {
+  25% { transform: translateX(-9px) rotate(-4deg); }
+  65% { transform: translateX(6px) rotate(3deg); }
+}
+
+.camp__qui {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.camp__compte {
+  font: clamp(28px, calc(var(--h) * 5), 52px) / 1 var(--font-marker);
+}
+
+.camp__nom {
+  overflow: hidden;
+  font: clamp(16px, calc(var(--h) * 2.5), 26px) / 1.15 var(--font-marker);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* À quatre, le paquet va dans le coin du joueur : la main vient de dehors. */
+.local__terrain--4 .camp .camp__paquet,
+.local__terrain--3 .camp:not(.camp--a) .camp__paquet {
+  grid-template-columns: minmax(0, 1fr) var(--paquet-w);
+}
+
+.local__terrain--4 :is(.camp--a, .camp--c) .camp__qui,
+.local__terrain--3 .camp--c .camp__qui {
+  order: 2;
+  text-align: right;
+}
+
+.local__terrain--4 :is(.camp--a, .camp--c) .camp__paquet,
+.local__terrain--3 .camp--c .camp__paquet {
+  grid-template-columns: var(--paquet-w) minmax(0, 1fr);
+}
+
+/* ── Le milieu ───────────────────────────────────────────────────────────── */
+
+/* Une bande de doigt, une ligne de feutre : personne n'y tape par erreur. */
+.local__ligne {
+  position: absolute;
+  top: calc(50% - 11px);
+  right: 0;
+  left: 0;
+  z-index: var(--z-seats);
+  height: 22px;
+  background: linear-gradient(var(--color-feutre-bleu) 0 0) center / 100% 5px no-repeat;
+  touch-action: none;
+}
+
+.local__ligne--droite {
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 9px);
+  width: 18px;
+  height: auto;
+  background: linear-gradient(var(--color-feutre-bleu) 0 0) center / 5px 100% no-repeat;
+}
+
+.local__terrain--3 .local__ligne--droite {
+  bottom: 50%;
+}
+
+.local__rond {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: var(--z-seats);
+  width: calc(var(--card-h) * 1.45);
+  aspect-ratio: 1;
+  background: var(--color-tableau);
+  border: 5px solid var(--color-feutre-bleu);
+  border-radius: 999px;
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.tas-local {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: var(--z-seats);
+  translate: -50% -50%;
+  pointer-events: none;
+}
+
+.tas-local .pile {
+  --fan-gap: calc(var(--card-w) * -0.52);
+  width: calc(var(--card-w) * 1.96 + 2.2rem);
+  height: calc(var(--card-h) + 1rem);
+  cursor: default;
+}
+
+.tas-local .pile__empty {
+  border-color: rgb(31 79 160 / 0.45);
+}
+
+.card__idx--bl {
+  bottom: 4%;
+  left: 2.5%;
+  transform: rotate(180deg);
+}
+
+/* L'index du bas mord sur les points : un peu de papier dessous. */
+.card__idx--bl,
+.tas-local .card__idx--tl {
+  background: #fff;
+  border-radius: 4px;
+}
+
+.local__compte {
+  position: absolute;
+  top: calc(50% + 13px);
+  right: 6px;
+  z-index: var(--z-seats);
+  display: grid;
+  justify-items: center;
+  min-width: 52px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.1;
+  pointer-events: none;
+}
+
+.local__compte b {
+  font: 25px/1 var(--font-marker);
+}
+
+.local__compte span {
+  color: #a3221b;
+}
+
+.local__compte--face {
+  top: auto;
+  bottom: calc(50% + 13px);
+  rotate: 180deg;
+}
+
+.local__preavis {
+  position: absolute;
+  top: calc(50% + var(--card-h) / 2 + 12px);
+  right: 0;
+  left: 0;
+  z-index: var(--z-mine);
+  width: max-content;
+  margin: 0 auto;
+  padding: 3px 10px 4px;
+  font-size: 14px;
+  font-weight: 900;
+  color: #ffb02e;
+  background: #15171a;
+  border-radius: 6px;
+  pointer-events: none;
+}
+
+.local__preavis--face {
+  top: auto;
+  bottom: calc(50% + var(--card-h) / 2 + 12px);
+  rotate: 180deg;
+}
+
+.local__sifflet {
+  position: absolute;
+  top: calc(50% - 25px);
+  left: 6px;
+  z-index: var(--z-mine);
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  padding: 7px;
+  background: var(--color-papier);
+  border: 2px solid var(--color-encre);
+  border-radius: 999px;
+  touch-action: manipulation;
+}
+
+.local__sifflet svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* ── Le gant sous le doigt ───────────────────────────────────────────────── */
+
+.mains-locales {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-mine);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mains-locales > span {
+  position: absolute;
+  width: clamp(84px, 24vmin, 170px);
+  aspect-ratio: 220 / 300;
+  opacity: 0;
+  translate: -50% -34%;
+  transform-origin: 50% 34%;
+}
+
+.mains-locales svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Terrain couché : les cartes en vol se couchent avec lui. */
+.local--couche .flight__card > .card {
+  rotate: 90deg;
+}
+
+/* ── Les panneaux ────────────────────────────────────────────────────────── */
+
+.local__voile {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-over);
+  display: grid;
+  place-items: center;
+  padding: 14px;
+  overflow: hidden auto;
+  background: rgb(26 29 33 / 0.5);
+  touch-action: pan-x pan-y;
+}
+
+.local__panneau {
+  display: grid;
+  gap: 10px;
+  width: min(100%, 380px);
+  padding: 18px 16px 12px;
+  border: 8px solid #8b6a45;
+  border-radius: 12px;
+  box-shadow: 0 12px 24px rgb(0 0 0 / 0.4);
+  text-align: center;
+}
+
+.local__panneau .planchette__titre {
+  margin: 0;
+  font-size: 27px;
+}
+
+.local__consignes {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1.35;
+  list-style: none;
+}
+
+.local__sorties {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.local__sorties .lien-poche {
+  padding: 0 3px;
+}
+
+.local__sorties .sound {
+  position: static;
+}
+
+.local__sorties .sound button {
+  width: 48px;
+  height: 48px;
+}
+
+.local__vainqueur {
+  margin: 0;
+  overflow: hidden;
+  font: 44px/1.1 var(--font-marker);
+  color: #b3261f;
+  text-overflow: ellipsis;
+  rotate: -2deg;
+}
+
+.local__feuille {
+  width: 100%;
+  font-size: 15px;
+  border-collapse: collapse;
+}
+
+.local__feuille :is(th, td) {
+  padding: 6px 4px;
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--trait);
+}
+
+.local__feuille :is(thead th:first-child, tbody th) {
+  max-width: 120px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local__feuille .est-vainqueur {
+  font-weight: 900;
+  color: #1d6a40;
+}
+
+.local__rapide {
+  margin: 0;
+  font-size: 15px;
+}
+
+.local__panneau .sign {
+  margin: 0;
+  font-size: 14px;
+}
+
+.local__panneau .sign__name {
+  display: inline-grid;
+  place-items: center;
+  min-width: 80px;
+  min-height: 44px;
+}
+
+.local__decompte {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-over);
+  display: grid;
+  place-items: center;
+}
+
+.local__decompte span {
+  display: grid;
+  place-items: center;
+  width: 130px;
+  height: 130px;
+  font: 84px/1 var(--font-marker);
+  color: #ffb02e;
+  background: #15171a;
+  border: 6px solid #2b2f33;
+  border-radius: 999px;
+  animation: decompte 0.5s ease-out;
+}
+
+@keyframes decompte {
+  from { transform: scale(1.5); opacity: 0.2; }
+}
+
+/* ── Qui joue ────────────────────────────────────────────────────────────── */
+
+.reglages-locaux {
+  display: grid;
+  gap: 10px;
+}
+
+.reglages-locaux__nombre {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  overflow: hidden;
+  border: 2px solid var(--color-encre);
+  border-radius: 9px;
+}
+
+.reglages-locaux__nombre button {
+  min-height: 46px;
+  padding: 0;
+  font-size: clamp(14px, 4.2vw, 15px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.reglages-locaux__nombre button + button {
+  border-left: 2px solid var(--color-encre);
+}
+
+.reglages-locaux__nombre button[aria-pressed='true'] {
+  color: #fff;
+  background: var(--color-feutre-bleu);
+}
+
+.reglages-locaux__noms {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reglages-locaux__noms label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.reglages-locaux__noms .maillot {
+  width: 34px;
+  height: 32px;
+}
+
+.reglages-locaux__noms input {
+  width: 100%;
+  height: 46px;
+  padding: 0 2px;
+  font: 20px/1 var(--font-marker);
+  color: var(--color-feutre-bleu);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px dashed var(--color-feutre-bleu);
+  border-radius: 0;
+}
+
+.reglages-locaux__noms input::placeholder {
+  color: #5d6b86;
+}
+
+.reglages-locaux__suite {
+  display: flex;
+  justify-content: space-around;
+}
+
+.home__local {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  .home__local {
+    display: block;
+    width: 100%;
+    min-height: 48px;
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--color-feutre-bleu);
+    text-decoration: underline;
+  }
+}
+
+.local-accueil {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 30px 22px;
+}
+
+.local-accueil__feuille {
+  width: min(100%, 460px);
+  padding: 34px 18px 12px;
+}
+
+.local-accueil__retour {
+  justify-self: start;
+  padding: 0 4px;
+}
+
+.local-accueil .home__title {
+  margin: 4px 0 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .camp--tour .paquet__pile,
+  .camp__pile--brule,
+  .local__decompte span {
+    animation: none;
+  }
+}

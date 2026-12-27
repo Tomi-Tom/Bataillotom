@@ -573,6 +573,7 @@
   justify-items: center;
   min-height: 0;
   padding: 8px 16px 14px;
+  container-type: size;
 }
 
 .accueil-poche .led-panneau {
@@ -634,6 +635,37 @@
   border-bottom: 0;
   border-radius: 12px 12px 0 0;
   box-shadow: 0 -8px 20px rgb(0 0 0 / 0.35);
+}
+
+/* Quatre prénoms à écrire : la démonstration laisse la place. */
+@container (max-height: 170px) {
+  .essai {
+    display: none;
+  }
+
+  .accueil-poche .led-panneau {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+}
+
+.accueil-poche__onglets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: -4px -6px 10px;
+  border-bottom: 2px solid var(--color-encre);
+}
+
+.accueil-poche__onglets button {
+  min-height: 46px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--color-ink-mid);
+}
+
+.accueil-poche__onglets button[aria-selected='true'] {
+  color: var(--color-feutre-bleu);
+  box-shadow: inset 0 -5px 0 var(--color-feutre-bleu);
 }
 
 .accueil-poche__form {
@@ -1171,6 +1203,23 @@ button.place-poche:active {
 
   .essai {
     --card-h: min(38vh, 170px);
+  }
+
+  .accueil-poche .reglages-locaux {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .accueil-poche .reglages-locaux > * {
+    grid-column: 1 / 3;
+  }
+
+  .accueil-poche .reglages-locaux__nombre {
+    grid-column: 1;
+  }
+
+  .accueil-poche .reglages-locaux__suite:not(:has([type='submit'])) {
+    grid-row: 1;
+    grid-column: 2;
   }
 
   .accueil-poche__feuille {

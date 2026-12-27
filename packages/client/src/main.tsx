@@ -11,6 +11,7 @@ import { armerPremierGeste } from './audio/bruitages.js';
 import '@tombp/arcade/arcade.css';
 import './styles.css';
 import './poche.css';
+import './local/local.css';
 
 // La table des calques z, publiée en variables CSS avant le premier rendu.
 applyZTokens();

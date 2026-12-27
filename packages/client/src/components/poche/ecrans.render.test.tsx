@@ -78,6 +78,22 @@ describe('L’accueil au téléphone', () => {
   });
 });
 
+describe('Un seul téléphone, depuis l’accueil', () => {
+  it('se lance sans connexion', () => {
+    useStore.setState({ connected: false });
+    render(<Home />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Un seul téléphone' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jouer' }));
+    expect(location.hash).toBe('#/local');
+    location.hash = '';
+  });
+
+  it('ne s’interpose pas sur une invitation', () => {
+    render(<Home initialCode="WXYZ" />);
+    expect(screen.queryByRole('tab', { name: 'Un seul téléphone' })).toBeNull();
+  });
+});
+
 describe('Le salon au téléphone', () => {
   beforeEach(() => {
     useStore.setState({

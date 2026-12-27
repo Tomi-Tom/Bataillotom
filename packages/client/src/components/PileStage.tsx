@@ -276,7 +276,7 @@ export function PileStage({
  * tas entier à chaque re-rendu — c'est-à-dire plusieurs fois par seconde
  * pendant une fenêtre de tap, exactement là où rien n'a le droit de bouger.
  */
-function tiltOf(card: Card): number {
+export function tiltOf(card: Card): number {
   let h = 0;
   for (const ch of card) h = (h * 31 + ch.charCodeAt(0)) % 997;
   return Number(((((h % 100) / 100 - 0.5) * 2 * CARD_TILT_MAX_DEG).toFixed(2)));
@@ -414,7 +414,7 @@ export function ringPath(width: number, height: number, inset = 3, radius = 18):
  * l'ambre sur les 400 derniers millisecondes, et se referme en 90 ms quand la
  * fenêtre expire sans personne (R22) — ce non-évènement doit se voir.
  */
-function TapRing({
+export function TapRing({
   visible,
   deadline,
   durationMs,

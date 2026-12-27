@@ -28,6 +28,7 @@ import { useRoute } from './lib/router.js';
 import { socket } from './lib/socket.js';
 import { useMarqueTelephone } from './lib/telephone.js';
 import { shouldResumeSeat, useStore, type Notice } from './lib/store.js';
+import { EcranLocal } from './local/EcranLocal.js';
 import { Home } from './screens/Home.js';
 import { Lobby } from './screens/Lobby.js';
 import { Table } from './screens/Table.js';
@@ -191,9 +192,14 @@ export default function App() {
     void joinTable(code, name);
   }, [connected, code, seatLive, epoch]);
 
+  const local = route.name === 'local';
+
   let screen: React.ReactNode;
   let screenKey: string;
-  if (seat === null || view === null) {
+  if (local) {
+    screen = <EcranLocal />;
+    screenKey = 'local';
+  } else if (seat === null || view === null) {
     screen = <Home initialCode={code} />;
     screenKey = 'home';
   } else if (view.handCounts.length === 0) {
@@ -255,11 +261,12 @@ export default function App() {
       <Notices />
       {/* Le bouton vient du paquet : en haut à droite, partout, toujours. */}
       <Ambiance />
-      {!telephone && <SoundToggle />}
-      <Menu atTable={seat !== null} son={telephone ? <SoundToggle /> : undefined} />
+      {/* Sur un seul téléphone, la pause porte ces réglages : rien ne traîne sous les doigts. */}
+      {!telephone && !local && <SoundToggle />}
+      {!local && <Menu atTable={seat !== null} son={telephone ? <SoundToggle /> : undefined} />}
 
       <AnimatePresence>
-        {!connected && (
+        {!connected && !local && (
           <motion.p
             initial={{ y: -30 }}
             animate={{ y: 0 }}

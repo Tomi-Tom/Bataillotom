@@ -23,7 +23,7 @@ import { AccueilPoche } from '../components/poche/AccueilPoche.js';
 import { PanneauLed } from '../vestiaire/objets.js';
 import { createTable, joinTable } from '../lib/actions.js';
 import { MAX_NAME_LENGTH, loadName } from '../lib/identity.js';
-import { CODE_LENGTH } from '../lib/router.js';
+import { CODE_LENGTH, goLocal } from '../lib/router.js';
 import { useStore } from '../lib/store.js';
 import { useTelephone } from '../lib/telephone.js';
 
@@ -222,6 +222,10 @@ function AccueilBureau({ accueil }: { accueil: Accueil }) {
             </p>
           )}
         </form>
+        {/* Sur un écran tactile seulement : une tablette se pose aussi au milieu. */}
+        <button type="button" className="home__local" onClick={goLocal}>
+          Un seul écran pour tous, posé à plat
+        </button>
         <Signature />
       </main>
     </div>
