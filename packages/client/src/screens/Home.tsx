@@ -127,6 +127,10 @@ function AccueilBureau({ accueil }: { accueil: Accueil }) {
         <span className="planchette__pince" aria-hidden="true" />
         <div className="home__bar">
           <LienArcade id={FICHE.id} />
+          {/* Sur un écran tactile seulement : une tablette se pose aussi au milieu. */}
+          <button type="button" className="home__local" onClick={goLocal}>
+            Un seul écran pour tous
+          </button>
         </div>
 
         <h1 className="home__title">
@@ -222,10 +226,6 @@ function AccueilBureau({ accueil }: { accueil: Accueil }) {
             </p>
           )}
         </form>
-        {/* Sur un écran tactile seulement : une tablette se pose aussi au milieu. */}
-        <button type="button" className="home__local" onClick={goLocal}>
-          Un seul écran pour tous, posé à plat
-        </button>
         <Signature />
       </main>
     </div>

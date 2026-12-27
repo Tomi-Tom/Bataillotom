@@ -633,8 +633,7 @@
 @media (any-pointer: coarse) {
   .home__local {
     display: block;
-    width: 100%;
-    min-height: 48px;
+    min-height: 44px;
     font-size: 16px;
     font-weight: 800;
     color: var(--color-feutre-bleu);
