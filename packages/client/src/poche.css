@@ -209,6 +209,10 @@
   padding: 10px;
 }
 
+[data-telephone] .app:has(.over) .offline {
+  inset: 0 0 auto;
+}
+
 [data-telephone] .decor__objets {
   display: none;
 }
@@ -409,7 +413,7 @@
     left: -19vw;
   }
 
-  [data-telephone] .app:has(.table) .offline {
+  [data-telephone] .app:has(.table):not(:has(.over)) .offline {
     inset: auto 218px 0 0;
   }
 
@@ -531,4 +535,648 @@
 [data-telephone] .sound button {
   min-width: 48px;
   min-height: 48px;
+}
+
+/* ── L'accueil ───────────────────────────────────────────────────────────── */
+
+[data-telephone] .app:has(.home) .offline {
+  display: none;
+}
+
+.accueil-poche {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100dvh;
+  min-height: 0;
+  overflow: clip;
+}
+
+.accueil-poche .casier__fentes {
+  top: 12vh;
+}
+
+.accueil-poche__barre {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: max(6px, env(safe-area-inset-top)) 64px 0 max(10px, env(safe-area-inset-left));
+}
+
+.accueil-poche__barre a {
+  min-height: 44px;
+}
+
+.accueil-poche__scene {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-items: center;
+  min-height: 0;
+  padding: 8px 16px 14px;
+}
+
+.accueil-poche .led-panneau {
+  width: min(88vw, 380px);
+  height: clamp(58px, 11.5vh, 92px);
+  rotate: -1.5deg;
+}
+
+.accueil-poche .led-panneau__mot {
+  font-size: min(10.7vw, 46px);
+}
+
+.essai {
+  --card-h: min(24vh, 210px, 100cqh - 60px);
+  --card-w: calc(var(--card-h) / 1.42);
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  place-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  padding: 6px 0 0;
+  touch-action: manipulation;
+}
+
+.essai__tas {
+  display: flex;
+  rotate: -3deg;
+}
+
+.essai__tas .card + .card {
+  margin-left: calc(var(--card-w) * -0.5);
+  rotate: 7deg;
+}
+
+.essai__gant {
+  position: absolute;
+  top: 12%;
+  left: calc(50% - var(--card-w) * 0.55);
+  width: calc(var(--card-w) * 1.1);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.essai__mot {
+  padding: 5px 16px 7px;
+  font: 22px/1.1 var(--font-marker);
+  color: var(--color-feutre-rouge);
+  background: var(--color-tableau);
+  border: 3px solid var(--color-alu);
+  border-radius: 8px;
+  rotate: -1.5deg;
+}
+
+.accueil-poche__feuille {
+  padding: 14px 16px calc(12px + env(safe-area-inset-bottom));
+  border: 8px solid #8b6a45;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  box-shadow: 0 -8px 20px rgb(0 0 0 / 0.35);
+}
+
+.accueil-poche__form {
+  display: grid;
+  gap: 10px;
+}
+
+.champ-poche {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  min-height: 50px;
+  font-size: 16px;
+  font-weight: 800;
+  border-bottom: 2px solid var(--color-encre);
+}
+
+.champ-poche input {
+  width: 100%;
+  height: 50px;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  outline-offset: -2px;
+}
+
+.champ-poche__nom {
+  font: 26px/1 var(--font-marker);
+  color: var(--color-feutre-bleu);
+}
+
+.champ-poche__code {
+  font: 27px/1 var(--font-display);
+  letter-spacing: 0.24em;
+  text-align: right;
+}
+
+.bouton-poche {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 16px;
+  font-size: 20px;
+  font-weight: 900;
+  color: #fff;
+  background: #23744a;
+  border: 3px solid var(--color-encre);
+  border-radius: 12px;
+  box-shadow: 0 5px 0 var(--color-encre);
+  touch-action: manipulation;
+}
+
+.bouton-poche:active:not(:disabled) {
+  box-shadow: 0 1px 0 var(--color-encre);
+  transform: translateY(4px);
+}
+
+.bouton-poche:disabled {
+  color: var(--color-encre);
+  background: #cfd3cb;
+}
+
+.accueil-poche__suite {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.lien-poche {
+  min-height: 48px;
+  padding: 0 8px;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--color-feutre-bleu);
+  touch-action: manipulation;
+}
+
+.lien-poche:active {
+  background: rgb(31 79 160 / 0.12);
+  border-radius: 8px;
+}
+
+.feuille-poche__intro {
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.feuille-poche__ok {
+  position: sticky;
+  bottom: 0;
+  margin-top: 14px;
+}
+
+.feuille-poche .options__grid {
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+.feuille-poche .option {
+  min-height: 48px;
+  padding: 10px;
+}
+
+.feuille-poche .option__box {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.feuille-poche .option__label {
+  font-size: 16px;
+}
+
+.feuille-poche .option__hint {
+  font-size: 14px;
+}
+
+[data-telephone] .home__error {
+  font-size: 15px;
+}
+
+[data-telephone] .sign {
+  font-size: 14px;
+}
+
+[data-telephone] .sign__name {
+  display: inline-grid;
+  place-items: center;
+  min-width: 80px;
+  min-height: 44px;
+}
+
+/* ── Le salon ────────────────────────────────────────────────────────────── */
+
+.salon-poche {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+  height: 100dvh;
+  min-height: 0;
+  overflow: clip;
+  padding: max(6px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    calc(12px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+.salon-poche__barre {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 46px;
+  padding-right: 54px;
+}
+
+.salon-poche__barre a {
+  min-height: 44px;
+}
+
+.salon-poche__quitter {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: 15px;
+  font-weight: 800;
+  background: rgb(251 251 248 / 0.92);
+  border: 2px solid var(--color-encre);
+  border-radius: 999px;
+}
+
+.salon-poche__code {
+  justify-self: center;
+  width: min(100%, 380px);
+  height: clamp(84px, 16vh, 116px);
+  padding-bottom: 24px;
+  rotate: -1deg;
+  touch-action: manipulation;
+}
+
+.salon-poche__code .led-panneau__mot {
+  font-size: clamp(46px, 9vh, 66px);
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
+}
+
+.salon-poche__inviter {
+  position: absolute;
+  bottom: 7px;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffc766;
+}
+
+.salon-poche__feuille {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px 8px 10px;
+  border: 7px solid #8b6a45;
+  border-radius: 12px;
+  box-shadow: var(--ombre-objet);
+}
+
+.salon-poche__places {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.place-poche {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+  min-height: 72px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  touch-action: manipulation;
+}
+
+button.place-poche {
+  border: 2px dashed rgb(31 79 160 / 0.4);
+}
+
+button.place-poche:active {
+  background: rgb(31 79 160 / 0.12);
+}
+
+.place-poche .maillot {
+  width: clamp(40px, 7.6vh, 70px);
+  height: clamp(37px, 7vh, 65px);
+}
+
+.place-poche--libre .maillot {
+  opacity: 0.38;
+}
+
+.place-poche__nom,
+.place-poche__etat {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.place-poche__nom {
+  font: 16px/1.15 var(--font-marker);
+  color: var(--color-feutre-bleu);
+}
+
+.place-poche__etat {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-ink-mid);
+}
+
+.place-poche--pret .place-poche__etat {
+  color: #1d6a40;
+}
+
+.salon-poche__reglages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--color-encre);
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.salon-poche__reglages button {
+  min-height: 44px;
+  padding: 0 2px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.salon-poche__reglages button + button {
+  border-left: 2px solid var(--color-encre);
+}
+
+.salon-poche__reglages button[aria-pressed='true'] {
+  color: #fff;
+  background: var(--color-feutre-bleu);
+}
+
+.salon-poche__bas {
+  display: grid;
+  gap: 8px;
+}
+
+.salon-poche__note {
+  margin: 0;
+  padding: 4px 10px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  background: rgb(251 251 248 / 0.85);
+  border-radius: 8px;
+}
+
+.salon-poche__ligne {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.salon-poche__regles {
+  min-width: 92px;
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 800;
+  background: var(--color-papier);
+  border: 3px solid var(--color-encre);
+  border-radius: 12px;
+}
+
+.bouton-poche--pret {
+  color: #1d6a40;
+  background: #d9ecdf;
+}
+
+.feuille-poche .options-summary__chip {
+  font-size: 17px;
+}
+
+/* ── La fin ──────────────────────────────────────────────────────────────── */
+
+[data-telephone] .over {
+  touch-action: pan-y;
+}
+
+[data-telephone] .over__scene {
+  align-items: end;
+  padding: 12px 8px calc(8px + env(safe-area-inset-bottom));
+}
+
+[data-telephone] .planchette--fin {
+  width: 100%;
+  padding: 18px 8px 4px;
+  rotate: none;
+  box-shadow:
+    0 0 0 7px #8b6a45,
+    0 12px 24px rgb(0 0 0 / 0.4);
+}
+
+[data-telephone] .planchette--fin .arcade-fin {
+  gap: 10px;
+  padding: 4px 6px 8px;
+}
+
+[data-telephone] .over :is(.arcade-fin-lignes, .arcade-fin-lignes *, .over__record, .over__countdown) {
+  font-size: 15px;
+}
+
+[data-telephone] .over .arcade-fin-chiffre {
+  font-size: clamp(25px, 7.4vw, 34px);
+  line-height: 1.05;
+}
+
+[data-telephone] .over .arcade-fin-libre {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+[data-telephone] .over :is(.over__record, .over__countdown) {
+  margin: 0;
+}
+
+/* Rejouer en grand sous le pouce ; le reste, deux par deux. */
+[data-telephone] .over .arcade-fin-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+}
+
+[data-telephone] .over .arcade-fin-actions > * {
+  justify-content: center;
+  min-height: 48px;
+  padding: 4px 8px;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
+
+[data-telephone] .over .arcade-fin-actions > .est-premiere {
+  grid-column: 1 / -1;
+  min-height: 60px;
+  font-size: 20px;
+  background: #23744a;
+}
+
+[data-telephone] .over .arcade-fin-pied {
+  align-items: center;
+  margin: 0;
+  font-size: 14px;
+}
+
+[data-telephone] .over .arcade-fin-pied a {
+  display: inline-grid;
+  place-items: center;
+  min-width: 70px;
+  min-height: 44px;
+}
+
+[data-telephone] .over__figures {
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+}
+
+[data-telephone] .over__figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 6px;
+  padding: 6px 9px;
+}
+
+[data-telephone] .over__figure-label {
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[data-telephone] .over__unit {
+  font-size: 14px;
+}
+
+@media (max-height: 500px) {
+  /* La fin, couchée : le résultat à gauche, les boutons à droite. */
+  [data-telephone] .over__scene {
+    align-items: center;
+    padding: 14px 10px;
+  }
+
+  [data-telephone] .planchette--fin {
+    padding: 6px 10px;
+  }
+
+  [data-telephone] .planchette--fin .planchette__pince {
+    display: none;
+  }
+
+  [data-telephone] .planchette--fin .arcade-fin {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: 6px 20px;
+  }
+
+  [data-telephone] .planchette--fin .arcade-fin > * {
+    grid-column: 1;
+  }
+
+  [data-telephone] .planchette--fin .arcade-fin > .arcade-fin-actions {
+    grid-column: 2;
+    grid-row: 1 / 9;
+    align-self: start;
+  }
+
+  [data-telephone] .planchette--fin .arcade-fin > .arcade-fin-pied {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    width: 46%;
+  }
+
+  [data-telephone] .planchette--fin .arcade-fin-verdict {
+    font-size: 44px;
+  }
+
+  [data-telephone] .planchette--fin .arcade-fin-lignes {
+    margin: 0;
+    line-height: 1.35;
+  }
+
+  .salon-poche {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 6px 14px;
+  }
+
+  .salon-poche__barre {
+    grid-column: 1 / -1;
+  }
+
+  .salon-poche__code {
+    align-self: center;
+  }
+
+  .salon-poche__feuille {
+    grid-column: 2;
+    grid-row: 2 / 4;
+    padding: 6px;
+  }
+
+  .place-poche {
+    min-height: 60px;
+  }
+
+  .accueil-poche {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 390px);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .accueil-poche__scene {
+    grid-column: 1;
+    padding-left: max(16px, env(safe-area-inset-left));
+  }
+
+  .accueil-poche .led-panneau {
+    width: 100%;
+    height: 74px;
+  }
+
+  .accueil-poche .led-panneau__mot {
+    font-size: 44px;
+  }
+
+  .essai {
+    --card-h: min(38vh, 170px);
+  }
+
+  .accueil-poche__feuille {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+    margin-right: max(8px, env(safe-area-inset-right));
+  }
 }

@@ -20,6 +20,7 @@ import { useRetour } from '../lib/retour.js';
 import { useTelephone } from '../lib/telephone.js';
 import { NOMS, PALIERS, qualite, useQualite, type Choix } from '../lib/qualite/index.js';
 import { Sifflet } from '../vestiaire/objets.js';
+import { Signature } from './Signature.js';
 
 export function RenduPicker() {
   const { choix, palier, mouvement } = useQualite();
@@ -161,6 +162,8 @@ export function Menu({
                   </button>
                 )}
               </div>
+              {/* Au téléphone, l'accueil n'a pas la place du crédit : il est ici, hors partie. */}
+              {telephone && !atTable && <Signature />}
             </motion.section>
           </motion.div>
         )}

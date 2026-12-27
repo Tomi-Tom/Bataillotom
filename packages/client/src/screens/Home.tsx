@@ -19,16 +19,22 @@ import { LienArcade, fiche } from '@tombp/arcade';
 import { Options } from '../components/Options.js';
 import { CardFace } from '../components/CardFace.js';
 import { Signature } from '../components/Signature.js';
+import { AccueilPoche } from '../components/poche/AccueilPoche.js';
 import { PanneauLed } from '../vestiaire/objets.js';
 import { createTable, joinTable } from '../lib/actions.js';
 import { MAX_NAME_LENGTH, loadName } from '../lib/identity.js';
 import { CODE_LENGTH } from '../lib/router.js';
 import { useStore } from '../lib/store.js';
+import { useTelephone } from '../lib/telephone.js';
 
 /** Le jeu, tel que le catalogue de la collection le décrit. Le pitch vient de là et de nulle part ailleurs. */
 const FICHE = fiche('TBP-005');
 
-export function Home({ initialCode = '' }: { initialCode?: string }) {
+/**
+ * L'état de l'accueil, le même pour toutes ses mises en page : au bureau la
+ * feuille de match entière, au téléphone l'essentiel sous le pouce.
+ */
+export function useAccueil(initialCode: string) {
   const connected = useStore((state) => state.connected);
   const joinError = useStore((state) => state.joinError);
   const setJoinError = useStore((state) => state.setJoinError);
@@ -65,6 +71,24 @@ export function Home({ initialCode = '' }: { initialCode?: string }) {
     else await joinTable(trimmedCode, trimmedName);
     setBusy(false);
   };
+
+  return {
+    connected, joinError, name, setName, code, setCode, mode, setMode, options, setOptions, busy, missing, submit,
+    trimmedName, trimmedCode,
+  };
+}
+
+export type Accueil = ReturnType<typeof useAccueil>;
+
+export function Home({ initialCode = '' }: { initialCode?: string }) {
+  const accueil = useAccueil(initialCode);
+  const telephone = useTelephone();
+  if (telephone) return <AccueilPoche accueil={accueil} invite={initialCode !== ''} />;
+  return <AccueilBureau accueil={accueil} />;
+}
+
+function AccueilBureau({ accueil }: { accueil: Accueil }) {
+  const { joinError, name, setName, code, setCode, mode, setMode, options, setOptions, busy, missing, submit } = accueil;
 
   return (
     <div className="zinc home">

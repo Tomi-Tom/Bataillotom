@@ -64,37 +64,44 @@ interface OptionsProps {
  */
 export function Options({ options, onChange, disabled = false }: OptionsProps) {
   const active = OPTION_IDS.filter((id) => options[id]).length;
-  const inert = new Set(inertOptions(options));
   return (
     <details className="options-disclosure">
       <summary className="options-disclosure__summary">
         Variantes ({active} active{active > 1 ? 's' : ''})
       </summary>
-      <fieldset className="options" disabled={disabled}>
-        <legend className="sr-only">Variantes</legend>
-        <div className="options__grid">
-          {OPTION_IDS.map((id) => (
-            <label
-              key={id}
-              className={`option${options[id] ? ' option--on' : ''}${inert.has(id) ? ' option--inert' : ''}`}
-            >
-              <input
-                type="checkbox"
-                checked={options[id]}
-                onChange={(event) => onChange?.({ ...options, [id]: event.target.checked })}
-                className="option__box"
-              />
-              <span className="option__body">
-                <span className="option__label">{OPTION_LABELS[id]}</span>
-                <span className="option__hint">
-                  {inert.has(id) ? (INERT_WHY[id] ?? OPTION_HINTS[id]) : OPTION_HINTS[id]}
-                </span>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <GrilleOptions options={options} onChange={onChange} disabled={disabled} />
     </details>
+  );
+}
+
+/** Les cases à cocher seules, sans le repli : au téléphone, une feuille les porte. */
+export function GrilleOptions({ options, onChange, disabled = false }: OptionsProps) {
+  const inert = new Set(inertOptions(options));
+  return (
+    <fieldset className="options" disabled={disabled}>
+      <legend className="sr-only">Variantes</legend>
+      <div className="options__grid">
+        {OPTION_IDS.map((id) => (
+          <label
+            key={id}
+            className={`option${options[id] ? ' option--on' : ''}${inert.has(id) ? ' option--inert' : ''}`}
+          >
+            <input
+              type="checkbox"
+              checked={options[id]}
+              onChange={(event) => onChange?.({ ...options, [id]: event.target.checked })}
+              className="option__box"
+            />
+            <span className="option__body">
+              <span className="option__label">{OPTION_LABELS[id]}</span>
+              <span className="option__hint">
+                {inert.has(id) ? (INERT_WHY[id] ?? OPTION_HINTS[id]) : OPTION_HINTS[id]}
+              </span>
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

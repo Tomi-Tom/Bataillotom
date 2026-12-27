@@ -52,7 +52,7 @@ export function FeuillePoche({
             className="feuille-poche__corps"
             initial={{ y: '104%' }}
             animate={{ y: 0 }}
-            exit={{ y: '104%' }}
+            exit={{ y: '104%', transition: { duration: 0.18, ease: 'easeIn' } }}
             transition={SPRING.panel}
           >
             <header className="feuille-poche__tete">

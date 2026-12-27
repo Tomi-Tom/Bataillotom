@@ -20,25 +20,31 @@ import { LienArcade } from '@tombp/arcade';
 import { seatOf } from '../anim/tokens.js';
 import { OptionsSummary } from '../components/Options.js';
 import { initialOf } from '../components/SeatStrip.js';
+import { SalonPoche } from '../components/poche/SalonPoche.js';
 import { Maillot } from '../vestiaire/objets.js';
 import { addBot, leaveTable, removeBot, setReady } from '../lib/actions.js';
 import { invitationLink } from '../lib/router.js';
 import { seatStatusLabel } from '../lib/table.js';
 import { useStore } from '../lib/store.js';
+import { useTelephone } from '../lib/telephone.js';
 
 /** Ce qu'on met sur les trois niveaux du serveur, côté écran. */
-const BOT_LEVEL_LABEL: Record<BotLevel, string> = {
+export const BOT_LEVEL_LABEL: Record<BotLevel, string> = {
   debonnaire: 'Débonnaire',
   correct: 'Correct',
   sale: 'Sale bête',
 };
 
-interface LobbyProps {
+export interface LobbyProps {
   view: GameView;
   seat: number;
 }
 
-export function Lobby({ view, seat }: LobbyProps) {
+export function Lobby(props: LobbyProps) {
+  return useTelephone() ? <SalonPoche {...props} /> : <SalonBureau {...props} />;
+}
+
+function SalonBureau({ view, seat }: LobbyProps) {
   const roomCode = useStore((state) => state.roomCode);
   const readyStates = useStore((state) => state.readyStates);
   const seats = useStore((state) => state.seats);
