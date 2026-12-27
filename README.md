@@ -93,6 +93,14 @@ La paire se tape toujours.
 
 ## L'univers et le téléphone
 
+**Au téléphone**, votre paquet pose et tout le reste de l'écran tape : la carte se lance d'un geste vers le
+tas, la frappe part dès que le doigt touche. Code : `packages/client/src/components/poche/` et `poche.css`.
+
+**Un seul téléphone pour 2 à 4 joueurs** : posé à plat, le tas au centre, chacun son camp tourné vers lui.
+Aucun serveur, la partie est gardée sur l'appareil. Code : `packages/client/src/local/` ; `arbitre.ts`
+départage les doigts à l'heure où chacun a touché l'écran, `partie.ts` sauvegarde, `EcranLocal.tsx` affiche.
+Adresse directe : `#/local`.
+
 « Le Vestiaire » : tableau tactique, maillots, panneau lumineux, gant qui claque. Polices Graduate,
 Permanent Marker et Public Sans.
 
